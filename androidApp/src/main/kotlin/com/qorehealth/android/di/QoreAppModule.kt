@@ -3,6 +3,7 @@ package com.qorehealth.android.di
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.qorehealth.android.ble.AndroidBleManager
 import com.qorehealth.android.data.AppUpdateChecker
+import com.qorehealth.android.data.HealthConnectBridge
 import com.qorehealth.android.data.SharedPreferencesAppPrefs
 import com.qorehealth.android.ui.QoreViewModel
 import com.qorehealth.core.data.SqlDelightHealthRepository
@@ -29,6 +30,7 @@ val qoreAppModule = module {
     single<AppPreferencesRepository> { SharedPreferencesAppPrefs(androidContext()) }
     single<BleDeviceTransport> { AndroidBleManager(androidContext()) }
     single<QoreProtocolDecoder> { UnverifiedPebbleQoreDecoder() }
+    single { HealthConnectBridge(androidContext()) }
     single { AppUpdateChecker(cacheDir = androidContext().cacheDir) }
 
     viewModel {
@@ -37,6 +39,7 @@ val qoreAppModule = module {
             prefsRepo = get(),
             bleTransport = get(),
             protocolDecoder = get(),
+            healthConnectBridge = get(),
             updateChecker = get()
         )
     }

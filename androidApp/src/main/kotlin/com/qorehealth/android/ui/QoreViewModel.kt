@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
+import com.qorehealth.android.data.HealthConnectAvailability
+import com.qorehealth.android.data.HealthConnectBridge
+import com.qorehealth.android.ui.components.QoreToastMessage
+import com.qorehealth.android.ui.components.ToastTone
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
@@ -70,10 +74,14 @@ data class QoreUiState(
     val bleError: BleError? = null,
     val isBluetoothEnabled: Boolean = false,
     val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.NOT_VERIFIED,
+    val healthConnectAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
+    val healthConnectGranted: Boolean = false,
+    val healthConnectSyncing: Boolean = false,
+    val healthConnectPermissions: Set<String> = emptySet(),
     val updateState: AppUpdateState = AppUpdateState.Idle,
     val appRepoUrl: String = "https://github.com/1amkrs/qore-health",
     val recordCount: Int = 0,
-    val statusToast: String? = null
+    val toast: QoreToastMessage? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -82,6 +90,7 @@ class QoreViewModel(
     private val prefsRepo: AppPreferencesRepository,
     private val bleTransport: BleDeviceTransport,
     private val protocolDecoder: QoreProtocolDecoder,
+    private val healthConnectBridge: HealthConnectBridge,
     private val updateChecker: AppUpdateChecker
 ) : ViewModel() {
 
@@ -93,8 +102,11 @@ class QoreViewModel(
     private val _sleepRange = MutableStateFlow(TimeRange.DAY)
     private val _dynamicColorEnabled = MutableStateFlow(true)
     private val _recordCount = MutableStateFlow(0)
-    private val _statusToast = MutableStateFlow<String?>(null)
+    private val _toast = MutableStateFlow<QoreToastMessage?>(null)
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    private val _hcGranted = MutableStateFlow(false)
+    private val _hcSyncing = MutableStateFlow(false)
+    private val healthConnectStatus = healthConnectBridge.checkAvailability()
     private var updateDownloadJob: Job? = null
 
     private val activitiesFlow = healthRepo.observeActivities(includeDemo = false)
@@ -159,10 +171,11 @@ class QoreViewModel(
         prefsFlow,
         bleFlow,
         controlsFlow,
-        combine(metaFlow, _statusToast, _updateState) { meta, toast, upd ->
-            Triple(meta, toast, upd)
+        combine(metaFlow, _toast, _updateState, _hcGranted, _hcSyncing) { meta, toast, upd, hcGranted, hcSyncing ->
+            ExtraUiBundle(meta, toast, upd, hcGranted, hcSyncing)
         }
-    ) { data, prefs, ble, controls, (extra, toast, updateState) ->
+    ) { data, prefs, ble, controls, ex ->
+        val extra = ex.meta
         val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
             ?: data.activities.firstOrNull()
         val selectedVitals = data.vitals.firstOrNull { it.date == controls.selectedDate }
@@ -208,23 +221,34 @@ class QoreViewModel(
             bleError = ble.error,
             isBluetoothEnabled = extra.btEnabled,
             protocolStatus = protocolDecoder.status,
-            updateState = updateState,
+            healthConnectAvailability = healthConnectStatus,
+            healthConnectGranted = ex.hcGranted,
+            healthConnectSyncing = ex.hcSyncing,
+            healthConnectPermissions = healthConnectBridge.readPermissions,
+            updateState = ex.updateState,
             appRepoUrl = updateChecker.repoHtmlUrl,
             recordCount = controls.recordCount,
-            statusToast = toast
+            toast = ex.toast
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = QoreUiState()
+        initialValue = QoreUiState(
+            healthConnectAvailability = healthConnectStatus,
+            healthConnectPermissions = healthConnectBridge.readPermissions
+        )
     )
 
     init {
-        // Ensure no leftover sample fixtures remain from older versions
         viewModelScope.launch {
             healthRepo.deleteDemoFixtures()
             prefsRepo.setDemoModeEnabled(false)
             refreshRecordCount()
+            val granted = healthConnectBridge.hasAnyReadPermission()
+            _hcGranted.value = granted
+            if (granted && uiState.value.backgroundSyncEnabled) {
+                syncHealthConnect(showEmptyToast = false)
+            }
         }
     }
 
@@ -263,7 +287,7 @@ class QoreViewModel(
     fun updateGoals(goals: UserGoals) {
         viewModelScope.launch {
             prefsRepo.updateGoals(goals)
-            _statusToast.value = "Goals saved"
+            showToast("Goals saved", ToastTone.SUCCESS)
         }
     }
 
@@ -293,13 +317,45 @@ class QoreViewModel(
         bleTransport.disconnect()
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
-            _statusToast.value = "Device removed"
+            showToast("Device removed", ToastTone.INFO)
         }
     }
 
     fun readStandardDeviceInfo() {
         bleTransport.readStandardInfoIfPresent()
-        _statusToast.value = "Syncing device info…"
+        showToast("Syncing device info…", ToastTone.INFO)
+    }
+
+    fun onHealthConnectPermissionsResult(granted: Set<String>) {
+        val hasAny = granted.any { it in healthConnectBridge.readPermissions }
+        _hcGranted.value = hasAny
+        if (hasAny) {
+            syncHealthConnect(showEmptyToast = true)
+        } else {
+            showToast("Health Connect access wasn't granted", ToastTone.ERROR)
+        }
+    }
+
+    fun syncHealthConnect(showEmptyToast: Boolean = true) {
+        if (_hcSyncing.value) return
+        viewModelScope.launch {
+            _hcSyncing.value = true
+            try {
+                val result = healthConnectBridge.syncLastDays(days = 14, healthRepo = healthRepo)
+                _hcGranted.value = healthConnectBridge.hasAnyReadPermission()
+                refreshRecordCount()
+                if (showEmptyToast || result.recordsSynced > 0 || !result.succeeded) {
+                    val tone = when {
+                        !result.succeeded -> ToastTone.ERROR
+                        result.recordsSynced > 0 -> ToastTone.SUCCESS
+                        else -> ToastTone.INFO
+                    }
+                    showToast(result.message, tone)
+                }
+            } finally {
+                _hcSyncing.value = false
+            }
+        }
     }
 
     fun exportGattDumpJson(): String? = bleTransport.exportLatestGattJson()
@@ -314,16 +370,20 @@ class QoreViewModel(
         viewModelScope.launch {
             healthRepo.deleteAllHealthData()
             refreshRecordCount()
-            _statusToast.value = "All data deleted"
+            showToast("All data deleted", ToastTone.SUCCESS)
         }
     }
 
+    fun showToast(message: String, tone: ToastTone = ToastTone.INFO) {
+        _toast.value = QoreToastMessage(text = message, tone = tone)
+    }
+
     fun clearToast() {
-        _statusToast.value = null
+        _toast.value = null
     }
 
     fun notifyMessage(message: String) {
-        _statusToast.value = message
+        showToast(message, ToastTone.INFO)
     }
 
     fun checkForUpdates() {
@@ -428,5 +488,13 @@ class QoreViewModel(
         val btEnabled: Boolean,
         val dynamicColor: Boolean,
         val onboardingCompleted: Boolean
+    )
+
+    private data class ExtraUiBundle(
+        val meta: MetaBundle,
+        val toast: QoreToastMessage?,
+        val updateState: AppUpdateState,
+        val hcGranted: Boolean,
+        val hcSyncing: Boolean
     )
 }

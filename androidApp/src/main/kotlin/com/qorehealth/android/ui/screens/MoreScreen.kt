@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateColorAsState
+import androidx.health.connect.client.PermissionController
 import androidx.compose.animation.core.animateDpAsState
 import androidx.core.content.FileProvider
 import java.io.File
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -86,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import com.qorehealth.android.BuildConfig
 import com.qorehealth.android.data.AppUpdateState
 import com.qorehealth.android.data.DataExportHelper
+import com.qorehealth.android.data.HealthConnectAvailability
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
@@ -112,6 +117,8 @@ fun MoreScreen(
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
     onReplayOnboarding: () -> Unit,
+    onSyncHealthConnect: () -> Unit,
+    onHealthConnectPermissionsResult: (Set<String>) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (latestVersion: String, downloadUrl: String) -> Unit,
     onCancelUpdateDownload: () -> Unit,
@@ -129,6 +136,12 @@ fun MoreScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showUpdateSheet by remember { mutableStateOf(false) }
+
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { granted ->
+        onHealthConnectPermissionsResult(granted)
+    }
 
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val isConnected = state.bleConnectionState == BleConnectionState.CONNECTED
@@ -298,23 +311,88 @@ fun MoreScreen(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
                     index = 0,
-                    totalCount = 3,
+                    totalCount = 4,
                     onClick = { showGoalsSheet = true }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
                     title = "Auto Sync",
                     index = 1,
-                    totalCount = 3,
+                    totalCount = 4,
                     trailingContent = {
                         ExpressiveSwitch(checked = state.backgroundSyncEnabled, onCheckedChange = onToggleBackgroundSync)
                     }
                 )
                 ExpressiveGroupRow(
+                    icon = Icons.Rounded.HealthAndSafety,
+                    title = "Health Connect",
+                    index = 2,
+                    totalCount = 4,
+                    iconBgColor = colors.cardTintedMint,
+                    iconTint = colors.positiveGreen,
+                    onClick = {
+                        when (state.healthConnectAvailability) {
+                            HealthConnectAvailability.AVAILABLE -> {
+                                if (state.healthConnectGranted) {
+                                    onSyncHealthConnect()
+                                } else {
+                                    healthPermissionLauncher.launch(state.healthConnectPermissions)
+                                }
+                            }
+                            HealthConnectAvailability.UPDATE_REQUIRED -> {
+                                val storeIntent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("market://details?id=com.google.android.apps.healthdata")
+                                )
+                                runCatching { context.startActivity(storeIntent) }.onFailure {
+                                    onShowToast("Install Health Connect from the Play Store.")
+                                }
+                            }
+                            HealthConnectAvailability.UNAVAILABLE -> {
+                                onShowToast("Health Connect isn't available on this phone.")
+                            }
+                        }
+                    },
+                    trailingContent = {
+                        if (state.healthConnectSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.positiveGreen
+                            )
+                        } else {
+                            Surface(
+                                shape = ExpressiveShapes.Pill,
+                                color = if (state.healthConnectAvailability == HealthConnectAvailability.AVAILABLE) {
+                                    colors.cardTintedMint
+                                } else {
+                                    colors.surfaceContainer
+                                }
+                            ) {
+                                Text(
+                                    text = when {
+                                        state.healthConnectAvailability == HealthConnectAvailability.UPDATE_REQUIRED -> "Update"
+                                        state.healthConnectAvailability == HealthConnectAvailability.UNAVAILABLE -> "Unavailable"
+                                        state.healthConnectGranted -> "Sync"
+                                        else -> "Connect"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.healthConnectAvailability == HealthConnectAvailability.AVAILABLE) {
+                                        colors.onCardMint
+                                    } else {
+                                        colors.textSecondary
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                )
+                ExpressiveGroupRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "Welcome Tour",
-                    index = 2,
-                    totalCount = 3,
+                    index = 3,
+                    totalCount = 4,
                     onClick = onReplayOnboarding
                 )
             }

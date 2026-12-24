@@ -1,7 +1,11 @@
 package com.qorehealth.android.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -38,10 +42,9 @@ import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.qorehealth.android.ui.components.ExpressiveFloatingToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,15 +93,15 @@ private const val ROUTE_HEART_HEALTH = "heart_health"
 fun QoreAppRoot(viewModel: QoreViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
-    val snackbarHostState = remember { SnackbarHostState() }
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     var pendingRouteAfterOnboarding by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(state.statusToast) {
-        val msg = state.statusToast ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(msg)
-        viewModel.clearToast()
+    LaunchedEffect(state.toast?.id) {
+        if (state.toast != null) {
+            delay(2_800L)
+            viewModel.clearToast()
+        }
     }
 
     fun navigateTab(route: String) {
@@ -141,13 +144,7 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
             } else {
                 val colors = QoreTheme.colors
                 Scaffold(
-                    containerColor = colors.canvas,
-                    snackbarHost = {
-                        SnackbarHost(
-                            hostState = snackbarHostState,
-                            modifier = Modifier.padding(bottom = if (currentRoute != ROUTE_HEART_HEALTH) 88.dp else 12.dp)
-                        )
-                    }
+                    containerColor = colors.canvas
                 ) { innerPadding ->
                     Box(
                         modifier = Modifier
@@ -237,6 +234,8 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                     onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                                     onUpdateGoals = viewModel::updateGoals,
                                     onReplayOnboarding = viewModel::reopenOnboarding,
+                                    onSyncHealthConnect = { viewModel.syncHealthConnect(showEmptyToast = true) },
+                                    onHealthConnectPermissionsResult = viewModel::onHealthConnectPermissionsResult,
                                     onCheckForUpdates = viewModel::checkForUpdates,
                                     onDownloadUpdate = viewModel::downloadUpdate,
                                     onCancelUpdateDownload = viewModel::cancelUpdateDownload,
@@ -258,6 +257,27 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                     .navigationBarsPadding()
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             )
+                        }
+
+                        AnimatedVisibility(
+                            visible = state.toast != null,
+                            enter = slideInVertically(QoreMotion.spatialDefault()) { it } + fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), initialScale = 0.88f),
+                            exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.92f),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(
+                                    start = 18.dp,
+                                    end = 18.dp,
+                                    bottom = if (currentRoute != ROUTE_HEART_HEALTH) 96.dp else 20.dp
+                                )
+                        ) {
+                            state.toast?.let { toast ->
+                                ExpressiveFloatingToast(
+                                    toast = toast,
+                                    onDismiss = viewModel::clearToast
+                                )
+                            }
                         }
                     }
                 }

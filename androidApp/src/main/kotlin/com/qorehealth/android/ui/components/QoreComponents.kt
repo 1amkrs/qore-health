@@ -1,6 +1,7 @@
 package com.qorehealth.android.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -33,7 +34,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -135,6 +139,108 @@ fun QoreCard(
         shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
+    }
+}
+
+enum class ToastTone {
+    INFO,
+    SUCCESS,
+    ERROR
+}
+
+data class QoreToastMessage(
+    val id: Long = System.nanoTime(),
+    val text: String,
+    val tone: ToastTone = ToastTone.INFO
+)
+
+/**
+ * Material 3 Expressive floating pill toast.
+ * Replaces generic boxy snackbars with a tactile rounded pill, a scalloped
+ * tone icon badge, high-contrast colors, and tap-to-dismiss interaction.
+ */
+@Composable
+fun ExpressiveFloatingToast(
+    toast: QoreToastMessage,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = QoreTheme.colors
+    val container = when (toast.tone) {
+        ToastTone.SUCCESS -> colors.cardTintedMint
+        ToastTone.ERROR -> colors.cardTintedRose
+        ToastTone.INFO -> colors.heroCardBg
+    }
+    val content = when (toast.tone) {
+        ToastTone.SUCCESS -> colors.onCardMint
+        ToastTone.ERROR -> colors.onCardRose
+        ToastTone.INFO -> colors.heroCardText
+    }
+    val badgeBg = when (toast.tone) {
+        ToastTone.SUCCESS -> colors.positiveGreen
+        ToastTone.ERROR -> colors.heartAccent
+        ToastTone.INFO -> colors.accentPrimary
+    }
+    val badgeIcon = when (toast.tone) {
+        ToastTone.SUCCESS -> Icons.Rounded.Check
+        ToastTone.ERROR -> Icons.Rounded.ErrorOutline
+        ToastTone.INFO -> Icons.Rounded.AutoAwesome
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ExpressiveShapes.Pill)
+            .clickable(onClick = onDismiss),
+        shape = ExpressiveShapes.Pill,
+        color = container,
+        border = BorderStroke(1.dp, content.copy(alpha = 0.08f)),
+        shadowElevation = 10.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.09f))
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = badgeIcon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = toast.text,
+                style = MaterialTheme.typography.labelLarge,
+                color = content,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(content.copy(alpha = 0.08f))
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Dismiss",
+                    tint = content.copy(alpha = 0.8f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
     }
 }
 
