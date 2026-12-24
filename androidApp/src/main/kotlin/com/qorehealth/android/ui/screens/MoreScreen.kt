@@ -1,5 +1,7 @@
 package com.qorehealth.android.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.AlertDialog
@@ -76,11 +79,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qorehealth.android.BuildConfig
+import com.qorehealth.android.data.AppUpdateState
 import com.qorehealth.android.data.DataExportHelper
 import com.qorehealth.android.data.HealthConnectAvailability
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
+import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.components.ScallopCookieShape
@@ -104,6 +110,8 @@ fun MoreScreen(
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
     onReplayOnboarding: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDismissUpdateSheet: () -> Unit,
     onExportJson: suspend () -> String,
     onExportCsv: suspend () -> String,
     onDeleteAllData: () -> Unit
@@ -115,6 +123,7 @@ fun MoreScreen(
     var showGoalsSheet by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
+    var showUpdateSheet by remember { mutableStateOf(false) }
 
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val isConnected = state.bleConnectionState == BleConnectionState.CONNECTED
@@ -368,7 +377,7 @@ fun MoreScreen(
                     title = "Export Backup",
                     subtitle = "Save a full copy of your history (JSON)",
                     index = 0,
-                    totalCount = 3,
+                    totalCount = 4,
                     iconBgColor = colors.cardTintedSky,
                     iconTint = colors.distanceAccent,
                     onClick = {
@@ -388,7 +397,7 @@ fun MoreScreen(
                     title = "Export Spreadsheet",
                     subtitle = "Save a simple summary (CSV)",
                     index = 1,
-                    totalCount = 3,
+                    totalCount = 4,
                     iconBgColor = colors.cardTintedSky,
                     iconTint = colors.distanceAccent,
                     onClick = {
@@ -408,10 +417,23 @@ fun MoreScreen(
                     title = "Privacy Promise",
                     subtitle = "No account · Always stays on your phone",
                     index = 2,
-                    totalCount = 3,
+                    totalCount = 4,
                     iconBgColor = colors.cardTintedMint,
                     iconTint = colors.positiveGreen,
                     onClick = { showPrivacySheet = true }
+                )
+                ExpressiveGroupRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = "Check for updates",
+                    subtitle = "Current version ${BuildConfig.VERSION_NAME}",
+                    index = 3,
+                    totalCount = 4,
+                    iconBgColor = colors.cardTintedLavender,
+                    iconTint = colors.accentPrimary,
+                    onClick = {
+                        showUpdateSheet = true
+                        onCheckForUpdates()
+                    }
                 )
             }
         }
@@ -453,9 +475,18 @@ fun MoreScreen(
                     .padding(top = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(shape = ExpressiveShapes.Pill, color = colors.surfaceContainer) {
+                Surface(
+                    shape = ExpressiveShapes.Pill,
+                    color = colors.surfaceContainer,
+                    modifier = Modifier
+                        .clip(ExpressiveShapes.Pill)
+                        .clickable {
+                            showUpdateSheet = true
+                            onCheckForUpdates()
+                        }
+                ) {
                     Text(
-                        text = "Qore Health · v0.1.0",
+                        text = "Qore Health · v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textPrimary,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -609,6 +640,166 @@ fun MoreScreen(
                     shape = ExpressiveShapes.Pill
                 ) { Text("Close") }
                 Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    if (showUpdateSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showUpdateSheet = false
+                onDismissUpdateSheet()
+            },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surfaceLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (val upd = state.updateState) {
+                    AppUpdateState.Idle,
+                    AppUpdateState.Checking -> {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.heroCardBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(28.dp))
+                        }
+                        Text("Checking for updates", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text("Looking for the latest release on GitHub…", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        ExpressiveWavyLinearProgress(progress = 0.62f)
+                        Spacer(Modifier.height(14.dp))
+                    }
+
+                    is AppUpdateState.UpdateAvailable -> {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.accentPrimary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, tint = colors.onAccentPrimary, modifier = Modifier.size(28.dp))
+                        }
+                        Surface(shape = ExpressiveShapes.Pill, color = colors.heroCardBg) {
+                            Text(
+                                text = "New version ${upd.latestVersion}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.heroCardText,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+                        Text(upd.title, style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        QoreCard(containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
+                            Text(upd.notes.take(400), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        }
+                        Button(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upd.downloadUrl))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = ExpressiveShapes.Pill
+                        ) {
+                            Text("Download update", style = MaterialTheme.typography.labelLarge)
+                        }
+                        TextButton(onClick = {
+                            showUpdateSheet = false
+                            onDismissUpdateSheet()
+                        }) { Text("Later") }
+                    }
+
+                    is AppUpdateState.UpToDate -> {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.positiveGreen),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                        Text("You're up to date", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text(
+                            "Running ${upd.currentVersion} (latest: ${upd.latestTag}).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Button(
+                            onClick = {
+                                showUpdateSheet = false
+                                onDismissUpdateSheet()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = ExpressiveShapes.Pill
+                        ) { Text("Nice!", style = MaterialTheme.typography.labelLarge) }
+                    }
+
+                    is AppUpdateState.NoReleasesYet -> {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.surfaceContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(28.dp))
+                        }
+                        Text("No releases yet", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text(
+                            "You're running v${BuildConfig.VERSION_NAME}. No public releases are published yet at ${upd.repoSlug}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                        Button(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(state.appRepoUrl))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = ExpressiveShapes.Pill
+                        ) { Text("Open GitHub", style = MaterialTheme.typography.labelLarge) }
+                        TextButton(onClick = {
+                            showUpdateSheet = false
+                            onDismissUpdateSheet()
+                        }) { Text("Close") }
+                    }
+
+                    is AppUpdateState.Error -> {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.cardTintedRose),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.heartAccent, modifier = Modifier.size(28.dp))
+                        }
+                        Text("Couldn't check", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text(upd.message, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        Button(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = ExpressiveShapes.Pill
+                        ) { Text("Try again", style = MaterialTheme.typography.labelLarge) }
+                        TextButton(onClick = {
+                            showUpdateSheet = false
+                            onDismissUpdateSheet()
+                        }) { Text("Close") }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
         }
     }

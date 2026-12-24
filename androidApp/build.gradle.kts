@@ -16,6 +16,9 @@ android {
         versionCode = 1
         versionName = "0.1.0-alpha"
 
+        // GitHub repository queried strictly on demand by "Check for updates"
+        buildConfigField("String", "QORE_GITHUB_REPO", "\"1amkrs/qore-health\"")
+
         vectorDrawables {
             useSupportLibrary = true
         }

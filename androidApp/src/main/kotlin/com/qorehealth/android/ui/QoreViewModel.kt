@@ -2,6 +2,8 @@ package com.qorehealth.android.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.qorehealth.android.data.AppUpdateChecker
+import com.qorehealth.android.data.AppUpdateState
 import com.qorehealth.android.data.HealthConnectAvailability
 import com.qorehealth.android.data.HealthConnectBridge
 import com.qorehealth.core.domain.model.ActivityRecord
@@ -70,6 +72,8 @@ data class QoreUiState(
     val isBluetoothEnabled: Boolean = false,
     val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.NOT_VERIFIED,
     val healthConnectAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
+    val updateState: AppUpdateState = AppUpdateState.Idle,
+    val appRepoUrl: String = "https://github.com/1amkrs/qore-health",
     val recordCount: Int = 0,
     val statusToast: String? = null
 )
@@ -80,7 +84,8 @@ class QoreViewModel(
     private val prefsRepo: AppPreferencesRepository,
     private val bleTransport: BleDeviceTransport,
     private val protocolDecoder: QoreProtocolDecoder,
-    healthConnectBridge: HealthConnectBridge
+    healthConnectBridge: HealthConnectBridge,
+    private val updateChecker: AppUpdateChecker
 ) : ViewModel() {
 
     private val _selectedDate = MutableStateFlow(
@@ -92,6 +97,7 @@ class QoreViewModel(
     private val _dynamicColorEnabled = MutableStateFlow(true)
     private val _recordCount = MutableStateFlow(0)
     private val _statusToast = MutableStateFlow<String?>(null)
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     private val healthConnectStatus = healthConnectBridge.checkAvailability()
 
     private val activitiesFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
@@ -167,8 +173,8 @@ class QoreViewModel(
         prefsFlow,
         bleFlow,
         controlsFlow,
-        combine(metaFlow, _statusToast) { meta, toast -> meta to toast }
-    ) { data, prefs, ble, controls, (extra, toast) ->
+        combine(metaFlow, _statusToast, _updateState) { meta, toast, upd -> Triple(meta, toast, upd) }
+    ) { data, prefs, ble, controls, (extra, toast, updateState) ->
         val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
             ?: data.activities.firstOrNull()
         val selectedVitals = data.vitals.firstOrNull { it.date == controls.selectedDate }
@@ -216,6 +222,8 @@ class QoreViewModel(
             isBluetoothEnabled = extra.btEnabled,
             protocolStatus = protocolDecoder.status,
             healthConnectAvailability = healthConnectStatus,
+            updateState = updateState,
+            appRepoUrl = updateChecker.repoHtmlUrl,
             recordCount = controls.recordCount,
             statusToast = toast
         )
@@ -340,6 +348,18 @@ class QoreViewModel(
 
     fun clearToast() {
         _statusToast.value = null
+    }
+
+    fun checkForUpdates() {
+        if (_updateState.value is AppUpdateState.Checking) return
+        viewModelScope.launch {
+            _updateState.value = AppUpdateState.Checking
+            _updateState.value = updateChecker.checkLatestRelease()
+        }
+    }
+
+    fun resetUpdateState() {
+        _updateState.value = AppUpdateState.Idle
     }
 
     private fun refreshRecordCount() {

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Optional internet access used strictly when user taps "Check for updates" -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Bluetooth Low Energy permissions (Android 12+ and legacy fallback) -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"

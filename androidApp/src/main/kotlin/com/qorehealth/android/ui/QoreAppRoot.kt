@@ -250,6 +250,8 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                     onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                                     onUpdateGoals = viewModel::updateGoals,
                                     onReplayOnboarding = viewModel::reopenOnboarding,
+                                    onCheckForUpdates = viewModel::checkForUpdates,
+                                    onDismissUpdateSheet = viewModel::resetUpdateState,
                                     onExportJson = viewModel::exportHealthJson,
                                     onExportCsv = viewModel::exportHealthCsv,
                                     onDeleteAllData = viewModel::deleteAllData
