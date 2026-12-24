@@ -278,7 +278,7 @@ fun ActivityScreen(
                 ActivityStatTile(
                     icon = Icons.Rounded.LocalFireDepartment,
                     iconTint = colors.calorieAccent,
-                    value = "$totalKcal",
+                    value = FormatUtils.steps(totalKcal),
                     label = "kcal",
                     bg = colors.cardTintedAmber,
                     fg = colors.onCardAmber,

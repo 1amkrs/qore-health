@@ -521,15 +521,22 @@ class HealthConnectBridge(private val context: Context) {
                 ?.sortedBy { it.key }
                 ?.map { HourlySteps(it.key, it.value) }
                 ?: emptyList()
+            val daySteps = (stepsByDate[date] ?: 0L).toInt()
+            val rawKcal = chosenCaloriesByDate[date] ?: 0.0
+            val normalizedKcal = HealthMath.normalizeEnergyToKcal(
+                rawKcal = rawKcal,
+                stepsForDay = daySteps,
+                isTotalCalories = !useActiveCalories
+            )
             healthRepo.upsertActivity(
                 ActivityRecord(
                     id = "hc-activity-$date",
                     timestampEpochMs = syncTs,
                     timeZoneId = tz.id,
                     date = date,
-                    steps = (stepsByDate[date] ?: 0L).toInt(),
+                    steps = daySteps,
                     distanceMeters = distanceByDate[date] ?: 0.0,
-                    caloriesKcal = (chosenCaloriesByDate[date] ?: 0.0).roundToInt(),
+                    caloriesKcal = normalizedKcal.roundToInt(),
                     activeMinutes = activeMinutesByDate[date] ?: 0,
                     hourlyBreakdown = hourly,
                     source = DataSource.HEALTH_CONNECT

@@ -127,4 +127,22 @@ class HealthMathTest {
         assertTrue(HealthMath.shouldUseActiveCalories(activeDays = 6, totalDays = 10, stepDays = 10))
         assertTrue(HealthMath.shouldUseActiveCalories(activeDays = 1, totalDays = 0, stepDays = 5))
     }
+
+    @Test
+    fun normalizeEnergyFixesThousandXWriterUnitMistakes() {
+        // Written as small cal inside Energy.kilocalories(...) -> 1000x too high
+        assertEquals(350.0, HealthMath.normalizeEnergyToKcal(350_000.0, stepsForDay = 6000, isTotalCalories = false), 0.01)
+        assertEquals(1850.0, HealthMath.normalizeEnergyToKcal(1_850_000.0, stepsForDay = 6000, isTotalCalories = true), 0.01)
+
+        // Written as dietary kcal inside Energy.calories(...) -> 1000x too low
+        assertEquals(350.0, HealthMath.normalizeEnergyToKcal(0.35, stepsForDay = 6000, isTotalCalories = false), 0.01)
+        assertEquals(1850.0, HealthMath.normalizeEnergyToKcal(1.85, stepsForDay = 6000, isTotalCalories = true), 0.01)
+
+        // Normal values remain untouched
+        assertEquals(350.0, HealthMath.normalizeEnergyToKcal(350.0, stepsForDay = 6000, isTotalCalories = false), 0.01)
+        assertEquals(1850.0, HealthMath.normalizeEnergyToKcal(1850.0, stepsForDay = 6000, isTotalCalories = true), 0.01)
+        assertEquals(12.0, HealthMath.normalizeEnergyToKcal(12.0, stepsForDay = 100, isTotalCalories = false), 0.01)
+        // Low active burn with few steps is not artificially scaled up
+        assertEquals(2.0, HealthMath.normalizeEnergyToKcal(2.0, stepsForDay = 50, isTotalCalories = false), 0.01)
+    }
 }

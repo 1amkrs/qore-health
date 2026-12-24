@@ -386,7 +386,7 @@ fun HomeScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = activity?.let { "${it.caloriesKcal} kcal" } ?: "–",
+                                    text = activity?.let { "${FormatUtils.steps(it.caloriesKcal)} kcal" } ?: "–",
                                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
                                     color = colors.onCardAmber,
                                     maxLines = 1

@@ -141,4 +141,26 @@ object HealthMath {
         val reference = maxOf(totalDays, stepDays)
         return activeDays * 2 >= reference
     }
+
+    /**
+     * Guards against third-party Health Connect writers confusing dietary kcal
+     * with small calories (1,000x off in either direction).
+     *
+     * - Values >= 20,000 kcal/day were almost certainly written as small calories
+     *   via Energy.kilocalories(...), so divide by 1,000.
+     * - Total calories in 0.5..10.0 kcal/day (or active calories in 0.01..5.0 kcal/day
+     *   when steps >= 500) were written as dietary kcal via Energy.calories(...),
+     *   so multiply by 1,000.
+     */
+    fun normalizeEnergyToKcal(
+        rawKcal: Double,
+        stepsForDay: Int,
+        isTotalCalories: Boolean
+    ): Double {
+        if (!rawKcal.isFinite() || rawKcal <= 0.0) return 0.0
+        if (rawKcal >= 20_000.0) return rawKcal / 1_000.0
+        if (isTotalCalories && rawKcal in 0.5..10.0) return rawKcal * 1_000.0
+        if (!isTotalCalories && stepsForDay >= 500 && rawKcal in 0.01..5.0) return rawKcal * 1_000.0
+        return rawKcal
+    }
 }

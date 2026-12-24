@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.6 (2026-12-25)
+
+### Fixes
+- **Fixed 1,000x kcal vs cal mismatch:** Added `HealthMath.normalizeEnergyToKcal` (with unit tests) to correct Health Connect records from companion apps that confuse `Energy.calories` and `Energy.kilocalories` (e.g. `0.35` kcal -> `350 kcal`, or `350,000` kcal -> `350 kcal`).
+- **Formatted calorie numbers:** Applied thousands separators to calorie readouts on Home and Activity.
+
 ## v0.2.5 (2026-12-25)
 
 ### Second-Pass Bug Audit Fixes (18 fixes)
