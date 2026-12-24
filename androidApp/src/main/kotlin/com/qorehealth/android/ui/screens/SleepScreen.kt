@@ -83,9 +83,9 @@ fun SleepScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.Rounded.Bedtime,
-                    title = "No sleep sessions recorded",
-                    message = "Sleep duration, start/wake times, and stages (if reported by your device) will appear here once synced.",
-                    actionLabel = "Try Demo Preview",
+                    title = "No sleep logged yet",
+                    message = "Wear your band overnight to track your sleep duration and trends.",
+                    actionLabel = "See sample data",
                     onAction = onEnableDemoPreview
                 )
             }
@@ -195,7 +195,7 @@ fun SleepScreen(
                             Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.cautionAmber)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Stage breakdown omitted because this source did not transmit Deep/Light/REM intervals.",
+                                text = "Detailed sleep stages aren't available for this night.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onCardAmber
                             )
@@ -230,7 +230,7 @@ fun SleepScreen(
                     Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Sleep insights are informational only and never manufacture stages the wearable does not transmit.",
+                        text = "Sleep scores and stages appear only when your band provides them.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )

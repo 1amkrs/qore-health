@@ -124,9 +124,9 @@ fun ActivityScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
-                    title = "No activity recorded",
-                    message = "Connect your Pebble Qore band once BLE protocol verification is complete, or enable Demo Preview to explore charts.",
-                    actionLabel = "Try Demo Preview",
+                    title = "No activity yet",
+                    message = "Your steps, workouts, and trends will show up here once your band syncs.",
+                    actionLabel = "See sample data",
                     onAction = onEnableDemoPreview
                 )
             }
@@ -314,13 +314,13 @@ fun ActivityScreen(
 
         // Activity History connected group
         item {
-            SectionHeader(title = "Activity History")
+            SectionHeader(title = "Workouts")
         }
 
         if (state.workouts.isEmpty()) {
             item {
                 QoreCard(shape = ExpressiveShapes.GroupSingle) {
-                    Text("No workouts recorded yet.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                    Text("No workouts logged yet.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                 }
             }
         } else {

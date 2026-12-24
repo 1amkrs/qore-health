@@ -45,6 +45,7 @@ data class QoreUiState(
     val heartRange: TimeRange = TimeRange.DAY,
     val sleepRange: TimeRange = TimeRange.DAY,
     val demoModeEnabled: Boolean = false,
+    val dynamicColorEnabled: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val goals: UserGoals = UserGoals(),
     val backgroundSyncEnabled: Boolean = true,
@@ -87,6 +88,7 @@ class QoreViewModel(
     private val _activityRange = MutableStateFlow(TimeRange.DAY)
     private val _heartRange = MutableStateFlow(TimeRange.DAY)
     private val _sleepRange = MutableStateFlow(TimeRange.DAY)
+    private val _dynamicColorEnabled = MutableStateFlow(true)
     private val _recordCount = MutableStateFlow(0)
     private val _statusToast = MutableStateFlow<String?>(null)
     private val healthConnectStatus = healthConnectBridge.checkAvailability()
@@ -158,8 +160,9 @@ class QoreViewModel(
             healthRepo.observeLatestSyncCheckpoint(),
             bleTransport.packetLog,
             bleTransport.isBluetoothEnabled,
+            _dynamicColorEnabled,
             _statusToast
-        ) { cp, packets, btEnabled, toast -> ExtraBundle(cp, packets, btEnabled, toast) }
+        ) { cp, packets, btEnabled, dynamicColor, toast -> ExtraBundle(cp, packets, btEnabled, dynamicColor, toast) }
     ) { data, prefs, ble, controls, extra ->
         val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
             ?: data.activities.firstOrNull()
@@ -183,6 +186,7 @@ class QoreViewModel(
             heartRange = controls.heartRange,
             sleepRange = controls.sleepRange,
             demoModeEnabled = prefs.demoMode,
+            dynamicColorEnabled = extra.dynamicColor,
             themeMode = prefs.themeMode,
             goals = prefs.goals,
             backgroundSyncEnabled = prefs.bgSync,
@@ -231,6 +235,10 @@ class QoreViewModel(
         viewModelScope.launch { prefsRepo.setThemeMode(mode) }
     }
 
+    fun setDynamicColorEnabled(enabled: Boolean) {
+        _dynamicColorEnabled.value = enabled
+    }
+
     fun setBackgroundSyncEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setBackgroundSyncEnabled(enabled) }
     }
@@ -238,7 +246,7 @@ class QoreViewModel(
     fun updateGoals(goals: UserGoals) {
         viewModelScope.launch {
             prefsRepo.updateGoals(goals)
-            _statusToast.value = "Goals updated"
+            _statusToast.value = "Goals saved"
         }
     }
 
@@ -246,10 +254,10 @@ class QoreViewModel(
         viewModelScope.launch {
             if (enabled) {
                 healthRepo.seedDemoFixturesIfEmpty()
-                _statusToast.value = "Demo Preview enabled — showing sample fixtures"
+                _statusToast.value = "Sample data turned on"
             } else {
                 healthRepo.deleteDemoFixtures()
-                _statusToast.value = "Demo Preview disabled — sample fixtures removed"
+                _statusToast.value = "Sample data turned off"
             }
             prefsRepo.setDemoModeEnabled(enabled)
             refreshRecordCount()
@@ -266,7 +274,7 @@ class QoreViewModel(
         viewModelScope.launch {
             prefsRepo.setPairedDevice(
                 PairedDeviceInfo(
-                    name = result.name ?: "Unnamed BLE Device",
+                    name = result.name ?: "Pebble Qore",
                     address = result.address,
                     protocolVerified = false
                 )
@@ -282,13 +290,13 @@ class QoreViewModel(
         bleTransport.disconnect()
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
-            _statusToast.value = "Device unpaired locally"
+            _statusToast.value = "Band removed"
         }
     }
 
     fun readStandardDeviceInfo() {
         bleTransport.readStandardInfoIfPresent()
-        _statusToast.value = "Reading standard SIG characteristics if available…"
+        _statusToast.value = "Refreshing band info…"
     }
 
     fun exportGattDumpJson(): String? = bleTransport.exportLatestGattJson()
@@ -304,7 +312,7 @@ class QoreViewModel(
             healthRepo.deleteAllHealthData()
             prefsRepo.setDemoModeEnabled(false)
             refreshRecordCount()
-            _statusToast.value = "All local health records deleted"
+            _statusToast.value = "All data deleted"
         }
     }
 
@@ -352,6 +360,7 @@ class QoreViewModel(
         val checkpoint: SyncCheckpoint?,
         val packets: List<RawBlePacket>,
         val btEnabled: Boolean,
+        val dynamicColor: Boolean,
         val toast: String?
     )
 }

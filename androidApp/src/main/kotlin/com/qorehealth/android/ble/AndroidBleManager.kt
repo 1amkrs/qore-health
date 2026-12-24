@@ -132,7 +132,7 @@ class AndroidBleManager(
             _connectionState.value = BleConnectionState.ERROR
             _lastError.value = BleError(
                 code = "SCAN_FAILED_$errorCode",
-                message = "BLE scan failed (Android error code $errorCode). Verify Bluetooth is enabled and permissions are granted."
+                message = "Couldn't search for nearby devices right now. Make sure Bluetooth is on and permissions are allowed."
             )
         }
     }
@@ -146,7 +146,7 @@ class AndroidBleManager(
                 _connectionState.value = BleConnectionState.ERROR
                 _lastError.value = BleError(
                     code = "GATT_STATUS_$status",
-                    message = "BLE connection error (status=$status). Ensure the official Pebble Qore app is closed and the band is in range."
+                    message = "Couldn't connect to your band. Close the official Pebble Qore app, keep your band nearby, and try again."
                 )
                 return
             }

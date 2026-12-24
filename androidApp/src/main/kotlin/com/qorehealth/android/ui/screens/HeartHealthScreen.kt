@@ -95,9 +95,9 @@ fun HeartHealthScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.Rounded.Favorite,
-                    title = "No heart metrics recorded",
-                    message = "Once verified BLE packets or Health Connect records arrive, heart rate, HRV, SpO₂, and stress trends appear here.",
-                    actionLabel = "Try Demo Preview",
+                    title = "No heart data yet",
+                    message = "Check back after your band syncs to see heart rate, HRV, SpO₂, and stress trends.",
+                    actionLabel = "See sample data",
                     onAction = onEnableDemoPreview
                 )
             }
@@ -178,7 +178,7 @@ fun HeartHealthScreen(
                     ExpressiveHeartCurveChart(values = values, labels = labels)
                 } else {
                     Text(
-                        text = "At least two readings are required to plot a heart rate curve.",
+                        text = "More readings needed to draw your curve.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
@@ -268,7 +268,7 @@ fun HeartHealthScreen(
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Wellness awareness only — never a medical diagnosis. Consult a healthcare professional for clinical advice.",
+                        text = "For everyday wellness only — not a medical tool. Talk to a doctor if something feels off.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )

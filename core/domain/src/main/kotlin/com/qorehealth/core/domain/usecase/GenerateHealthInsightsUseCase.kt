@@ -9,8 +9,8 @@ import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
 
 /**
- * Pure domain insight generator based strictly on observed measurements.
- * Never produces medical diagnoses or invented claims.
+ * Generates friendly, plain-English wellness highlights from recorded stats.
+ * Never produces medical diagnoses.
  */
 object GenerateHealthInsightsUseCase {
     operator fun invoke(
@@ -28,8 +28,8 @@ object GenerateHealthInsightsUseCase {
             return listOf(
                 HealthInsight(
                     id = "no-data",
-                    title = "No health data yet",
-                    message = "Pair a verified Pebble Qore band in Device, or enable Demo Preview in More to explore the dashboard.",
+                    title = "All set when you are",
+                    message = "Pair your Pebble Qore in Device, or try sample data to look around first.",
                     tone = InsightTone.INFO,
                     source = DataSource.DEVICE_BLE
                 )
@@ -41,8 +41,8 @@ object GenerateHealthInsightsUseCase {
             if (goalPct >= 100) {
                 insights += HealthInsight(
                     id = "step-goal-met",
-                    title = "Daily step goal reached",
-                    message = "You hit ${act.steps} steps ($goalPct% of your ${goals.dailySteps} goal).",
+                    title = "Goal crushed!",
+                    message = "You hit ${act.steps} steps today — $goalPct% of your goal.",
                     tone = InsightTone.POSITIVE,
                     source = source
                 )
@@ -54,7 +54,7 @@ object GenerateHealthInsightsUseCase {
                         insights += HealthInsight(
                             id = "steps-up",
                             title = "More active than yesterday",
-                            message = "Step count is up $delta% compared to the previous recorded day.",
+                            message = "You're up $delta% in steps compared to yesterday.",
                             tone = InsightTone.POSITIVE,
                             source = source
                         )
@@ -69,16 +69,16 @@ object GenerateHealthInsightsUseCase {
             insights += if (sleep.totalDurationMinutes >= goals.dailySleepMinutes) {
                 HealthInsight(
                     id = "sleep-solid",
-                    title = "Restful sleep duration",
-                    message = "Recorded ${hours}h ${mins}m of sleep, meeting your daily target.",
+                    title = "Solid night's rest",
+                    message = "You slept ${hours}h ${mins}m — right on target.",
                     tone = InsightTone.POSITIVE,
                     source = source
                 )
             } else {
                 HealthInsight(
                     id = "sleep-short",
-                    title = "Shorter sleep recorded",
-                    message = "Logged ${hours}h ${mins}m, below your ${goals.dailySleepMinutes / 60}h target.",
+                    title = "A shorter night",
+                    message = "You got ${hours}h ${mins}m, a bit under your ${goals.dailySleepMinutes / 60}h goal.",
                     tone = InsightTone.CAUTION,
                     source = source
                 )
@@ -88,8 +88,8 @@ object GenerateHealthInsightsUseCase {
         latestVitals?.restingHeartRateBpm?.let { rhr ->
             insights += HealthInsight(
                 id = "rhr-summary",
-                title = "Resting heart rate logged",
-                message = "Latest resting HR is $rhr bpm. For informational wellness tracking only, not a medical diagnosis.",
+                title = "Resting heart rate",
+                message = "Latest resting heart rate is $rhr bpm.",
                 tone = InsightTone.INFO,
                 source = source
             )

@@ -163,7 +163,7 @@ fun DemoModeBanner(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Demo Preview · Sample fixtures (not live PFB94 data)",
+                text = "Sample data · Preview mode",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = QoreTheme.colors.demoBannerText,
                 maxLines = 1,

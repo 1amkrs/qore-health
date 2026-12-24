@@ -172,7 +172,7 @@ fun HomeScreen(
                             color = colors.accentPrimary.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = if (activity != null) "$pct% of goal" else "Awaiting sync",
+                                text = if (activity != null) "$pct% of goal" else "Ready to move",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.heroCardText,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -477,9 +477,9 @@ fun HomeScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.Rounded.Watch,
-                    title = "Ready to connect your Pebble Qore",
-                    message = "Scan for your PFB94 band in Device to inspect BLE services, or turn on Demo Preview to explore the full M3 Expressive experience.",
-                    actionLabel = "Try Demo Preview",
+                    title = "Pair your Pebble Qore",
+                    message = "Connect your band in Device, or explore the app with sample data.",
+                    actionLabel = "Explore sample data",
                     onAction = onEnableDemoPreview
                 )
             }
@@ -525,7 +525,7 @@ fun HomeScreen(
         item {
             val syncLabel = FormatUtils.relativeSyncTime(state.latestCheckpoint?.lastSyncEpochMs)
             Text(
-                text = "Last sync: $syncLabel · Offline-first local storage",
+                text = if (state.latestCheckpoint != null) "Synced $syncLabel · Private on your phone" else "Not synced yet · Private on your phone",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
                 modifier = Modifier.padding(horizontal = 6.dp)

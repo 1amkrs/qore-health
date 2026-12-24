@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -31,9 +32,9 @@ import com.qorehealth.android.R
 import com.qorehealth.core.domain.model.ThemeMode
 
 /**
- * Material 3 Expressive semantic colour & tonal surface tokens.
- * Anchored in a rich purple, indigo, and violet brand foundation with
- * distinct high-contrast tonal accents for each health domain.
+ * Vibrant Material 3 Expressive semantic colour tokens.
+ * Supports Android 12+ wallpaper-matched Dynamic Colour by default with a
+ * high-chroma Electric Violet fallback palette.
  */
 data class QoreExtendedColors(
     val canvas: Color,
@@ -75,127 +76,127 @@ data class QoreExtendedColors(
 )
 
 private val LightExtended = QoreExtendedColors(
-    canvas = Color(0xFFF5F1FC),
-    surfaceLow = Color(0xFFFAF8FF),
-    surfaceContainer = Color(0xFFECE6F8),
-    surfaceHigh = Color(0xFFE4DCF4),
-    surfaceHighest = Color(0xFFDBD2EE),
+    canvas = Color(0xFFF6F1FF),
+    surfaceLow = Color(0xFFFCF9FF),
+    surfaceContainer = Color(0xFFEBE2FF),
+    surfaceHigh = Color(0xFFE0D2FF),
+    surfaceHighest = Color(0xFFD3C1FF),
     card = Color(0xFFFFFFFF),
-    cardTintedLavender = Color(0xFFE8E0FF),
-    onCardLavender = Color(0xFF211259),
-    cardTintedRose = Color(0xFFFFE2EA),
-    onCardRose = Color(0xFF4F0A22),
-    cardTintedAmber = Color(0xFFFFE8CE),
-    onCardAmber = Color(0xFF4D2300),
-    cardTintedMint = Color(0xFFD5F5E7),
-    onCardMint = Color(0xFF003827),
-    cardTintedSky = Color(0xFFDCE6FF),
-    onCardSky = Color(0xFF0C2260),
-    dividerSubtle = Color(0xFFDFD8EE),
-    textPrimary = Color(0xFF171326),
-    textSecondary = Color(0xFF5F5874),
-    accentPrimary = Color(0xFF4834C2),
+    cardTintedLavender = Color(0xFFE2D4FF),
+    onCardLavender = Color(0xFF20006B),
+    cardTintedRose = Color(0xFFFFD6E4),
+    onCardRose = Color(0xFF5A0024),
+    cardTintedAmber = Color(0xFFFFDFB8),
+    onCardAmber = Color(0xFF542200),
+    cardTintedMint = Color(0xFFBDF7DF),
+    onCardMint = Color(0xFF003B26),
+    cardTintedSky = Color(0xFFCDE0FF),
+    onCardSky = Color(0xFF002366),
+    dividerSubtle = Color(0xFFDAD0F2),
+    textPrimary = Color(0xFF150F2B),
+    textSecondary = Color(0xFF594E78),
+    accentPrimary = Color(0xFF5B32FF),
     onAccentPrimary = Color.White,
-    accentSoft = Color(0xFFD7CEFF),
-    heroCardBg = Color(0xFFE6DDFF),
-    heroCardText = Color(0xFF1B0F4D),
-    heroCardSubtle = Color(0xFF4E4085),
-    heartAccent = Color(0xFFD42C60),
-    distanceAccent = Color(0xFF2B54C9),
-    sleepDeep = Color(0xFF34229E),
-    sleepLight = Color(0xFF6B59DC),
-    sleepRem = Color(0xFFA296F5),
-    sleepAwake = Color(0xFFEB7D1E),
-    calorieAccent = Color(0xFFC95A08),
-    positiveGreen = Color(0xFF0E7C52),
-    cautionAmber = Color(0xFFA65B00),
-    demoBannerBg = Color(0xFFFFE9BD),
-    demoBannerText = Color(0xFF5C3500)
+    accentSoft = Color(0xFFD5C4FF),
+    heroCardBg = Color(0xFFDED0FF),
+    heroCardText = Color(0xFF1B0063),
+    heroCardSubtle = Color(0xFF472F94),
+    heartAccent = Color(0xFFE82262),
+    distanceAccent = Color(0xFF1E5BFF),
+    sleepDeep = Color(0xFF3E1FD9),
+    sleepLight = Color(0xFF7254F2),
+    sleepRem = Color(0xFFA994FF),
+    sleepAwake = Color(0xFFFF7A00),
+    calorieAccent = Color(0xFFE85D04),
+    positiveGreen = Color(0xFF009B6B),
+    cautionAmber = Color(0xFFC76300),
+    demoBannerBg = Color(0xFFFFDF9B),
+    demoBannerText = Color(0xFF573000)
 )
 
 private val DarkExtended = QoreExtendedColors(
-    canvas = Color(0xFF0E0C1A),
-    surfaceLow = Color(0xFF151226),
-    surfaceContainer = Color(0xFF1E1A33),
-    surfaceHigh = Color(0xFF272241),
-    surfaceHighest = Color(0xFF322C50),
-    card = Color(0xFF1C1830),
-    cardTintedLavender = Color(0xFF2E2460),
-    onCardLavender = Color(0xFFEAE3FF),
-    cardTintedRose = Color(0xFF4A182B),
-    onCardRose = Color(0xFFFFD8E3),
-    cardTintedAmber = Color(0xFF45280D),
+    canvas = Color(0xFF0C0918),
+    surfaceLow = Color(0xFF141028),
+    surfaceContainer = Color(0xFF211A3F),
+    surfaceHigh = Color(0xFF2C2352),
+    surfaceHighest = Color(0xFF382C66),
+    card = Color(0xFF1A1433),
+    cardTintedLavender = Color(0xFF352473),
+    onCardLavender = Color(0xFFEEE8FF),
+    cardTintedRose = Color(0xFF5C1532),
+    onCardRose = Color(0xFFFFD6E5),
+    cardTintedAmber = Color(0xFF572B08),
     onCardAmber = Color(0xFFFFDFBA),
-    cardTintedMint = Color(0xFF10382C),
-    onCardMint = Color(0xFFBDF5DC),
-    cardTintedSky = Color(0xFF1A2B5E),
-    onCardSky = Color(0xFFD9E3FF),
-    dividerSubtle = Color(0xFF302A4D),
-    textPrimary = Color(0xFFF3EFFB),
-    textSecondary = Color(0xFFB1A9C9),
-    accentPrimary = Color(0xFFA899FF),
-    onAccentPrimary = Color(0xFF1D105C),
-    accentSoft = Color(0xFF3A3075),
-    heroCardBg = Color(0xFF282054),
-    heroCardText = Color(0xFFF3EEFF),
-    heroCardSubtle = Color(0xFFC4B8F5),
-    heartAccent = Color(0xFFFF6E93),
-    distanceAccent = Color(0xFF8AA8FF),
-    sleepDeep = Color(0xFF5C4CE0),
-    sleepLight = Color(0xFF8E7FF7),
-    sleepRem = Color(0xFFC1B7FF),
-    sleepAwake = Color(0xFFFFA54D),
-    calorieAccent = Color(0xFFFFA057),
-    positiveGreen = Color(0xFF4AD696),
-    cautionAmber = Color(0xFFFFB85C),
-    demoBannerBg = Color(0xFF3E2D0F),
-    demoBannerText = Color(0xFFFFDB94)
+    cardTintedMint = Color(0xFF0B4533),
+    onCardMint = Color(0xFFB5FADF),
+    cardTintedSky = Color(0xFF152F73),
+    onCardSky = Color(0xFFD6E4FF),
+    dividerSubtle = Color(0xFF33285C),
+    textPrimary = Color(0xFFF6F2FF),
+    textSecondary = Color(0xFFB9AEE0),
+    accentPrimary = Color(0xFFB49CFF),
+    onAccentPrimary = Color(0xFF1E006B),
+    accentSoft = Color(0xFF423185),
+    heroCardBg = Color(0xFF2F1F6B),
+    heroCardText = Color(0xFFF5F0FF),
+    heroCardSubtle = Color(0xFFCDBFFF),
+    heartAccent = Color(0xFFFF5C8A),
+    distanceAccent = Color(0xFF6B9EFF),
+    sleepDeep = Color(0xFF6A4DFF),
+    sleepLight = Color(0xFF9680FF),
+    sleepRem = Color(0xFFC8BCFF),
+    sleepAwake = Color(0xFFFF9E3D),
+    calorieAccent = Color(0xFFFF9248),
+    positiveGreen = Color(0xFF34E0A1),
+    cautionAmber = Color(0xFFFFB64D),
+    demoBannerBg = Color(0xFF47310B),
+    demoBannerText = Color(0xFFFFDD91)
 )
 
 val LocalQoreColors = staticCompositionLocalOf { LightExtended }
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF4834C2),
+    primary = Color(0xFF5B32FF),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE6DDFF),
-    onPrimaryContainer = Color(0xFF1B0F4D),
-    secondary = Color(0xFF6255A6),
+    primaryContainer = Color(0xFFDED0FF),
+    onPrimaryContainer = Color(0xFF1B0063),
+    secondary = Color(0xFF7B4DFF),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFECE6F8),
-    onSecondaryContainer = Color(0xFF211748),
-    tertiary = Color(0xFFD42C60),
+    secondaryContainer = Color(0xFFEBE2FF),
+    onSecondaryContainer = Color(0xFF210A63),
+    tertiary = Color(0xFFE82262),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE2EA),
-    onTertiaryContainer = Color(0xFF4F0A22),
-    background = Color(0xFFF5F1FC),
-    onBackground = Color(0xFF171326),
+    tertiaryContainer = Color(0xFFFFD6E4),
+    onTertiaryContainer = Color(0xFF5A0024),
+    background = Color(0xFFF6F1FF),
+    onBackground = Color(0xFF150F2B),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF171326),
-    surfaceVariant = Color(0xFFE8E1F5),
-    onSurfaceVariant = Color(0xFF5F5874),
-    outline = Color(0xFFCBC2DE)
+    onSurface = Color(0xFF150F2B),
+    surfaceVariant = Color(0xFFE6DCFF),
+    onSurfaceVariant = Color(0xFF594E78),
+    outline = Color(0xFFC7B9EB)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFA899FF),
-    onPrimary = Color(0xFF1D105C),
-    primaryContainer = Color(0xFF2E2460),
-    onPrimaryContainer = Color(0xFFEAE3FF),
-    secondary = Color(0xFFBDB3F5),
-    onSecondary = Color(0xFF23194F),
-    secondaryContainer = Color(0xFF272241),
-    onSecondaryContainer = Color(0xFFECE6FF),
-    tertiary = Color(0xFFFF6E93),
-    onTertiary = Color(0xFF5B0021),
-    tertiaryContainer = Color(0xFF4A182B),
-    onTertiaryContainer = Color(0xFFFFD8E3),
-    background = Color(0xFF0E0C1A),
-    onBackground = Color(0xFFF3EFFB),
-    surface = Color(0xFF1C1830),
-    onSurface = Color(0xFFF3EFFB),
-    surfaceVariant = Color(0xFF272241),
-    onSurfaceVariant = Color(0xFFB1A9C9),
-    outline = Color(0xFF423A66)
+    primary = Color(0xFFB49CFF),
+    onPrimary = Color(0xFF1E006B),
+    primaryContainer = Color(0xFF352473),
+    onPrimaryContainer = Color(0xFFEEE8FF),
+    secondary = Color(0xFFC8B8FF),
+    onSecondary = Color(0xFF251263),
+    secondaryContainer = Color(0xFF2A2050),
+    onSecondaryContainer = Color(0xFFEFEAFF),
+    tertiary = Color(0xFFFF5C8A),
+    onTertiary = Color(0xFF5E0023),
+    tertiaryContainer = Color(0xFF5C1532),
+    onTertiaryContainer = Color(0xFFFFD6E5),
+    background = Color(0xFF0C0918),
+    onBackground = Color(0xFFF6F2FF),
+    surface = Color(0xFF1A1433),
+    onSurface = Color(0xFFF6F2FF),
+    surfaceVariant = Color(0xFF2C2352),
+    onSurfaceVariant = Color(0xFFB9AEE0),
+    outline = Color(0xFF473A75)
 )
 
 @OptIn(ExperimentalTextApi::class)
@@ -319,10 +320,6 @@ private val QoreShapes = Shapes(
     extraLarge = RoundedCornerShape(34.dp)
 )
 
-/**
- * Signature Material 3 Expressive corner shapes for grouped lists and
- * asymmetrical bento tiles.
- */
 object ExpressiveShapes {
     val HeroTopCard = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 18.dp, bottomEnd = 32.dp)
     val AsymmetricStart = RoundedCornerShape(topStart = 30.dp, topEnd = 12.dp, bottomStart = 30.dp, bottomEnd = 18.dp)
@@ -337,7 +334,7 @@ object ExpressiveShapes {
 @Composable
 fun QoreHealthTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    useDynamicColor: Boolean = false,
+    useDynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -346,36 +343,43 @@ fun QoreHealthTheme(
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
-    val baseScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val supportsDynamic = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val baseScheme = if (supportsDynamic) {
         if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         if (isDark) DarkColorScheme else LightColorScheme
     }
 
-    val extended = if (isDark) {
-        if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            DarkExtended.copy(
-                canvas = baseScheme.background,
-                accentPrimary = baseScheme.primary,
-                onAccentPrimary = baseScheme.onPrimary,
-                heroCardBg = baseScheme.primaryContainer,
-                heroCardText = baseScheme.onPrimaryContainer,
-                cardTintedLavender = baseScheme.secondaryContainer,
-                card = baseScheme.surfaceContainer
-            )
-        } else DarkExtended
+    val extended = if (supportsDynamic) {
+        val base = if (isDark) DarkExtended else LightExtended
+        val heroBg = if (isDark) {
+            lerp(baseScheme.primaryContainer, baseScheme.primary, 0.14f)
+        } else {
+            lerp(baseScheme.primaryContainer, baseScheme.primary, 0.08f)
+        }
+        base.copy(
+            canvas = baseScheme.background,
+            surfaceLow = baseScheme.surfaceContainerLow,
+            surfaceContainer = baseScheme.surfaceContainer,
+            surfaceHigh = baseScheme.surfaceContainerHigh,
+            surfaceHighest = baseScheme.surfaceContainerHighest,
+            card = if (isDark) baseScheme.surfaceContainerLow else Color.White,
+            textPrimary = baseScheme.onBackground,
+            textSecondary = baseScheme.onSurfaceVariant,
+            accentPrimary = baseScheme.primary,
+            onAccentPrimary = baseScheme.onPrimary,
+            accentSoft = baseScheme.primaryContainer,
+            heroCardBg = heroBg,
+            heroCardText = baseScheme.onPrimaryContainer,
+            heroCardSubtle = baseScheme.onPrimaryContainer.copy(alpha = 0.78f),
+            cardTintedLavender = baseScheme.secondaryContainer,
+            onCardLavender = baseScheme.onSecondaryContainer,
+            sleepDeep = baseScheme.primary,
+            sleepLight = lerp(baseScheme.primary, baseScheme.secondaryContainer, 0.36f),
+            sleepRem = lerp(baseScheme.primary, baseScheme.secondaryContainer, 0.62f)
+        )
     } else {
-        if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            LightExtended.copy(
-                canvas = baseScheme.background,
-                accentPrimary = baseScheme.primary,
-                onAccentPrimary = baseScheme.onPrimary,
-                heroCardBg = baseScheme.primaryContainer,
-                heroCardText = baseScheme.onPrimaryContainer,
-                cardTintedLavender = baseScheme.secondaryContainer,
-                card = baseScheme.surfaceContainerLow
-            )
-        } else LightExtended
+        if (isDark) DarkExtended else LightExtended
     }
 
     val view = LocalView.current

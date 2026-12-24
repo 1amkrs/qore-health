@@ -98,7 +98,10 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
         }
     }
 
-    QoreHealthTheme(themeMode = state.themeMode) {
+    QoreHealthTheme(
+        themeMode = state.themeMode,
+        useDynamicColor = state.dynamicColorEnabled
+    ) {
         val colors = QoreTheme.colors
         Scaffold(
             containerColor = colors.canvas,
@@ -185,6 +188,7 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                             state = state,
                             onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
                             onToggleDemoMode = viewModel::setDemoModeEnabled,
+                            onToggleDynamicColor = viewModel::setDynamicColorEnabled,
                             onSelectTheme = viewModel::setThemeMode,
                             onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                             onUpdateGoals = viewModel::updateGoals,

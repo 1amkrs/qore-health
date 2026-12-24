@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,7 +55,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ble.AndroidBleManager
 import com.qorehealth.android.data.DataExportHelper
 import com.qorehealth.android.ui.FormatUtils
@@ -86,8 +84,8 @@ fun DeviceScreen(
 ) {
     val colors = QoreTheme.colors
     val context = LocalContext.current
-    var showGattSheet by remember { mutableStateOf(false) }
-    var showTroubleshootSheet by remember { mutableStateOf(false) }
+    var showDetailsSheet by remember { mutableStateOf(false) }
+    var showHelpSheet by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -101,11 +99,11 @@ fun DeviceScreen(
     val statusLabel = when (state.bleConnectionState) {
         BleConnectionState.CONNECTED -> "Connected"
         BleConnectionState.CONNECTING -> "Connecting…"
-        BleConnectionState.DISCOVERING_SERVICES -> "Discovering GATT…"
-        BleConnectionState.SCANNING -> "Scanning…"
+        BleConnectionState.DISCOVERING_SERVICES -> "Setting up…"
+        BleConnectionState.SCANNING -> "Searching…"
         BleConnectionState.RECONNECTING -> "Reconnecting…"
-        BleConnectionState.ERROR -> "Error"
-        BleConnectionState.DISCONNECTED -> "Not Connected"
+        BleConnectionState.ERROR -> "Couldn't connect"
+        BleConnectionState.DISCONNECTED -> "Not connected"
     }
 
     LazyColumn(
@@ -117,14 +115,14 @@ fun DeviceScreen(
     ) {
         item {
             Text(
-                text = "Device",
+                text = "Your Band",
                 style = MaterialTheme.typography.headlineLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
 
-        // Prominent Pebble Qore device hero card with rotating scalloped halo
+        // Prominent Pebble Qore hero
         item {
             QoreCard(
                 containerColor = colors.card,
@@ -143,11 +141,6 @@ fun DeviceScreen(
                             ?: "Pebble Qore",
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.textPrimary
-                    )
-                    Text(
-                        text = "Model PFB94",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
                     )
                     Spacer(Modifier.height(10.dp))
                     Surface(
@@ -182,7 +175,7 @@ fun DeviceScreen(
             }
         }
 
-        // Side-by-side Battery & Last Sync tiles
+        // Battery & Last Sync pair
         item {
             val battery = state.pairedDevice?.batteryPercent
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -224,7 +217,7 @@ fun DeviceScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Last Sync", style = MaterialTheme.typography.labelMedium, color = colors.onCardLavender.copy(alpha = 0.78f))
+                        Text("Last sync", style = MaterialTheme.typography.labelMedium, color = colors.onCardLavender.copy(alpha = 0.78f))
                         FilledTonalIconButton(
                             onClick = { if (isConnected) onReadStandardInfo() },
                             enabled = isConnected,
@@ -234,7 +227,7 @@ fun DeviceScreen(
                                 contentColor = colors.accentPrimary
                             )
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Sync info", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", modifier = Modifier.size(18.dp))
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -247,23 +240,19 @@ fun DeviceScreen(
             }
         }
 
-        // Honest protocol badge
+        // Friendly pairing tip card
         item {
             QoreCard(containerColor = colors.cardTintedAmber, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.cautionAmber, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(
-                            text = "Protocol Status: ${state.protocolStatus.name.replace('_', ' ')}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.onCardAmber
-                        )
+                        Text("Ready to pair", style = MaterialTheme.typography.labelLarge, color = colors.onCardAmber)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Real Android BLE scanner & GATT inspector below. No fake connections or guessed commands are ever sent.",
+                            text = "Keep your Pebble Qore nearby and close the official app while connecting.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onCardAmber.copy(alpha = 0.82f)
+                            color = colors.onCardAmber.copy(alpha = 0.84f)
                         )
                     }
                 }
@@ -275,7 +264,7 @@ fun DeviceScreen(
             item {
                 QoreCard(containerColor = colors.cardTintedRose, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
                     Column {
-                        Text(err.code, style = MaterialTheme.typography.labelLarge, color = colors.heartAccent)
+                        Text("Connection issue", style = MaterialTheme.typography.labelLarge, color = colors.heartAccent)
                         Text(err.message, style = MaterialTheme.typography.bodyMedium, color = colors.onCardRose)
                         TextButton(onClick = onClearBleError) { Text("Dismiss") }
                     }
@@ -283,7 +272,7 @@ fun DeviceScreen(
             }
         }
 
-        // Primary Scan / Disconnect actions
+        // Primary Find / Disconnect actions
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
@@ -296,7 +285,7 @@ fun DeviceScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (isScanning) "Stop Scan" else "Scan BLE Devices", style = MaterialTheme.typography.labelLarge)
+                    Text(if (isScanning) "Stop Searching" else "Find My Band", style = MaterialTheme.typography.labelLarge)
                 }
                 if (isConnected) {
                     OutlinedButton(
@@ -308,7 +297,7 @@ fun DeviceScreen(
             }
         }
 
-        // Nearby real BLE devices
+        // Nearby devices
         if (state.bleScanResults.isNotEmpty()) {
             item { SectionHeader(title = "Nearby Devices (${state.bleScanResults.size})") }
             item {
@@ -316,8 +305,8 @@ fun DeviceScreen(
                     state.bleScanResults.forEachIndexed { idx, dev ->
                         ExpressiveGroupRow(
                             icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
-                            title = dev.name ?: "Unnamed BLE Device",
-                            subtitle = "${dev.address} · ${dev.rssi} dBm",
+                            title = dev.name ?: "Unnamed Device",
+                            subtitle = dev.address,
                             trailingText = "Connect",
                             index = idx,
                             totalCount = state.bleScanResults.size,
@@ -333,8 +322,8 @@ fun DeviceScreen(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
-                    title = "Read Standard Info",
-                    subtitle = "SIG services 0x180A / 0x180F if present",
+                    title = "Refresh Band Info",
+                    subtitle = "Update battery and device details",
                     index = 0,
                     totalCount = 6,
                     enabled = isConnected,
@@ -342,17 +331,17 @@ fun DeviceScreen(
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Code,
-                    title = "BLE GATT Inspector",
-                    subtitle = "${state.latestGattCapture?.services?.size ?: 0} discovered services",
+                    title = "Band Details",
+                    subtitle = if (state.latestGattCapture != null) "Inspect features shared by your band" else "Available once connected",
                     index = 1,
                     totalCount = 6,
                     enabled = state.latestGattCapture != null,
-                    onClick = { showGattSheet = true }
+                    onClick = { showDetailsSheet = true }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Share,
-                    title = "Export Raw GATT JSON",
-                    subtitle = "Share capture to verify PFB94 protocol",
+                    title = "Share Diagnostic Log",
+                    subtitle = "Export connection info for support",
                     index = 2,
                     totalCount = 6,
                     enabled = state.latestGattCapture != null,
@@ -360,17 +349,17 @@ fun DeviceScreen(
                         val dump = onExportGattJson() ?: return@ExpressiveGroupRow
                         DataExportHelper.shareTextFile(
                             context = context,
-                            fileName = "pfb94_gatt_capture.json",
+                            fileName = "qore_band_diagnostics.json",
                             mimeType = "application/json",
                             content = dump,
-                            chooserTitle = "Export GATT Capture"
+                            chooserTitle = "Share Diagnostic Log"
                         )
                     }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Memory,
-                    title = "Firmware Version",
-                    subtitle = "Read-only (no unverified OTA writes)",
+                    title = "Software Version",
+                    subtitle = "Checked when connected",
                     trailingText = state.pairedDevice?.firmwareVersion ?: "Unknown",
                     index = 3,
                     totalCount = 6,
@@ -378,16 +367,16 @@ fun DeviceScreen(
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Info,
-                    title = "Connection Troubleshooting",
-                    subtitle = "Tips for pairing & permissions",
+                    title = "Pairing Help",
+                    subtitle = "Quick tips if your band won't connect",
                     index = 4,
                     totalCount = 6,
-                    onClick = { showTroubleshootSheet = true }
+                    onClick = { showHelpSheet = true }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.LinkOff,
-                    title = "Unpair Device",
-                    subtitle = "Remove saved address from this phone",
+                    title = "Forget Band",
+                    subtitle = "Remove this band from your phone",
                     index = 5,
                     totalCount = 6,
                     iconBgColor = colors.cardTintedRose,
@@ -403,9 +392,9 @@ fun DeviceScreen(
     if (showPermissionDialog) {
         AlertDialog(
             onDismissRequest = { showPermissionDialog = false },
-            title = { Text("Bluetooth Permission") },
+            title = { Text("Allow Nearby Devices") },
             text = {
-                Text("Qore Health requests Bluetooth scan and connect permission solely to discover your Pebble Qore band locally. Location is never tracked or uploaded.")
+                Text("Qore Health uses Bluetooth to find and connect to your Pebble Qore. Nothing is tracked or sent anywhere.")
             },
             confirmButton = {
                 Button(
@@ -414,17 +403,17 @@ fun DeviceScreen(
                         permissionLauncher.launch(AndroidBleManager.REQUIRED_PERMISSIONS)
                     },
                     shape = ExpressiveShapes.Pill
-                ) { Text("Allow & Scan") }
+                ) { Text("Allow & Search") }
             },
             dismissButton = {
-                TextButton(onClick = { showPermissionDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showPermissionDialog = false }) { Text("Not now") }
             }
         )
     }
 
-    if (showTroubleshootSheet) {
+    if (showHelpSheet) {
         ModalBottomSheet(
-            onDismissRequest = { showTroubleshootSheet = false },
+            onDismissRequest = { showHelpSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
@@ -434,14 +423,13 @@ fun DeviceScreen(
                     .padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Connection Troubleshooting", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
-                Text("1. Force-stop the official Pebble Qore app so it releases the BLE connection.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("2. Keep Bluetooth ON and place the band within 2 meters.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("3. On Android 11 or older, location permission is required by Android for BLE scanning.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("4. Firmware updates are intentionally disabled until verified protocol docs exist.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("Pairing Help", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                Text("1. Close the official Pebble Qore app so your band is free to connect.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("2. Make sure Bluetooth is turned on and keep your band within a couple of meters.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("3. If it still doesn't show up, toggle Bluetooth off and back on, then try again.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
                 Spacer(Modifier.height(12.dp))
                 Button(
-                    onClick = { showTroubleshootSheet = false },
+                    onClick = { showHelpSheet = false },
                     modifier = Modifier.fillMaxWidth(),
                     shape = ExpressiveShapes.Pill
                 ) { Text("Got it") }
@@ -450,10 +438,10 @@ fun DeviceScreen(
         }
     }
 
-    if (showGattSheet && state.latestGattCapture != null) {
+    if (showDetailsSheet && state.latestGattCapture != null) {
         val gatt = state.latestGattCapture
         ModalBottomSheet(
-            onDismissRequest = { showGattSheet = false },
+            onDismissRequest = { showDetailsSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
@@ -462,9 +450,9 @@ fun DeviceScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
-                Text("GATT Services", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                Text("Band Details", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
                 Text(
-                    "${gatt.deviceName ?: "Unnamed"} (${gatt.deviceAddress}) · Bond: ${gatt.bondState}",
+                    "${gatt.deviceName ?: "Unnamed"} · ${gatt.deviceAddress}",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textSecondary
                 )
@@ -472,7 +460,7 @@ fun DeviceScreen(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(gatt.services) { _, svc ->
                         QoreCard(containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
-                            Text(svc.displayLabel ?: "Custom Service", style = MaterialTheme.typography.titleMedium, color = colors.accentPrimary)
+                            Text(svc.displayLabel ?: "Device Feature", style = MaterialTheme.typography.titleMedium, color = colors.accentPrimary)
                             Text(
                                 svc.uuid,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),

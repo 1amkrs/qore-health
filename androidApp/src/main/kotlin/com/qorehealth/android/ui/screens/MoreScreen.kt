@@ -1,5 +1,6 @@
 package com.qorehealth.android.ui.screens
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Sync
@@ -49,12 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.qorehealth.android.data.DataExportHelper
+import com.qorehealth.android.data.HealthConnectAvailability
+import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
 import com.qorehealth.android.ui.components.QoreCard
@@ -71,6 +74,7 @@ fun MoreScreen(
     state: QoreUiState,
     onNavigateHeart: () -> Unit,
     onToggleDemoMode: (Boolean) -> Unit,
+    onToggleDynamicColor: (Boolean) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
@@ -86,6 +90,9 @@ fun MoreScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
 
+    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val prefCount = if (supportsDynamic) 5 else 4
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -96,11 +103,11 @@ fun MoreScreen(
         item {
             Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text("More", style = MaterialTheme.typography.headlineLarge, color = colors.textPrimary)
-                Text("Qore Health · Track. Understand. Improve.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                Text("Track. Understand. Improve.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
             }
         }
 
-        // Heart Health Spotlight Card
+        // Heart Health Spotlight
         item {
             QoreCard(
                 containerColor = colors.cardTintedRose,
@@ -113,45 +120,59 @@ fun MoreScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Heart Health", style = MaterialTheme.typography.titleLarge, color = colors.onCardRose)
-                        Text("HR trends, resting HR, HRV, SpO₂ & stress", style = MaterialTheme.typography.bodyMedium, color = colors.onCardRose.copy(alpha = 0.78f))
+                        Text("Heart rate, HRV, SpO₂ & stress", style = MaterialTheme.typography.bodyMedium, color = colors.onCardRose.copy(alpha = 0.78f))
                     }
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onCardRose)
                 }
             }
         }
 
-        // Preferences Connected Expressive Group
+        // Preferences
         item { SectionHeader(title = "Preferences") }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                var idx = 0
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Science,
-                    title = "Demo Preview Mode",
-                    subtitle = "Shows labeled sample fixtures only",
-                    index = 0,
-                    totalCount = 4,
+                    title = "Sample Data",
+                    subtitle = "Explore the app with example stats",
+                    index = idx++,
+                    totalCount = prefCount,
                     iconBgColor = colors.cardTintedAmber,
                     iconTint = colors.cautionAmber,
                     trailingContent = {
                         Switch(checked = state.demoModeEnabled, onCheckedChange = onToggleDemoMode)
                     }
                 )
+                if (supportsDynamic) {
+                    ExpressiveGroupRow(
+                        icon = Icons.Rounded.Palette,
+                        title = "Dynamic Colour",
+                        subtitle = "Match colours to your wallpaper",
+                        index = idx++,
+                        totalCount = prefCount,
+                        iconBgColor = colors.cardTintedSky,
+                        iconTint = colors.distanceAccent,
+                        trailingContent = {
+                            Switch(checked = state.dynamicColorEnabled, onCheckedChange = onToggleDynamicColor)
+                        }
+                    )
+                }
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
-                    title = "Background Sync",
-                    subtitle = "Activates once PFB94 protocol is verified",
-                    index = 1,
-                    totalCount = 4,
+                    title = "Auto Sync",
+                    subtitle = "Keep your stats fresh automatically",
+                    index = idx++,
+                    totalCount = prefCount,
                     trailingContent = {
                         Switch(checked = state.backgroundSyncEnabled, onCheckedChange = onToggleBackgroundSync)
                     }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.DarkMode,
-                    title = "Appearance",
-                    subtitle = null,
-                    index = 2,
-                    totalCount = 4,
+                    title = "Theme",
+                    index = idx++,
+                    totalCount = prefCount,
                     trailingContent = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             ThemeMode.entries.forEach { mode ->
@@ -180,22 +201,27 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
-                    subtitle = "${state.goals.dailySteps} steps · ${state.goals.dailySleepMinutes / 60}h sleep",
-                    index = 3,
-                    totalCount = 4,
+                    subtitle = "${FormatUtils.steps(state.goals.dailySteps)} steps · ${state.goals.dailySleepMinutes / 60}h sleep",
+                    index = idx,
+                    totalCount = prefCount,
                     onClick = { showGoalsSheet = true }
                 )
             }
         }
 
-        // Data & Privacy Connected Expressive Group
+        // Data & Privacy
         item { SectionHeader(title = "Data & Privacy") }
         item {
+            val healthConnectLabel = when (state.healthConnectAvailability) {
+                HealthConnectAvailability.AVAILABLE -> "Ready to connect"
+                HealthConnectAvailability.UPDATE_REQUIRED -> "Update needed"
+                HealthConnectAvailability.UNAVAILABLE -> "Not available on this phone"
+            }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.HealthAndSafety,
                     title = "Health Connect",
-                    subtitle = state.healthConnectAvailability.name.lowercase().replace('_', ' '),
+                    subtitle = healthConnectLabel,
                     index = 0,
                     totalCount = 5,
                     iconBgColor = colors.cardTintedMint,
@@ -203,52 +229,52 @@ fun MoreScreen(
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Download,
-                    title = "Export Data (JSON)",
-                    subtitle = "${state.recordCount} local record(s)",
+                    title = "Export Backup",
+                    subtitle = "Save a full copy of your history (JSON)",
                     index = 1,
                     totalCount = 5,
                     onClick = {
                         scope.launch {
                             DataExportHelper.shareTextFile(
                                 context = context,
-                                fileName = "qore_health_export.json",
+                                fileName = "qore_health_backup.json",
                                 mimeType = "application/json",
                                 content = onExportJson(),
-                                chooserTitle = "Export Qore Health JSON"
+                                chooserTitle = "Save Backup"
                             )
                         }
                     }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Download,
-                    title = "Export Data (CSV)",
-                    subtitle = "Spreadsheet-friendly summary",
+                    title = "Export Spreadsheet",
+                    subtitle = "Save a handy summary (CSV)",
                     index = 2,
                     totalCount = 5,
                     onClick = {
                         scope.launch {
                             DataExportHelper.shareTextFile(
                                 context = context,
-                                fileName = "qore_health_export.csv",
+                                fileName = "qore_health_summary.csv",
                                 mimeType = "text/csv",
                                 content = onExportCsv(),
-                                chooserTitle = "Export Qore Health CSV"
+                                chooserTitle = "Save Spreadsheet"
                             )
                         }
                     }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.PrivacyTip,
-                    title = "Privacy Commitment",
-                    subtitle = "No account · no cloud · no analytics",
+                    title = "Privacy",
+                    subtitle = "No account · Always stays on your phone",
                     index = 3,
                     totalCount = 5,
                     onClick = { showPrivacySheet = true }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.DeleteForever,
-                    title = "Delete All Local Data",
-                    subtitle = "Permanently clears SQLDelight database",
+                    title = "Delete All Data",
+                    subtitle = "Clear everything saved on this phone",
                     index = 4,
                     totalCount = 5,
                     iconBgColor = colors.cardTintedRose,
@@ -261,7 +287,7 @@ fun MoreScreen(
 
         item {
             Text(
-                text = "Qore Health v0.1.0-alpha · Material 3 Expressive · Open Source",
+                text = "Qore Health · Made for everyday wellness",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
                 modifier = Modifier.padding(horizontal = 6.dp)
@@ -284,11 +310,11 @@ fun MoreScreen(
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Update Daily Goals", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                Text("Daily Goals", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Display Name") },
+                    label = { Text("Your name") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -296,7 +322,7 @@ fun MoreScreen(
                 OutlinedTextField(
                     value = steps,
                     onValueChange = { steps = it.filter(Char::isDigit) },
-                    label = { Text("Daily Step Goal") },
+                    label = { Text("Daily steps") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -305,7 +331,7 @@ fun MoreScreen(
                 OutlinedTextField(
                     value = sleepHrs,
                     onValueChange = { sleepHrs = it.filter(Char::isDigit) },
-                    label = { Text("Sleep Goal (hours)") },
+                    label = { Text("Sleep (hours)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -325,7 +351,7 @@ fun MoreScreen(
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = ExpressiveShapes.Pill
-                ) { Text("Save Goals", style = MaterialTheme.typography.labelLarge) }
+                ) { Text("Save", style = MaterialTheme.typography.labelLarge) }
                 Spacer(Modifier.height(20.dp))
             }
         }
@@ -343,11 +369,11 @@ fun MoreScreen(
                     .padding(horizontal = 24.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Privacy First", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
-                Text("• No account or sign-in required.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("• Zero mandatory cloud servers or analytics.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("• Android cloud backup is disabled for the local database.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("• Export anytime in CSV or JSON, or wipe everything with one tap.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("Your Privacy", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                Text("• No account or sign-in needed.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("• No tracking, ads, or forced cloud uploads.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("• Your health history stays right on this phone.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("• Export or delete everything anytime.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = { showPrivacySheet = false },
@@ -362,8 +388,8 @@ fun MoreScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete all health data?") },
-            text = { Text("This permanently deletes all local activity, heart rate, sleep, workout, and sync records from this device.") },
+            title = { Text("Delete all data?") },
+            text = { Text("This removes all saved activity, heart rate, sleep, and workout history from this phone.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -372,7 +398,7 @@ fun MoreScreen(
                     },
                     shape = ExpressiveShapes.Pill,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.heartAccent)
-                ) { Text("Delete All") }
+                ) { Text("Delete") }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
