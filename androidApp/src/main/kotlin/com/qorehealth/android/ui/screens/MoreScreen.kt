@@ -197,10 +197,10 @@ fun MoreScreen(
                     )
                     if (state.demoModeEnabled) {
                         StatusMiniChip(
-                            icon = Icons.Rounded.Science,
+                            icon = Icons.Rounded.AutoAwesome,
                             label = "Sample data",
-                            bg = colors.demoBannerBg,
-                            fg = colors.demoBannerText
+                            bg = colors.accentPrimary.copy(alpha = 0.14f),
+                            fg = colors.heroCardText
                         )
                     }
                 }

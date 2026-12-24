@@ -247,19 +247,31 @@ fun DeviceScreen(
             }
         }
 
-        // Friendly pairing tip card
+        // Friendly pairing tip card (sleek M3 Expressive tonal surface, no jarring yellow alert)
         item {
-            QoreCard(containerColor = colors.cardTintedAmber, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.cautionAmber, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
+            QoreCard(
+                modifier = Modifier.expressiveEnter(index = 2),
+                containerColor = colors.surfaceContainer,
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 14.dp
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentPrimary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("Ready to pair", style = MaterialTheme.typography.labelLarge, color = colors.onCardAmber)
-                        Spacer(Modifier.height(2.dp))
+                        Text("Ready to pair", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         Text(
                             text = "Keep your Pebble Qore nearby and close the official app while connecting.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onCardAmber.copy(alpha = 0.84f)
+                            color = colors.textSecondary
                         )
                     }
                 }

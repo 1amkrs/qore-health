@@ -200,14 +200,14 @@ fun SleepScreen(
                 }
             } else {
                 item {
-                    QoreCard(containerColor = colors.cardTintedAmber, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                    QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.cautionAmber)
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.accentPrimary)
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = "Detailed sleep stages aren't available for this night.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onCardAmber
+                                color = colors.textSecondary
                             )
                         }
                     }

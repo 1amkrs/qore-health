@@ -32,8 +32,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -143,33 +143,55 @@ fun DemoModeBanner(
     modifier: Modifier = Modifier,
     onManageClick: (() -> Unit)? = null
 ) {
+    val colors = QoreTheme.colors
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(ExpressiveShapes.Pill)
             .then(if (onManageClick != null) Modifier.clickable(onClick = onManageClick) else Modifier),
         shape = ExpressiveShapes.Pill,
-        color = QoreTheme.colors.demoBannerBg
+        color = colors.demoBannerBg
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(start = 8.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Science,
-                contentDescription = null,
-                tint = QoreTheme.colors.demoBannerText,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.09f))
+                    .background(colors.accentPrimary),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = colors.onAccentPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = "Sample data · Preview mode",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = QoreTheme.colors.demoBannerText,
+                text = "Previewing sample data",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.demoBannerText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (onManageClick != null) {
+                Surface(
+                    shape = ExpressiveShapes.Pill,
+                    color = colors.accentPrimary.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "Manage",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.demoBannerText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
         }
     }
 }

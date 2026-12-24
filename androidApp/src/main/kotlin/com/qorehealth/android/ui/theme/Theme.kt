@@ -86,8 +86,8 @@ private val LightExtended = QoreExtendedColors(
     onCardLavender = Color(0xFF20006B),
     cardTintedRose = Color(0xFFFFD6E4),
     onCardRose = Color(0xFF5A0024),
-    cardTintedAmber = Color(0xFFFFDFB8),
-    onCardAmber = Color(0xFF542200),
+    cardTintedAmber = Color(0xFFFFEFE0),
+    onCardAmber = Color(0xFF4A2500),
     cardTintedMint = Color(0xFFBDF7DF),
     onCardMint = Color(0xFF003B26),
     cardTintedSky = Color(0xFFCDE0FF),
@@ -109,9 +109,9 @@ private val LightExtended = QoreExtendedColors(
     sleepAwake = Color(0xFFFF7A00),
     calorieAccent = Color(0xFFE85D04),
     positiveGreen = Color(0xFF009B6B),
-    cautionAmber = Color(0xFFC76300),
-    demoBannerBg = Color(0xFFFFDF9B),
-    demoBannerText = Color(0xFF573000)
+    cautionAmber = Color(0xFFD97706),
+    demoBannerBg = Color(0xFFE8DEFF),
+    demoBannerText = Color(0xFF280C78)
 )
 
 private val DarkExtended = QoreExtendedColors(
@@ -125,8 +125,8 @@ private val DarkExtended = QoreExtendedColors(
     onCardLavender = Color(0xFFEEE8FF),
     cardTintedRose = Color(0xFF5C1532),
     onCardRose = Color(0xFFFFD6E5),
-    cardTintedAmber = Color(0xFF572B08),
-    onCardAmber = Color(0xFFFFDFBA),
+    cardTintedAmber = Color(0xFF332318),
+    onCardAmber = Color(0xFFFFE5CC),
     cardTintedMint = Color(0xFF0B4533),
     onCardMint = Color(0xFFB5FADF),
     cardTintedSky = Color(0xFF152F73),
@@ -148,9 +148,9 @@ private val DarkExtended = QoreExtendedColors(
     sleepAwake = Color(0xFFFF9E3D),
     calorieAccent = Color(0xFFFF9248),
     positiveGreen = Color(0xFF34E0A1),
-    cautionAmber = Color(0xFFFFB64D),
-    demoBannerBg = Color(0xFF47310B),
-    demoBannerText = Color(0xFFFFDD91)
+    cautionAmber = Color(0xFFFFB74D),
+    demoBannerBg = Color(0xFF2B2252),
+    demoBannerText = Color(0xFFE8E0FF)
 )
 
 val LocalQoreColors = staticCompositionLocalOf { LightExtended }
@@ -374,6 +374,8 @@ fun QoreHealthTheme(
             heroCardSubtle = baseScheme.onPrimaryContainer.copy(alpha = 0.78f),
             cardTintedLavender = baseScheme.secondaryContainer,
             onCardLavender = baseScheme.onSecondaryContainer,
+            demoBannerBg = baseScheme.secondaryContainer,
+            demoBannerText = baseScheme.onSecondaryContainer,
             sleepDeep = baseScheme.primary,
             sleepLight = lerp(baseScheme.primary, baseScheme.secondaryContainer, 0.36f),
             sleepRem = lerp(baseScheme.primary, baseScheme.secondaryContainer, 0.62f)

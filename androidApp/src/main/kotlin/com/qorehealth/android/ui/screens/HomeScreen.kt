@@ -503,31 +503,44 @@ fun HomeScreen(
             if (topInsight != null) {
                 val bg = when (topInsight.tone) {
                     InsightTone.POSITIVE -> colors.cardTintedMint
-                    InsightTone.CAUTION -> colors.cardTintedAmber
+                    InsightTone.CAUTION -> colors.surfaceContainer
                     InsightTone.INFO -> colors.surfaceContainer
                 }
                 val fg = when (topInsight.tone) {
                     InsightTone.POSITIVE -> colors.onCardMint
-                    InsightTone.CAUTION -> colors.onCardAmber
+                    InsightTone.CAUTION -> colors.textPrimary
                     InsightTone.INFO -> colors.textPrimary
                 }
-                val iconTint = when (topInsight.tone) {
+                val badgeBg = when (topInsight.tone) {
                     InsightTone.POSITIVE -> colors.positiveGreen
-                    InsightTone.CAUTION -> colors.cautionAmber
+                    InsightTone.CAUTION -> colors.accentPrimary
                     InsightTone.INFO -> colors.accentPrimary
                 }
-                QoreCard(containerColor = bg, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                QoreCard(
+                    modifier = Modifier.expressiveEnter(index = 5),
+                    containerColor = bg,
+                    shape = RoundedCornerShape(24.dp),
+                    contentPadding = 14.dp
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (topInsight.tone == InsightTone.POSITIVE) Icons.Rounded.AutoAwesome else Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.08f))
+                                .background(badgeBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (topInsight.tone == InsightTone.POSITIVE) Icons.Rounded.AutoAwesome else Icons.Rounded.Bedtime,
+                                contentDescription = null,
+                                tint = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(topInsight.title, style = MaterialTheme.typography.labelLarge, color = fg)
-                            Text(topInsight.message, style = MaterialTheme.typography.bodyMedium, color = fg.copy(alpha = 0.80f))
+                            Text(topInsight.title, style = MaterialTheme.typography.titleMedium, color = fg)
+                            Text(topInsight.message, style = MaterialTheme.typography.bodyMedium, color = fg.copy(alpha = 0.78f))
                         }
                     }
                 }
