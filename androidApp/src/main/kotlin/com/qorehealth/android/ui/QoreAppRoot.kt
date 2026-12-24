@@ -81,7 +81,7 @@ private enum class QoreDestination(
     ACTIVITY("activity", "Activity", Icons.AutoMirrored.Rounded.DirectionsWalk),
     SLEEP("sleep", "Sleep", Icons.Rounded.Bedtime),
     DEVICE("device", "Device", Icons.Rounded.Watch),
-    MORE("more", "More", Icons.Rounded.MoreHoriz)
+    MORE("more", "Settings", Icons.Rounded.MoreHoriz)
 }
 
 private const val ROUTE_HEART_HEALTH = "heart_health"
