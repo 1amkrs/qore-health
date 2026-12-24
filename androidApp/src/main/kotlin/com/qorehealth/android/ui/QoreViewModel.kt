@@ -4,8 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
-import com.qorehealth.android.data.HealthConnectAvailability
-import com.qorehealth.android.data.HealthConnectBridge
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
@@ -28,7 +26,9 @@ import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreProtocolDecoder
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +46,6 @@ data class QoreUiState(
     val activityRange: TimeRange = TimeRange.DAY,
     val heartRange: TimeRange = TimeRange.DAY,
     val sleepRange: TimeRange = TimeRange.DAY,
-    val demoModeEnabled: Boolean = false,
     val dynamicColorEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -71,7 +70,6 @@ data class QoreUiState(
     val bleError: BleError? = null,
     val isBluetoothEnabled: Boolean = false,
     val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.NOT_VERIFIED,
-    val healthConnectAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
     val updateState: AppUpdateState = AppUpdateState.Idle,
     val appRepoUrl: String = "https://github.com/1amkrs/qore-health",
     val recordCount: Int = 0,
@@ -84,7 +82,6 @@ class QoreViewModel(
     private val prefsRepo: AppPreferencesRepository,
     private val bleTransport: BleDeviceTransport,
     private val protocolDecoder: QoreProtocolDecoder,
-    healthConnectBridge: HealthConnectBridge,
     private val updateChecker: AppUpdateChecker
 ) : ViewModel() {
 
@@ -98,24 +95,14 @@ class QoreViewModel(
     private val _recordCount = MutableStateFlow(0)
     private val _statusToast = MutableStateFlow<String?>(null)
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
-    private val healthConnectStatus = healthConnectBridge.checkAvailability()
+    private var updateDownloadJob: Job? = null
 
-    private val activitiesFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
-        healthRepo.observeActivities(includeDemo = demo)
-    }
-    private val workoutsFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
-        healthRepo.observeWorkouts(includeDemo = demo)
-    }
-    private val vitalsFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
-        healthRepo.observeVitalsSummaries(includeDemo = demo)
-    }
-    private val sleepFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
-        healthRepo.observeSleepSessions(includeDemo = demo)
-    }
-    private val hrSamplesFlow = combine(prefsRepo.demoModeEnabled, _selectedDate) { demo, date ->
-        demo to date
-    }.flatMapLatest { (demo, date) ->
-        healthRepo.observeHeartRateSamples(date = date, includeDemo = demo)
+    private val activitiesFlow = healthRepo.observeActivities(includeDemo = false)
+    private val workoutsFlow = healthRepo.observeWorkouts(includeDemo = false)
+    private val vitalsFlow = healthRepo.observeVitalsSummaries(includeDemo = false)
+    private val sleepFlow = healthRepo.observeSleepSessions(includeDemo = false)
+    private val hrSamplesFlow = _selectedDate.flatMapLatest { date ->
+        healthRepo.observeHeartRateSamples(date = date, includeDemo = false)
     }
 
     private val healthDataFlow = combine(
@@ -129,13 +116,12 @@ class QoreViewModel(
     }
 
     private val prefsFlow = combine(
-        prefsRepo.demoModeEnabled,
         prefsRepo.themeMode,
         prefsRepo.userGoals,
         prefsRepo.pairedDevice,
         prefsRepo.backgroundSyncEnabled
-    ) { demo, theme, goals, paired, bgSync ->
-        PrefsBundle(demo, theme, goals, paired, bgSync)
+    ) { theme, goals, paired, bgSync ->
+        PrefsBundle(theme, goals, paired, bgSync)
     }
 
     private val bleFlow = combine(
@@ -173,7 +159,9 @@ class QoreViewModel(
         prefsFlow,
         bleFlow,
         controlsFlow,
-        combine(metaFlow, _statusToast, _updateState) { meta, toast, upd -> Triple(meta, toast, upd) }
+        combine(metaFlow, _statusToast, _updateState) { meta, toast, upd ->
+            Triple(meta, toast, upd)
+        }
     ) { data, prefs, ble, controls, (extra, toast, updateState) ->
         val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
             ?: data.activities.firstOrNull()
@@ -188,7 +176,7 @@ class QoreViewModel(
             latestVitals = selectedVitals,
             latestSleep = selectedSleep,
             goals = prefs.goals,
-            isDemoMode = prefs.demoMode
+            isDemoMode = false
         )
 
         QoreUiState(
@@ -196,7 +184,6 @@ class QoreViewModel(
             activityRange = controls.activityRange,
             heartRange = controls.heartRange,
             sleepRange = controls.sleepRange,
-            demoModeEnabled = prefs.demoMode,
             dynamicColorEnabled = extra.dynamicColor,
             onboardingCompleted = extra.onboardingCompleted,
             themeMode = prefs.themeMode,
@@ -221,7 +208,6 @@ class QoreViewModel(
             bleError = ble.error,
             isBluetoothEnabled = extra.btEnabled,
             protocolStatus = protocolDecoder.status,
-            healthConnectAvailability = healthConnectStatus,
             updateState = updateState,
             appRepoUrl = updateChecker.repoHtmlUrl,
             recordCount = controls.recordCount,
@@ -230,11 +216,16 @@ class QoreViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = QoreUiState(healthConnectAvailability = healthConnectStatus)
+        initialValue = QoreUiState()
     )
 
     init {
-        refreshRecordCount()
+        // Ensure no leftover sample fixtures remain from older versions
+        viewModelScope.launch {
+            healthRepo.deleteDemoFixtures()
+            prefsRepo.setDemoModeEnabled(false)
+            refreshRecordCount()
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -253,13 +244,9 @@ class QoreViewModel(
         _dynamicColorEnabled.value = enabled
     }
 
-    fun completeOnboarding(goals: UserGoals, enableSampleData: Boolean) {
+    fun completeOnboarding(goals: UserGoals) {
         viewModelScope.launch {
             prefsRepo.updateGoals(goals)
-            if (enableSampleData) {
-                healthRepo.seedDemoFixturesIfEmpty()
-                prefsRepo.setDemoModeEnabled(true)
-            }
             refreshRecordCount()
             prefsRepo.setOnboardingCompleted(true)
         }
@@ -277,20 +264,6 @@ class QoreViewModel(
         viewModelScope.launch {
             prefsRepo.updateGoals(goals)
             _statusToast.value = "Goals saved"
-        }
-    }
-
-    fun setDemoModeEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            if (enabled) {
-                healthRepo.seedDemoFixturesIfEmpty()
-                _statusToast.value = "Sample data turned on"
-            } else {
-                healthRepo.deleteDemoFixtures()
-                _statusToast.value = "Sample data turned off"
-            }
-            prefsRepo.setDemoModeEnabled(enabled)
-            refreshRecordCount()
         }
     }
 
@@ -320,7 +293,7 @@ class QoreViewModel(
         bleTransport.disconnect()
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
-            _statusToast.value = "Band removed"
+            _statusToast.value = "Device removed"
         }
     }
 
@@ -332,15 +305,14 @@ class QoreViewModel(
     fun exportGattDumpJson(): String? = bleTransport.exportLatestGattJson()
 
     suspend fun exportHealthJson(): String =
-        healthRepo.exportAsJson(includeDemo = uiState.value.demoModeEnabled)
+        healthRepo.exportAsJson(includeDemo = false)
 
     suspend fun exportHealthCsv(): String =
-        healthRepo.exportAsCsv(includeDemo = uiState.value.demoModeEnabled)
+        healthRepo.exportAsCsv(includeDemo = false)
 
     fun deleteAllData() {
         viewModelScope.launch {
             healthRepo.deleteAllHealthData()
-            prefsRepo.setDemoModeEnabled(false)
             refreshRecordCount()
             _statusToast.value = "All data deleted"
         }
@@ -350,15 +322,68 @@ class QoreViewModel(
         _statusToast.value = null
     }
 
+    fun notifyMessage(message: String) {
+        _statusToast.value = message
+    }
+
     fun checkForUpdates() {
-        if (_updateState.value is AppUpdateState.Checking) return
+        if (_updateState.value is AppUpdateState.Checking || _updateState.value is AppUpdateState.Downloading) return
         viewModelScope.launch {
             _updateState.value = AppUpdateState.Checking
             _updateState.value = updateChecker.checkLatestRelease()
         }
     }
 
+    fun downloadUpdate(latestVersion: String, downloadUrl: String) {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            _updateState.value = AppUpdateState.Downloading(
+                latestVersion = latestVersion,
+                progress = 0f,
+                downloadedMb = 0f,
+                totalMb = null
+            )
+            try {
+                val result = updateChecker.downloadApk(downloadUrl) { progress, dlMb, totalMb ->
+                    _updateState.value = AppUpdateState.Downloading(
+                        latestVersion = latestVersion,
+                        progress = progress,
+                        downloadedMb = dlMb,
+                        totalMb = totalMb
+                    )
+                }
+                result.fold(
+                    onSuccess = { apkFile ->
+                        _updateState.value = AppUpdateState.ReadyToInstall(
+                            latestVersion = latestVersion,
+                            apkFile = apkFile
+                        )
+                    },
+                    onFailure = { err ->
+                        _updateState.value = AppUpdateState.DownloadFailed(
+                            latestVersion = latestVersion,
+                            message = err.message ?: "Download failed.",
+                            downloadUrl = downloadUrl
+                        )
+                    }
+                )
+            } catch (_: CancellationException) {
+                _updateState.value = AppUpdateState.Idle
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _updateState.value = AppUpdateState.Idle
+    }
+
     fun resetUpdateState() {
+        if (_updateState.value is AppUpdateState.Downloading) {
+            updateDownloadJob?.cancel()
+            updateDownloadJob = null
+        }
         _updateState.value = AppUpdateState.Idle
     }
 
@@ -375,7 +400,6 @@ class QoreViewModel(
     )
 
     private data class PrefsBundle(
-        val demoMode: Boolean,
         val themeMode: ThemeMode,
         val goals: UserGoals,
         val pairedDevice: PairedDeviceInfo?,

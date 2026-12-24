@@ -46,7 +46,6 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -105,7 +104,6 @@ private const val PAGE_COUNT = 4
 fun OnboardingScreen(
     initialGoals: UserGoals,
     onFinishPairBand: (UserGoals) -> Unit,
-    onFinishSampleData: (UserGoals) -> Unit,
     onFinishEmpty: (UserGoals) -> Unit
 ) {
     val colors = QoreTheme.colors
@@ -206,7 +204,6 @@ fun OnboardingScreen(
                     )
                     else -> ReadyPage(
                         onPairBand = { onFinishPairBand(currentGoals()) },
-                        onExploreSample = { onFinishSampleData(currentGoals()) },
                         onStartEmpty = { onFinishEmpty(currentGoals()) }
                     )
                 }
@@ -633,7 +630,6 @@ private fun GoalsPage(
 @Composable
 private fun ReadyPage(
     onPairBand: () -> Unit,
-    onExploreSample: () -> Unit,
     onStartEmpty: () -> Unit
 ) {
     val colors = QoreTheme.colors
@@ -655,7 +651,7 @@ private fun ReadyPage(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Pair a health band, watch, or ring, or try sample data first.",
+            text = "Pair a health band, watch, or ring to start tracking.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary,
             textAlign = TextAlign.Center
@@ -674,25 +670,9 @@ private fun ReadyPage(
             Spacer(Modifier.width(8.dp))
             Text("Connect a device", style = MaterialTheme.typography.labelLarge)
         }
-        Spacer(Modifier.height(10.dp))
-        FilledTonalButton(
-            onClick = onExploreSample,
-            shape = ExpressiveShapes.Pill,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = colors.cardTintedLavender,
-                contentColor = colors.onCardLavender
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-        ) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Explore with sample data", style = MaterialTheme.typography.labelLarge)
-        }
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onStartEmpty) {
-            Text("Start empty", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+            Text("Skip for now", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
         }
     }
 }

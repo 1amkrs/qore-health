@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.BarDatum
-import com.qorehealth.android.ui.components.DemoModeBanner
 import com.qorehealth.android.ui.components.EmptyStateCard
 import com.qorehealth.android.ui.components.ExpressiveBarChart
 import com.qorehealth.android.ui.components.ExpressiveSparkline
@@ -68,9 +67,7 @@ fun HomeScreen(
     onNavigateActivity: () -> Unit,
     onNavigateHeart: () -> Unit,
     onNavigateSleep: () -> Unit,
-    onNavigateDevice: () -> Unit,
-    onNavigateMore: () -> Unit,
-    onEnableDemoPreview: () -> Unit
+    onNavigateDevice: () -> Unit
 ) {
     val colors = QoreTheme.colors
     val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
@@ -86,10 +83,6 @@ fun HomeScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (state.demoModeEnabled) {
-            item { DemoModeBanner(onManageClick = onNavigateMore) }
-        }
-
         // Expressive editorial header + high-contrast device status chip
         item {
             Row(
@@ -490,9 +483,9 @@ fun HomeScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.Watch,
                     title = "Connect a device",
-                    message = "Pair a health band, watch, or ring, or explore with sample data.",
-                    actionLabel = "Explore sample data",
-                    onAction = onEnableDemoPreview
+                    message = "Pair a supported health band, watch, or ring to see your daily stats.",
+                    actionLabel = "Connect a device",
+                    onAction = onNavigateDevice
                 )
             }
         }

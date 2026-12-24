@@ -131,15 +131,11 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                     initialGoals = state.goals,
                     onFinishPairBand = { goals ->
                         pendingRouteAfterOnboarding = QoreDestination.DEVICE.route
-                        viewModel.completeOnboarding(goals = goals, enableSampleData = false)
-                    },
-                    onFinishSampleData = { goals ->
-                        pendingRouteAfterOnboarding = QoreDestination.HOME.route
-                        viewModel.completeOnboarding(goals = goals, enableSampleData = true)
+                        viewModel.completeOnboarding(goals = goals)
                     },
                     onFinishEmpty = { goals ->
                         pendingRouteAfterOnboarding = QoreDestination.HOME.route
-                        viewModel.completeOnboarding(goals = goals, enableSampleData = false)
+                        viewModel.completeOnboarding(goals = goals)
                     }
                 )
             } else {
@@ -196,35 +192,27 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                     onNavigateActivity = { navigateTab(QoreDestination.ACTIVITY.route) },
                                     onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
                                     onNavigateSleep = { navigateTab(QoreDestination.SLEEP.route) },
-                                    onNavigateDevice = { navigateTab(QoreDestination.DEVICE.route) },
-                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                    onNavigateDevice = { navigateTab(QoreDestination.DEVICE.route) }
                                 )
                             }
                             composable(QoreDestination.ACTIVITY.route) {
                                 ActivityScreen(
                                     state = state,
                                     onSelectRange = viewModel::setActivityRange,
-                                    onSelectDate = viewModel::selectDate,
-                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                    onSelectDate = viewModel::selectDate
                                 )
                             }
                             composable(ROUTE_HEART_HEALTH) {
                                 HeartHealthScreen(
                                     state = state,
                                     onBack = { navController.popBackStack() },
-                                    onSelectRange = viewModel::setHeartRange,
-                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                    onSelectRange = viewModel::setHeartRange
                                 )
                             }
                             composable(QoreDestination.SLEEP.route) {
                                 SleepScreen(
                                     state = state,
-                                    onSelectRange = viewModel::setSleepRange,
-                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                    onSelectRange = viewModel::setSleepRange
                                 )
                             }
                             composable(QoreDestination.DEVICE.route) {
@@ -244,14 +232,16 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                 MoreScreen(
                                     state = state,
                                     onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
-                                    onToggleDemoMode = viewModel::setDemoModeEnabled,
                                     onToggleDynamicColor = viewModel::setDynamicColorEnabled,
                                     onSelectTheme = viewModel::setThemeMode,
                                     onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                                     onUpdateGoals = viewModel::updateGoals,
                                     onReplayOnboarding = viewModel::reopenOnboarding,
                                     onCheckForUpdates = viewModel::checkForUpdates,
+                                    onDownloadUpdate = viewModel::downloadUpdate,
+                                    onCancelUpdateDownload = viewModel::cancelUpdateDownload,
                                     onDismissUpdateSheet = viewModel::resetUpdateState,
+                                    onShowToast = viewModel::notifyMessage,
                                     onExportJson = viewModel::exportHealthJson,
                                     onExportCsv = viewModel::exportHealthCsv,
                                     onDeleteAllData = viewModel::deleteAllData

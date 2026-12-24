@@ -1,10 +1,15 @@
 package com.qorehealth.android.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,11 +39,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
@@ -63,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,7 +86,6 @@ import androidx.compose.ui.unit.sp
 import com.qorehealth.android.BuildConfig
 import com.qorehealth.android.data.AppUpdateState
 import com.qorehealth.android.data.DataExportHelper
-import com.qorehealth.android.data.HealthConnectAvailability
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
@@ -104,14 +107,16 @@ import kotlin.math.roundToInt
 fun MoreScreen(
     state: QoreUiState,
     onNavigateHeart: () -> Unit,
-    onToggleDemoMode: (Boolean) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
     onReplayOnboarding: () -> Unit,
     onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: (latestVersion: String, downloadUrl: String) -> Unit,
+    onCancelUpdateDownload: () -> Unit,
     onDismissUpdateSheet: () -> Unit,
+    onShowToast: (String) -> Unit,
     onExportJson: suspend () -> String,
     onExportCsv: suspend () -> String,
     onDeleteAllData: () -> Unit
@@ -204,14 +209,6 @@ fun MoreScreen(
                         bg = if (isConnected) colors.cardTintedMint else colors.card.copy(alpha = 0.72f),
                         fg = if (isConnected) colors.onCardMint else colors.heroCardText
                     )
-                    if (state.demoModeEnabled) {
-                        StatusMiniChip(
-                            icon = Icons.Rounded.AutoAwesome,
-                            label = "Sample data",
-                            bg = colors.accentPrimary.copy(alpha = 0.14f),
-                            fg = colors.heroCardText
-                        )
-                    }
                 }
             }
         }
@@ -301,56 +298,23 @@ fun MoreScreen(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
                     index = 0,
-                    totalCount = 5,
+                    totalCount = 3,
                     onClick = { showGoalsSheet = true }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
                     title = "Auto Sync",
                     index = 1,
-                    totalCount = 5,
+                    totalCount = 3,
                     trailingContent = {
                         ExpressiveSwitch(checked = state.backgroundSyncEnabled, onCheckedChange = onToggleBackgroundSync)
                     }
                 )
                 ExpressiveGroupRow(
-                    icon = Icons.Rounded.HealthAndSafety,
-                    title = "Health Connect",
-                    index = 2,
-                    totalCount = 5,
-                    iconBgColor = colors.cardTintedMint,
-                    iconTint = colors.positiveGreen,
-                    trailingContent = {
-                        Surface(shape = ExpressiveShapes.Pill, color = if (state.healthConnectAvailability == HealthConnectAvailability.AVAILABLE) colors.cardTintedMint else colors.surfaceContainer) {
-                            Text(
-                                text = when (state.healthConnectAvailability) {
-                                    HealthConnectAvailability.AVAILABLE -> "Ready"
-                                    HealthConnectAvailability.UPDATE_REQUIRED -> "Update"
-                                    HealthConnectAvailability.UNAVAILABLE -> "Unavailable"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.healthConnectAvailability == HealthConnectAvailability.AVAILABLE) colors.onCardMint else colors.textSecondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                )
-                ExpressiveGroupRow(
-                    icon = Icons.Rounded.Science,
-                    title = "Sample Data",
-                    index = 3,
-                    totalCount = 5,
-                    iconBgColor = colors.cardTintedLavender,
-                    iconTint = colors.accentPrimary,
-                    trailingContent = {
-                        ExpressiveSwitch(checked = state.demoModeEnabled, onCheckedChange = onToggleDemoMode)
-                    }
-                )
-                ExpressiveGroupRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "Welcome Tour",
-                    index = 4,
-                    totalCount = 5,
+                    index = 2,
+                    totalCount = 3,
                     onClick = onReplayOnboarding
                 )
             }
@@ -688,21 +652,110 @@ fun MoreScreen(
                         QoreCard(containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
                             Text(upd.notes.take(400), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                         }
-                        Button(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upd.downloadUrl))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(intent)
-                            },
-                            modifier = Modifier.fillMaxWidth().height(54.dp),
-                            shape = ExpressiveShapes.Pill
-                        ) {
-                            Text("Download update", style = MaterialTheme.typography.labelLarge)
+                        if (upd.hasApkAsset) {
+                            Button(
+                                onClick = { onDownloadUpdate(upd.latestVersion, upd.downloadUrl) },
+                                modifier = Modifier.fillMaxWidth().height(54.dp),
+                                shape = ExpressiveShapes.Pill
+                            ) {
+                                Text("Download and install", style = MaterialTheme.typography.labelLarge)
+                            }
+                        } else {
+                            Text(
+                                text = "No APK attached to this release yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
                         }
                         TextButton(onClick = {
                             showUpdateSheet = false
                             onDismissUpdateSheet()
                         }) { Text("Later") }
+                    }
+
+                    is AppUpdateState.Downloading -> {
+                        val pct = (upd.progress * 100f).roundToInt().coerceIn(0, 100)
+                        val sizeText = if (upd.totalMb != null) {
+                            String.format(Locale.US, "%.1f / %.1f MB", upd.downloadedMb, upd.totalMb)
+                        } else {
+                            String.format(Locale.US, "%.1f MB", upd.downloadedMb)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.heroCardBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.accentPrimary
+                            )
+                        }
+                        Text("Downloading ${upd.latestVersion}", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text(sizeText, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        ExpressiveWavyLinearProgress(progress = upd.progress.coerceIn(0.03f, 1f))
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = onCancelUpdateDownload) {
+                            Text("Cancel", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+                        }
+                    }
+
+                    is AppUpdateState.ReadyToInstall -> {
+                        LaunchedEffect(upd.apkFile.absolutePath) {
+                            installDownloadedApk(context, upd.apkFile, onShowToast)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.positiveGreen),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                        }
+                        Text("Ready to install", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text(
+                            "Downloaded ${upd.latestVersion}. Tap Install now to update Qore Health.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                        Button(
+                            onClick = { installDownloadedApk(context, upd.apkFile, onShowToast) },
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = ExpressiveShapes.Pill
+                        ) {
+                            Text("Install now", style = MaterialTheme.typography.labelLarge)
+                        }
+                        TextButton(onClick = {
+                            showUpdateSheet = false
+                            onDismissUpdateSheet()
+                        }) { Text("Close") }
+                    }
+
+                    is AppUpdateState.DownloadFailed -> {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.cardTintedRose),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.heartAccent, modifier = Modifier.size(28.dp))
+                        }
+                        Text("Download failed", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text(upd.message, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        Button(
+                            onClick = { onDownloadUpdate(upd.latestVersion, upd.downloadUrl) },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = ExpressiveShapes.Pill
+                        ) { Text("Try again", style = MaterialTheme.typography.labelLarge) }
+                        TextButton(onClick = {
+                            showUpdateSheet = false
+                            onDismissUpdateSheet()
+                        }) { Text("Close") }
                     }
 
                     is AppUpdateState.UpToDate -> {
@@ -750,17 +803,12 @@ fun MoreScreen(
                         )
                         Button(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(state.appRepoUrl))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(intent)
+                                showUpdateSheet = false
+                                onDismissUpdateSheet()
                             },
                             modifier = Modifier.fillMaxWidth().height(50.dp),
                             shape = ExpressiveShapes.Pill
-                        ) { Text("Open GitHub", style = MaterialTheme.typography.labelLarge) }
-                        TextButton(onClick = {
-                            showUpdateSheet = false
-                            onDismissUpdateSheet()
-                        }) { Text("Close") }
+                        ) { Text("Close", style = MaterialTheme.typography.labelLarge) }
                     }
 
                     is AppUpdateState.Error -> {
@@ -956,5 +1004,38 @@ private fun GoalSliderRow(
                 inactiveTrackColor = accent.copy(alpha = 0.2f)
             )
         )
+    }
+}
+
+private fun installDownloadedApk(
+    context: Context,
+    apkFile: File,
+    onShowToast: (String) -> Unit
+) {
+    if (!apkFile.exists()) {
+        onShowToast("Downloaded update file is missing. Try again.")
+        return
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+        val permIntent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(permIntent) }
+        onShowToast("Allow app installs for Qore Health, then tap Install now.")
+        return
+    }
+    val apkUri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        apkFile
+    )
+    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(apkUri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(installIntent) }.onFailure {
+        onShowToast("Couldn't open the installer on this device.")
     }
 }

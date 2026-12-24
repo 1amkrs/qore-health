@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.BarDatum
-import com.qorehealth.android.ui.components.DemoModeBanner
 import com.qorehealth.android.ui.components.EmptyStateCard
 import com.qorehealth.android.ui.components.ExpressiveBarChart
 import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
@@ -56,9 +55,7 @@ import com.qorehealth.core.domain.model.TimeRange
 @Composable
 fun SleepScreen(
     state: QoreUiState,
-    onSelectRange: (TimeRange) -> Unit,
-    onNavigateMore: () -> Unit,
-    onEnableDemoPreview: () -> Unit
+    onSelectRange: (TimeRange) -> Unit
 ) {
     val colors = QoreTheme.colors
     val sleep = state.selectedSleep
@@ -70,9 +67,6 @@ fun SleepScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (state.demoModeEnabled) {
-            item { DemoModeBanner(onManageClick = onNavigateMore) }
-        }
 
         item {
             Text(
@@ -92,9 +86,7 @@ fun SleepScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.Bedtime,
                     title = "No sleep logged yet",
-                    message = "Wear your device overnight to track sleep and trends.",
-                    actionLabel = "See sample data",
-                    onAction = onEnableDemoPreview
+                    message = "Wear your device overnight to track sleep and trends."
                 )
             }
             return@LazyColumn

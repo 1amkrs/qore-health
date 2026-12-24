@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1 (2026-12-25)
+
+### Highlights
+- **Inbuilt in-app updater:** Check for updates, download the APK directly inside Qore Health with live progress, and launch Android's native installer without opening an external browser.
+- **Removed Health Connect:** Kept Qore Health simpler and fully focused on direct device tracking and local storage.
+- **Removed Sample Data:** Stripped out preview/sample data toggles and banners so every screen reflects only real data from your device.
+
 ## v0.2.0 (2026-12-25)
 
 ### Highlights
@@ -10,10 +17,3 @@
 - **Cleaner UX writing:** Shorter, clearer copy across onboarding, insights, empty states, and Bluetooth messages, with no em dashes.
 - **Streamlined Settings:** Trimmed verbose subtitles, updated badges, and tightened section rows.
 - **Refreshed onboarding hero:** New first-slide collage with a rotating scalloped badge, pulse wave, and staggered floating icon badges.
-
-### Earlier milestones included in v0.2.0
-- Material 3 Expressive 4-page onboarding flow.
-- Spring motion tokens and screen transitions.
-- Redesigned Settings with profile hero, visual theme picker, and goal sliders.
-- Cohesive tonal status pills replacing harsh yellow banners.
-- User-initiated Check for Updates via GitHub Releases API.

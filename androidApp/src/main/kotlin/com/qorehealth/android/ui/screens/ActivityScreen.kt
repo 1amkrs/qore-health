@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.BarDatum
-import com.qorehealth.android.ui.components.DemoModeBanner
 import com.qorehealth.android.ui.components.EmptyStateCard
 import com.qorehealth.android.ui.components.ExpressiveBarChart
 import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
@@ -71,9 +70,7 @@ import kotlinx.datetime.plus
 fun ActivityScreen(
     state: QoreUiState,
     onSelectRange: (TimeRange) -> Unit,
-    onSelectDate: (LocalDate) -> Unit,
-    onNavigateMore: () -> Unit,
-    onEnableDemoPreview: () -> Unit
+    onSelectDate: (LocalDate) -> Unit
 ) {
     val colors = QoreTheme.colors
     val activity = state.selectedActivity
@@ -85,10 +82,6 @@ fun ActivityScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (state.demoModeEnabled) {
-            item { DemoModeBanner(onManageClick = onNavigateMore) }
-        }
-
         // Bold header + pill date stepper
         item {
             Row(
@@ -133,9 +126,7 @@ fun ActivityScreen(
                 EmptyStateCard(
                     icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
                     title = "No activity yet",
-                    message = "Steps, workouts, and trends appear here after your device syncs.",
-                    actionLabel = "See sample data",
-                    onAction = onEnableDemoPreview
+                    message = "Steps, workouts, and trends appear here after your device syncs."
                 )
             }
             return@LazyColumn

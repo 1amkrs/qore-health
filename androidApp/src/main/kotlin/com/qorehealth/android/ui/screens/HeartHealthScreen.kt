@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.QoreUiState
-import com.qorehealth.android.ui.components.DemoModeBanner
 import com.qorehealth.android.ui.components.EmptyStateCard
 import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
 import com.qorehealth.android.ui.components.ExpressiveHeartCurveChart
@@ -62,9 +61,7 @@ import com.qorehealth.core.domain.model.TimeRange
 fun HeartHealthScreen(
     state: QoreUiState,
     onBack: () -> Unit,
-    onSelectRange: (TimeRange) -> Unit,
-    onNavigateMore: () -> Unit,
-    onEnableDemoPreview: () -> Unit
+    onSelectRange: (TimeRange) -> Unit
 ) {
     val colors = QoreTheme.colors
     val vitals = state.selectedVitals
@@ -92,10 +89,6 @@ fun HeartHealthScreen(
             }
         }
 
-        if (state.demoModeEnabled) {
-            item { DemoModeBanner(onManageClick = onNavigateMore) }
-        }
-
         item {
             ExpressiveConnectedButtonGroup(selected = state.heartRange, onSelect = onSelectRange)
         }
@@ -105,9 +98,7 @@ fun HeartHealthScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.Favorite,
                     title = "No heart data yet",
-                    message = "Check back after your band syncs to see heart rate, HRV, SpO₂, and stress trends.",
-                    actionLabel = "See sample data",
-                    onAction = onEnableDemoPreview
+                    message = "Heart rate, HRV, SpO₂, and stress appear here after your device syncs."
                 )
             }
             return@LazyColumn

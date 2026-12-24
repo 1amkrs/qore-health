@@ -29,7 +29,7 @@ object GenerateHealthInsightsUseCase {
                 HealthInsight(
                     id = "no-data",
                     title = "Ready when you are",
-                    message = "Connect a device to see your stats, or turn on sample data to explore.",
+                    message = "Connect a device to start tracking your steps, heart rate, and sleep.",
                     tone = InsightTone.INFO,
                     source = DataSource.DEVICE_BLE
                 )

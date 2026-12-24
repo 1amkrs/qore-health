@@ -138,64 +138,6 @@ fun QoreCard(
     }
 }
 
-@Composable
-fun DemoModeBanner(
-    modifier: Modifier = Modifier,
-    onManageClick: (() -> Unit)? = null
-) {
-    val colors = QoreTheme.colors
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(ExpressiveShapes.Pill)
-            .then(if (onManageClick != null) Modifier.clickable(onClick = onManageClick) else Modifier),
-        shape = ExpressiveShapes.Pill,
-        color = colors.demoBannerBg
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 8.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.09f))
-                    .background(colors.accentPrimary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = colors.onAccentPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = "Previewing sample data",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.demoBannerText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (onManageClick != null) {
-                Surface(
-                    shape = ExpressiveShapes.Pill,
-                    color = colors.accentPrimary.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = "Manage",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colors.demoBannerText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
 /**
  * Authentic Material 3 Expressive connected button group:
  * unselected items use crisp tight corners, while the active selection morphs
