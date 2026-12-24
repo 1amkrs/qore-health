@@ -60,7 +60,9 @@ class AndroidBleManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val json = Json { prettyPrint = true }
 
+    @Volatile
     private var activeGatt: BluetoothGatt? = null
+    @Volatile
     private var negotiatedMtu: Int? = null
     private val readQueue = ArrayDeque<BluetoothGattCharacteristic>()
     private val readValues = ConcurrentHashMap<String, ByteArray>()
@@ -386,8 +388,14 @@ class AndroidBleManager(
 
     @SuppressLint("MissingPermission")
     private fun drainNextRead(gatt: BluetoothGatt) {
-        val next = readQueue.removeFirstOrNull() ?: return
-        runCatching { gatt.readCharacteristic(next) }
+        while (readQueue.isNotEmpty()) {
+            val next = readQueue.removeFirstOrNull() ?: return
+            val started = runCatching { gatt.readCharacteristic(next) }.getOrDefault(false)
+            if (started) return
+            val key = "${next.uuid}@${next.instanceId}"
+            readErrors[key] = "Read request rejected"
+        }
+        snapshotGatt(gatt)
     }
 
     @SuppressLint("MissingPermission")

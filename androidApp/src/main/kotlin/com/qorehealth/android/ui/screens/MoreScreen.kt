@@ -23,10 +23,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +60,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -334,7 +338,7 @@ fun MoreScreen(
                     onClick = {
                         when (state.healthConnectAvailability) {
                             HealthConnectAvailability.AVAILABLE -> {
-                                if (state.healthConnectGranted) {
+                                if (state.healthConnectHasAllPermissions) {
                                     onSyncHealthConnect()
                                 } else {
                                     healthPermissionLauncher.launch(state.healthConnectPermissions)
@@ -374,7 +378,8 @@ fun MoreScreen(
                                     text = when {
                                         state.healthConnectAvailability == HealthConnectAvailability.UPDATE_REQUIRED -> "Update"
                                         state.healthConnectAvailability == HealthConnectAvailability.UNAVAILABLE -> "Unavailable"
-                                        state.healthConnectGranted -> "Sync"
+                                        state.healthConnectHasAllPermissions -> "Sync"
+                                        state.healthConnectGranted -> "Grant"
                                         else -> "Connect"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -550,6 +555,8 @@ fun MoreScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -707,7 +714,14 @@ fun MoreScreen(
                         Text("Checking for updates", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
                         Text("Looking for the latest release on GitHub…", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                         Spacer(Modifier.height(4.dp))
-                        ExpressiveWavyLinearProgress(progress = 0.62f)
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(ExpressiveShapes.Pill),
+                            color = colors.accentPrimary,
+                            trackColor = colors.accentSoft
+                        )
                         Spacer(Modifier.height(14.dp))
                     }
 
@@ -755,11 +769,11 @@ fun MoreScreen(
                     }
 
                     is AppUpdateState.Downloading -> {
-                        val pct = (upd.progress * 100f).roundToInt().coerceIn(0, 100)
+                        val knownPct = upd.progress?.let { (it * 100f).roundToInt().coerceIn(0, 100) }
                         val sizeText = if (upd.totalMb != null) {
                             String.format(Locale.US, "%.1f / %.1f MB", upd.downloadedMb, upd.totalMb)
                         } else {
-                            String.format(Locale.US, "%.1f MB", upd.downloadedMb)
+                            String.format(Locale.US, "%.1f MB downloaded", upd.downloadedMb)
                         }
                         Box(
                             modifier = Modifier
@@ -768,16 +782,35 @@ fun MoreScreen(
                                 .background(colors.heroCardBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "$pct%",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.accentPrimary
-                            )
+                            if (knownPct != null) {
+                                Text(
+                                    text = "$knownPct%",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.accentPrimary
+                                )
+                            } else {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(26.dp),
+                                    strokeWidth = 3.dp,
+                                    color = colors.accentPrimary
+                                )
+                            }
                         }
                         Text("Downloading ${upd.latestVersion}", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
                         Text(sizeText, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                         Spacer(Modifier.height(4.dp))
-                        ExpressiveWavyLinearProgress(progress = upd.progress.coerceIn(0.03f, 1f))
+                        if (upd.progress != null) {
+                            ExpressiveWavyLinearProgress(progress = upd.progress.coerceIn(0.03f, 1f))
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(ExpressiveShapes.Pill),
+                                color = colors.accentPrimary,
+                                trackColor = colors.accentSoft
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         TextButton(onClick = onCancelUpdateDownload) {
                             Text("Cancel", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)

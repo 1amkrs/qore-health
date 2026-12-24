@@ -83,11 +83,23 @@ fun SleepScreen(
             ExpressiveConnectedButtonGroup(selected = state.sleepRange, onSelect = onSelectRange)
         }
 
-        if (sleep == null) {
+        val rangeDays = when (state.sleepRange) {
+            TimeRange.DAY -> 1
+            TimeRange.WEEK -> 7
+            TimeRange.MONTH -> 30
+        }
+        val rangeWindow = HealthMath.sleepCalendarWindow(state.sleepSessions, state.selectedDate, rangeDays)
+        val rangeSessions = if (state.sleepRange == TimeRange.DAY) {
+            listOfNotNull(sleep)
+        } else {
+            rangeWindow.mapNotNull { it.second }
+        }
+
+        if (rangeSessions.isEmpty()) {
             item {
                 EmptyStateCard(
                     icon = Icons.Rounded.Bedtime,
-                    title = "No sleep logged yet",
+                    title = if (state.sleepRange == TimeRange.DAY) "No sleep for this night" else "No sleep logged yet",
                     message = "Wear your device overnight to track sleep and trends."
                 )
             }
@@ -96,21 +108,10 @@ fun SleepScreen(
 
         // Expressive Sleep Hero (range-aware) + Scalloped Sleep Score Badge (score only if present!)
         item {
-            val rangeDays = when (state.sleepRange) {
-                TimeRange.DAY -> 1
-                TimeRange.WEEK -> 7
-                TimeRange.MONTH -> 30
-            }
-            val rangeSessions = if (state.sleepRange == TimeRange.DAY) {
-                listOf(sleep)
-            } else {
-                HealthMath.sleepCalendarWindow(state.sleepSessions, state.selectedDate, rangeDays)
-                    .mapNotNull { it.second }
-            }
             val headlineMin = if (state.sleepRange == TimeRange.DAY) {
-                sleep.totalDurationMinutes
+                sleep?.totalDurationMinutes ?: 0
             } else {
-                HealthMath.averageSleepMinutes(rangeSessions) ?: sleep.totalDurationMinutes
+                HealthMath.averageSleepMinutes(rangeSessions) ?: 0
             }
             QoreCard(
                 modifier = Modifier.expressiveEnter(index = 0),
@@ -126,7 +127,7 @@ fun SleepScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when (state.sleepRange) {
-                                TimeRange.DAY -> FormatUtils.shortDate(sleep.date).uppercase()
+                                TimeRange.DAY -> FormatUtils.shortDate(sleep?.date ?: state.selectedDate).uppercase()
                                 TimeRange.WEEK -> "7-DAY AVERAGE"
                                 TimeRange.MONTH -> "30-DAY AVERAGE"
                             },
@@ -145,7 +146,7 @@ fun SleepScreen(
                             color = colors.heroCardSubtle
                         )
                     }
-                    sleep.sleepScore?.let { score ->
+                    if (state.sleepRange == TimeRange.DAY) sleep?.sleepScore?.let { score ->
                         val animScore = rememberAnimatedInt(score)
                         val quality = when {
                             score >= 85 -> "Good"
@@ -177,7 +178,7 @@ fun SleepScreen(
             }
         }
 
-        if (state.sleepRange == TimeRange.DAY) {
+        if (state.sleepRange == TimeRange.DAY && sleep != null) {
             if (sleep.stages.isNotEmpty()) {
                 item {
                     QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {

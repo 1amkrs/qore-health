@@ -392,8 +392,8 @@ private fun WelcomePage() {
             )
             FloatingIconBadge(
                 icon = Icons.Rounded.Bedtime,
-                bg = colors.cardTintedAmber,
-                fg = colors.calorieAccent,
+                bg = colors.cardTintedLavender,
+                fg = colors.sleepDeep,
                 shape = ScallopCookieShape(lobes = 8, depthFraction = 0.08f),
                 modifier = Modifier
                     .align(Alignment.BottomStart)

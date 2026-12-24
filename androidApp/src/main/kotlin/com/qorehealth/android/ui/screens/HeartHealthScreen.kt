@@ -95,31 +95,33 @@ fun HeartHealthScreen(
             ExpressiveConnectedButtonGroup(selected = state.heartRange, onSelect = onSelectRange)
         }
 
-        if (vitals == null) {
+        val weekWindow = HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, 7)
+        val monthWindow = HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, 30)
+        val rangeVitalsList = when (state.heartRange) {
+            TimeRange.DAY -> listOfNotNull(vitals)
+            TimeRange.WEEK -> weekWindow.mapNotNull { it.second }
+            TimeRange.MONTH -> monthWindow.mapNotNull { it.second }
+        }
+
+        if (rangeVitalsList.isEmpty()) {
             item {
                 EmptyStateCard(
                     icon = Icons.Rounded.Favorite,
-                    title = "No heart data yet",
+                    title = if (state.heartRange == TimeRange.DAY) "No heart data for this day" else "No heart data yet",
                     message = "Heart rate, HRV, SpO₂, and stress appear here after your device syncs."
                 )
             }
             return@LazyColumn
         }
 
+        val (rangeMin, rangeAvg, rangeMax) = HealthMath.vitalsRangeStats(rangeVitalsList)
+        val avgRestingHr = rangeVitalsList.mapNotNull { it.restingHeartRateBpm }.takeIf { it.isNotEmpty() }?.average()?.toInt()
+        val avgHrv = rangeVitalsList.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.toInt()
+        val avgSpo2 = rangeVitalsList.mapNotNull { it.spo2Percent }.takeIf { it.isNotEmpty() }?.average()?.toInt()
+        val avgStress = rangeVitalsList.mapNotNull { it.stressScore }.takeIf { it.isNotEmpty() }?.average()?.toInt()
+
         // Bold Hero BPM tonal card (range-aware)
         item {
-            val rangeDays = when (state.heartRange) {
-                TimeRange.DAY -> 1
-                TimeRange.WEEK -> 7
-                TimeRange.MONTH -> 30
-            }
-            val rangeVitals = if (state.heartRange == TimeRange.DAY) {
-                listOf(vitals)
-            } else {
-                HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, rangeDays)
-                    .mapNotNull { it.second }
-            }
-            val (rangeMin, rangeAvg, rangeMax) = HealthMath.vitalsRangeStats(rangeVitals)
             val animAvg = rememberAnimatedInt(rangeAvg ?: 0)
             QoreCard(
                 modifier = Modifier.expressiveEnter(index = 0),
@@ -173,14 +175,9 @@ fun HeartHealthScreen(
 
         // Prominent spline heart-rate curve card with real labels + range Min / Avg / Max
         item {
-            val weekWindow = HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, 7)
-            val monthWindow = HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, 30)
-            val statsSource = when (state.heartRange) {
-                TimeRange.DAY -> listOf(vitals)
-                TimeRange.WEEK -> weekWindow.mapNotNull { it.second }
-                TimeRange.MONTH -> monthWindow.mapNotNull { it.second }
-            }
-            val (minVal, avgVal, maxVal) = HealthMath.vitalsRangeStats(statsSource)
+            val minVal = rangeMin
+            val avgVal = rangeAvg
+            val maxVal = rangeMax
 
             val values = when (state.heartRange) {
                 TimeRange.DAY -> state.heartRateSamples.map { it.bpm.toFloat() }
@@ -264,7 +261,7 @@ fun HeartHealthScreen(
                 VitalsTonalTile(
                     icon = Icons.Rounded.Favorite,
                     iconTint = colors.heartAccent,
-                    value = vitals.restingHeartRateBpm?.toString() ?: "–",
+                    value = avgRestingHr?.toString() ?: "–",
                     unit = "bpm",
                     label = "Resting HR",
                     bg = colors.cardTintedRose,
@@ -275,7 +272,7 @@ fun HeartHealthScreen(
                 VitalsTonalTile(
                     icon = Icons.Rounded.MonitorHeart,
                     iconTint = colors.heartAccent,
-                    value = vitals.maxHeartRateBpm?.toString() ?: "–",
+                    value = rangeMax?.toString() ?: "–",
                     unit = "bpm",
                     label = "Max HR",
                     bg = colors.cardTintedAmber,
@@ -286,7 +283,7 @@ fun HeartHealthScreen(
                 VitalsTonalTile(
                     icon = Icons.Rounded.Bloodtype,
                     iconTint = colors.accentPrimary,
-                    value = vitals.hrvMs?.toString() ?: "–",
+                    value = avgHrv?.toString() ?: "–",
                     unit = "ms",
                     label = "HRV",
                     bg = colors.cardTintedLavender,
@@ -299,19 +296,19 @@ fun HeartHealthScreen(
 
         // SpO2 & Stress
         item {
-            val stressValue = vitals.stressScore?.let {
+            val stressValue = avgStress?.let {
                 when (it) {
                     in 0..29 -> "Low"
                     in 30..59 -> "Mid"
                     else -> "High"
                 }
             } ?: "–"
-            val stressUnit = vitals.stressScore?.let { "($it)" } ?: ""
+            val stressUnit = avgStress?.let { "($it)" } ?: ""
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 VitalsTonalTile(
                     icon = Icons.Rounded.WaterDrop,
                     iconTint = colors.distanceAccent,
-                    value = vitals.spo2Percent?.let { "$it%" } ?: "–",
+                    value = avgSpo2?.let { "$it%" } ?: "–",
                     unit = "avg",
                     label = "Blood Oxygen (SpO₂)",
                     bg = colors.cardTintedSky,

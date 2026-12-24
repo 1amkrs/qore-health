@@ -82,6 +82,7 @@ data class QoreUiState(
     val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.NOT_VERIFIED,
     val healthConnectAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
     val healthConnectGranted: Boolean = false,
+    val healthConnectHasAllPermissions: Boolean = false,
     val healthConnectSyncing: Boolean = false,
     val healthConnectPermissions: Set<String> = emptySet(),
     val updateState: AppUpdateState = AppUpdateState.Idle,
@@ -100,9 +101,10 @@ class QoreViewModel(
     private val updateChecker: AppUpdateChecker
 ) : ViewModel() {
 
-    private val _selectedDate = MutableStateFlow(
+    private val _todayDate = MutableStateFlow(
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
     )
+    private val _selectedDate = MutableStateFlow(_todayDate.value)
     private val _activityRange = MutableStateFlow(TimeRange.DAY)
     private val _heartRange = MutableStateFlow(TimeRange.DAY)
     private val _sleepRange = MutableStateFlow(TimeRange.DAY)
@@ -110,7 +112,9 @@ class QoreViewModel(
     private val _toast = MutableStateFlow<QoreToastMessage?>(null)
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     private val _hcGranted = MutableStateFlow(false)
+    private val _hcAllGranted = MutableStateFlow(false)
     private val _hcSyncing = MutableStateFlow(false)
+    private var lastAutoSyncEpochMs = 0L
     private val healthConnectStatus = healthConnectBridge.checkAvailability()
     private var updateDownloadJob: Job? = null
 
@@ -118,10 +122,9 @@ class QoreViewModel(
     private val workoutsFlow = healthRepo.observeWorkouts(includeDemo = false)
     private val vitalsFlow = healthRepo.observeVitalsSummaries(includeDemo = false)
     private val sleepFlow = healthRepo.observeSleepSessions(includeDemo = false)
-    private val todayHrSamplesFlow = healthRepo.observeHeartRateSamples(
-        date = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
-        includeDemo = false
-    )
+    private val todayHrSamplesFlow = _todayDate.flatMapLatest { date ->
+        healthRepo.observeHeartRateSamples(date = date, includeDemo = false)
+    }
     private val hrSamplesFlow = _selectedDate.flatMapLatest { date ->
         healthRepo.observeHeartRateSamples(date = date, includeDemo = false)
     }
@@ -156,13 +159,13 @@ class QoreViewModel(
     }
 
     private val controlsFlow = combine(
+        _todayDate,
         _selectedDate,
         _activityRange,
         _heartRange,
-        _sleepRange,
-        _recordCount
-    ) { date, actRange, hrRange, slRange, count ->
-        ControlsBundle(date, actRange, hrRange, slRange, count)
+        combine(_sleepRange, _recordCount) { sl, cnt -> sl to cnt }
+    ) { today, date, actRange, hrRange, (slRange, count) ->
+        ControlsBundle(today, date, actRange, hrRange, slRange, count)
     }
 
     private val metaFlow = combine(
@@ -180,12 +183,17 @@ class QoreViewModel(
         prefsFlow,
         bleFlow,
         controlsFlow,
-        combine(metaFlow, _toast, _updateState, _hcGranted, _hcSyncing) { meta, toast, upd, hcGranted, hcSyncing ->
-            ExtraUiBundle(meta, toast, upd, hcGranted, hcSyncing)
+        combine(
+            metaFlow,
+            _toast,
+            _updateState,
+            combine(_hcGranted, _hcAllGranted, _hcSyncing) { g, all, s -> Triple(g, all, s) }
+        ) { meta, toast, upd, (hcGranted, hcAllGranted, hcSyncing) ->
+            ExtraUiBundle(meta, toast, upd, hcGranted, hcAllGranted, hcSyncing)
         }
     ) { data, prefs, ble, controls, ex ->
         val extra = ex.meta
-        val todayDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val todayDate = controls.todayDate
         val todayActivity = data.activities.firstOrNull { it.date == todayDate }
         val todayVitals = data.vitals.firstOrNull { it.date == todayDate }
         val todaySleep = data.sleep.firstOrNull { it.date == todayDate }
@@ -242,6 +250,7 @@ class QoreViewModel(
             protocolStatus = protocolDecoder.status,
             healthConnectAvailability = healthConnectStatus,
             healthConnectGranted = ex.hcGranted,
+            healthConnectHasAllPermissions = ex.hcAllGranted,
             healthConnectSyncing = ex.hcSyncing,
             healthConnectPermissions = healthConnectBridge.readPermissions,
             updateState = ex.updateState,
@@ -263,12 +272,35 @@ class QoreViewModel(
             healthRepo.deleteDemoFixtures()
             prefsRepo.setDemoModeEnabled(false)
             refreshRecordCount()
-            val granted = healthConnectBridge.hasAnyReadPermission()
-            _hcGranted.value = granted
-            val bgEnabled = prefsRepo.backgroundSyncEnabled.first()
-            if (granted && bgEnabled) {
-                syncHealthConnect(showEmptyToast = false)
+            refreshHealthConnectOnResume(forceCheck = true)
+        }
+    }
+
+    fun onAppResumed() {
+        val nowDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        if (nowDate != _todayDate.value) {
+            val prevToday = _todayDate.value
+            _todayDate.value = nowDate
+            if (_selectedDate.value == prevToday) {
+                _selectedDate.value = nowDate
             }
+        }
+        refreshBluetoothState()
+        viewModelScope.launch {
+            refreshHealthConnectOnResume(forceCheck = false)
+        }
+    }
+
+    private suspend fun refreshHealthConnectOnResume(forceCheck: Boolean) {
+        val missing = healthConnectBridge.getMissingPermissions()
+        val granted = healthConnectBridge.readPermissions.size > missing.size
+        _hcGranted.value = granted
+        _hcAllGranted.value = granted && missing.isEmpty()
+        val nowMs = System.currentTimeMillis()
+        val stale = forceCheck || (nowMs - lastAutoSyncEpochMs > 5 * 60_000L)
+        if (granted && stale && prefsRepo.backgroundSyncEnabled.first()) {
+            lastAutoSyncEpochMs = nowMs
+            syncHealthConnect(showEmptyToast = false)
         }
     }
 
@@ -348,7 +380,9 @@ class QoreViewModel(
 
     fun onHealthConnectPermissionsResult(granted: Set<String>) {
         val hasAny = granted.any { it in healthConnectBridge.readPermissions }
+        val hasAll = healthConnectBridge.readPermissions.all { it in granted }
         _hcGranted.value = hasAny
+        _hcAllGranted.value = hasAll
         if (hasAny) {
             syncHealthConnect(showEmptyToast = true)
         } else {
@@ -361,8 +395,11 @@ class QoreViewModel(
         viewModelScope.launch {
             _hcSyncing.value = true
             try {
-                val result = healthConnectBridge.syncLastDays(days = 14, healthRepo = healthRepo)
-                _hcGranted.value = healthConnectBridge.hasAnyReadPermission()
+                val result = healthConnectBridge.syncLastDays(days = 30, healthRepo = healthRepo)
+                val missing = healthConnectBridge.getMissingPermissions()
+                _hcGranted.value = healthConnectBridge.readPermissions.size > missing.size
+                _hcAllGranted.value = _hcGranted.value && missing.isEmpty()
+                if (result.succeeded) lastAutoSyncEpochMs = System.currentTimeMillis()
                 refreshRecordCount()
                 if (showEmptyToast || result.recordsSynced > 0 || !result.succeeded) {
                     val tone = when {
@@ -492,6 +529,7 @@ class QoreViewModel(
         if (_updateState.value is AppUpdateState.Downloading) {
             updateDownloadJob?.cancel()
             updateDownloadJob = null
+            showToast("Update download cancelled", ToastTone.INFO)
         }
         _updateState.value = AppUpdateState.Idle
     }
@@ -525,6 +563,7 @@ class QoreViewModel(
     )
 
     private data class ControlsBundle(
+        val todayDate: LocalDate,
         val selectedDate: LocalDate,
         val activityRange: TimeRange,
         val heartRange: TimeRange,
@@ -545,6 +584,7 @@ class QoreViewModel(
         val toast: QoreToastMessage?,
         val updateState: AppUpdateState,
         val hcGranted: Boolean,
+        val hcAllGranted: Boolean,
         val hcSyncing: Boolean
     )
 }

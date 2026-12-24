@@ -115,4 +115,30 @@ object HealthMath {
         if (sessions.isEmpty()) return null
         return sessions.map { it.totalDurationMinutes }.average().roundToInt()
     }
+
+    /**
+     * Chooses the best primary sleep session for a night when multiple apps wrote overlapping records.
+     * Only prefers a staged session if its duration is at least 75% of the longest session
+     * (so a 2-hour partial staged fragment never beats a full 7.5-hour unstaged night).
+     */
+    fun selectBestSleepSession(candidates: List<SleepSession>): SleepSession? {
+        if (candidates.isEmpty()) return null
+        val longest = candidates.maxByOrNull { it.totalDurationMinutes } ?: return null
+        val threshold = (longest.totalDurationMinutes * 0.75).toInt()
+        val bestStaged = candidates
+            .filter { hasAnySleepStage(it) && it.totalDurationMinutes >= threshold }
+            .maxByOrNull { it.totalDurationMinutes }
+        return bestStaged ?: longest
+    }
+
+    /**
+     * Only switch the entire series to Active Calories when it covers at least half of
+     * recorded days; otherwise keep Total Calories so non-workout days aren't zeroed out.
+     */
+    fun shouldUseActiveCalories(activeDays: Int, totalDays: Int, stepDays: Int): Boolean {
+        if (activeDays <= 0) return false
+        if (totalDays <= 0) return true
+        val reference = maxOf(totalDays, stepDays)
+        return activeDays * 2 >= reference
+    }
 }

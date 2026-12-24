@@ -102,4 +102,29 @@ class HealthMathTest {
         )
         assertFalse(insights.any { it.id == "steps-up" })
     }
+
+    @Test
+    fun sleepSelectorPrefersFullUnstagedNightOverShortStagedFragment() {
+        val partialStaged = SleepSession(
+            id = "p", date = LocalDate(2026, 12, 25), startEpochMs = 0L, endEpochMs = 1L,
+            timeZoneId = "UTC", totalDurationMinutes = 120, deepMinutes = 40, lightMinutes = 60, remMinutes = 20,
+            source = DataSource.HEALTH_CONNECT
+        )
+        val fullUnstaged = SleepSession(
+            id = "f", date = LocalDate(2026, 12, 25), startEpochMs = 0L, endEpochMs = 1L,
+            timeZoneId = "UTC", totalDurationMinutes = 450,
+            source = DataSource.HEALTH_CONNECT
+        )
+        assertEquals("f", HealthMath.selectBestSleepSession(listOf(partialStaged, fullUnstaged))?.id)
+
+        val fullStaged = fullUnstaged.copy(id = "fs", totalDurationMinutes = 420, deepMinutes = 100, lightMinutes = 220, remMinutes = 100)
+        assertEquals("fs", HealthMath.selectBestSleepSession(listOf(fullStaged, fullUnstaged))?.id)
+    }
+
+    @Test
+    fun activeCaloriesOnlyChosenWhenCoveringAtLeastHalfOfDays() {
+        assertFalse(HealthMath.shouldUseActiveCalories(activeDays = 1, totalDays = 10, stepDays = 10))
+        assertTrue(HealthMath.shouldUseActiveCalories(activeDays = 6, totalDays = 10, stepDays = 10))
+        assertTrue(HealthMath.shouldUseActiveCalories(activeDays = 1, totalDays = 0, stepDays = 5))
+    }
 }

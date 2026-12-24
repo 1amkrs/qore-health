@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.5 (2026-12-25)
+
+### Second-Pass Bug Audit Fixes (18 fixes)
+- **Unblocked `WEEK` / `MONTH` history:** Activity, Heart Health, and Sleep no longer lock users out of `WEEK` and `MONTH` trends when the single selected day has no record.
+- **Range-aware sub-tiles & workout dates:** Activity Distance/Calories/Active and Heart Health Resting/Max/HRV/SpO2/Stress now reflect the selected `WEEK`/`MONTH`, and workouts now show their local date.
+- **Health Connect accuracy upgrades:** Added missing-permission detection so upgrades prompt cleanly for newly added permissions (`Grant` vs `Sync`), stopped short staged sleep fragments from beating full unstaged nights, kept Total Calories when Active Calories covers under half of recorded days, and collected `dataOrigins` across all aggregates.
+- **Midnight rollover & `ON_RESUME` refresh:** Made `todayDate` reactive via `StateFlow` so heart rate samples roll over at midnight, and refreshed Bluetooth/Health Connect status on resume with a 5-minute cooldown.
+- **BLE & Updater hardening:** Marked `activeGatt`/`negotiatedMtu` as `@Volatile`, prevented `drainNextRead` from stalling on rejected reads, skipped redundant permission dialogs on Device, renamed `"Band Details"` to `"Device Details"`, added share failure feedback, made the Goals sheet scrollable with `imePadding`, replaced fake checking/`50%` progress bars with honest indeterminate indicators, and toasted when cancelling downloads on swipe-dismiss.
+- **Polish:** Removed dead `barGrow` animation state and matched the onboarding Sleep moon badge to lavender/sleep tokens.
+
 ## v0.2.4 (2026-12-25)
 
 ### Bug Audit Fixes (17 fixes)

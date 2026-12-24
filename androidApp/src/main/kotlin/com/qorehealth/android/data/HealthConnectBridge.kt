@@ -29,6 +29,7 @@ import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.VitalsSummary
 import com.qorehealth.core.domain.model.WorkoutSession
 import com.qorehealth.core.domain.repository.HealthRepository
+import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -95,6 +96,11 @@ class HealthConnectBridge(private val context: Context) {
 
     suspend fun hasAnyReadPermission(): Boolean =
         getGrantedPermissions().any { it in readPermissions }
+
+    suspend fun getMissingPermissions(): Set<String> {
+        val granted = getGrantedPermissions()
+        return readPermissions - granted
+    }
 
     suspend fun syncLastDays(
         days: Int = 30,
@@ -258,6 +264,7 @@ class HealthConnectBridge(private val context: Context) {
                     )
                 )
             }?.forEach { bucket ->
+                bucket.result.dataOrigins.forEach { originPackages += it.packageName }
                 val kcal = bucket.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories
                 if (kcal != null && kcal > 0.0) {
                     activeCaloriesByDate[toKDate(bucket.startTime.toLocalDate())] = kcal
@@ -274,6 +281,7 @@ class HealthConnectBridge(private val context: Context) {
                     )
                 )
             }?.forEach { bucket ->
+                bucket.result.dataOrigins.forEach { originPackages += it.packageName }
                 val kcal = bucket.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
                 if (kcal != null && kcal > 0.0) {
                     totalCaloriesByDate[toKDate(bucket.startTime.toLocalDate())] = kcal
@@ -292,6 +300,7 @@ class HealthConnectBridge(private val context: Context) {
                     )
                 )
             }?.forEach { bucket ->
+                bucket.result.dataOrigins.forEach { originPackages += it.packageName }
                 val dur = bucket.result[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]
                 if (dur != null && !dur.isZero && !dur.isNegative) {
                     activeMinutesByDate[toKDate(bucket.startTime.toLocalDate())] = dur.toMinutes().toInt()
@@ -488,8 +497,13 @@ class HealthConnectBridge(private val context: Context) {
             )
         }
 
-        // Use ONE consistent calorie source across the whole series so active kcal and BMR never mix
-        val useActiveCalories = activeCaloriesByDate.isNotEmpty()
+        // Use ONE consistent calorie source across the whole series; only prefer Active Calories
+        // when it covers at least half of recorded days so non-workout days aren't zeroed out.
+        val useActiveCalories = HealthMath.shouldUseActiveCalories(
+            activeDays = activeCaloriesByDate.size,
+            totalDays = totalCaloriesByDate.size,
+            stepDays = stepsByDate.size
+        )
         val chosenCaloriesByDate = if (useActiveCalories) activeCaloriesByDate else totalCaloriesByDate
 
         healthRepo.deleteHealthConnectData()
@@ -564,9 +578,7 @@ class HealthConnectBridge(private val context: Context) {
         }
 
         for ((_, candidates) in sleepCandidates) {
-            val best = candidates.maxWithOrNull(
-                compareBy<SleepSession> { it.hasStageBreakdown }.thenBy { it.totalDurationMinutes }
-            )
+            val best = HealthMath.selectBestSleepSession(candidates)
             if (best != null) {
                 healthRepo.upsertSleep(best)
                 totalSaved++

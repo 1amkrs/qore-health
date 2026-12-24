@@ -1,7 +1,9 @@
 package com.qorehealth.android.ui.screens
 
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,7 +83,8 @@ fun DeviceScreen(
     onUnpairDevice: () -> Unit,
     onReadStandardInfo: () -> Unit,
     onExportGattJson: () -> String?,
-    onClearBleError: () -> Unit
+    onClearBleError: () -> Unit,
+    onShowError: (String) -> Unit
 ) {
     val colors = QoreTheme.colors
     val context = LocalContext.current
@@ -92,7 +95,15 @@ fun DeviceScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        if (results.values.all { it }) onStartScan()
+        if (results.values.all { it }) {
+            onStartScan()
+        } else {
+            onShowError("Bluetooth permission is required to find nearby devices.")
+        }
+    }
+
+    fun hasAllBlePermissions(): Boolean = AndroidBleManager.REQUIRED_PERMISSIONS.all { perm ->
+        ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
     }
 
     val isConnected = state.bleConnectionState == BleConnectionState.CONNECTED
@@ -300,7 +311,13 @@ fun DeviceScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = { if (isScanning) onStopScan() else showPermissionDialog = true },
+                    onClick = {
+                        when {
+                            isScanning -> onStopScan()
+                            hasAllBlePermissions() -> onStartScan()
+                            else -> showPermissionDialog = true
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(54.dp),
@@ -371,13 +388,14 @@ fun DeviceScreen(
                     enabled = state.latestGattCapture != null,
                     onClick = {
                         val dump = onExportGattJson() ?: return@ExpressiveGroupRow
-                        DataExportHelper.shareTextFile(
+                        val ok = DataExportHelper.shareTextFile(
                             context = context,
                             fileName = "qore_device_diagnostics.json",
                             mimeType = "application/json",
                             content = dump,
                             chooserTitle = "Share Diagnostics"
                         )
+                        if (!ok) onShowError("Couldn't share diagnostics file.")
                     }
                 )
                 ExpressiveGroupRow(
@@ -471,7 +489,7 @@ fun DeviceScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
-                Text("Band Details", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                Text("Device Details", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
                 Text(
                     "${gatt.deviceName ?: "Unnamed"} · ${gatt.deviceAddress}",
                     style = MaterialTheme.typography.labelMedium,

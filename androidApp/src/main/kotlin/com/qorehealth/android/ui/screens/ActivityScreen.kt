@@ -63,9 +63,12 @@ import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
 import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun ActivityScreen(
@@ -122,11 +125,19 @@ fun ActivityScreen(
             ExpressiveConnectedButtonGroup(selected = state.activityRange, onSelect = onSelectRange)
         }
 
-        if (activity == null) {
+        val weekWindow = HealthMath.activityCalendarWindow(state.activities, state.selectedDate, 7)
+        val monthWindow = HealthMath.activityCalendarWindow(state.activities, state.selectedDate, 30)
+        val rangeRecords = when (state.activityRange) {
+            TimeRange.DAY -> listOfNotNull(activity)
+            TimeRange.WEEK -> weekWindow.mapNotNull { it.second }
+            TimeRange.MONTH -> monthWindow.mapNotNull { it.second }
+        }
+
+        if (rangeRecords.isEmpty()) {
             item {
                 EmptyStateCard(
                     icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
-                    title = "No activity yet",
+                    title = if (state.activityRange == TimeRange.DAY) "No activity for this day" else "No activity yet",
                     message = "Steps, workouts, and trends appear here after your device syncs."
                 )
             }
@@ -135,19 +146,18 @@ fun ActivityScreen(
 
         // Oversized metric hero + expressive bar chart card
         item {
-            val weekWindow = HealthMath.activityCalendarWindow(state.activities, state.selectedDate, 7)
-            val monthWindow = HealthMath.activityCalendarWindow(state.activities, state.selectedDate, 30)
             val headlineSteps = when (state.activityRange) {
-                TimeRange.DAY -> activity.steps
+                TimeRange.DAY -> activity?.steps ?: 0
                 TimeRange.WEEK -> weekWindow.sumOf { it.second?.steps ?: 0 }
                 TimeRange.MONTH -> monthWindow.sumOf { it.second?.steps ?: 0 }
             }
             val barData = when (state.activityRange) {
                 TimeRange.DAY -> {
-                    if (activity.hourlyBreakdown.isEmpty()) {
+                    val hourly = activity?.hourlyBreakdown.orEmpty()
+                    if (hourly.isEmpty()) {
                         emptyList()
                     } else {
-                        val fixedBuckets = HealthMath.twoHourStepBuckets(activity.hourlyBreakdown)
+                        val fixedBuckets = HealthMath.twoHourStepBuckets(hourly)
                         val peakTotal = fixedBuckets.maxOfOrNull { it.second } ?: 0
                         fixedBuckets.map { (hour, total) ->
                             val label = if (hour % 6 == 0) {
@@ -244,8 +254,11 @@ fun ActivityScreen(
             }
         }
 
-        // Distinctive tonal stat trio
+        // Distinctive tonal stat trio (range-aware)
         item {
+            val totalDist = rangeRecords.sumOf { it.distanceMeters }
+            val totalKcal = rangeRecords.sumOf { it.caloriesKcal }
+            val totalActive = rangeRecords.sumOf { it.activeMinutes }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -255,7 +268,7 @@ fun ActivityScreen(
                 ActivityStatTile(
                     icon = Icons.Rounded.Route,
                     iconTint = colors.distanceAccent,
-                    value = FormatUtils.distanceKm(activity.distanceMeters),
+                    value = FormatUtils.distanceKm(totalDist),
                     label = "Distance",
                     bg = colors.cardTintedSky,
                     fg = colors.onCardSky,
@@ -265,7 +278,7 @@ fun ActivityScreen(
                 ActivityStatTile(
                     icon = Icons.Rounded.LocalFireDepartment,
                     iconTint = colors.calorieAccent,
-                    value = "${activity.caloriesKcal}",
+                    value = "$totalKcal",
                     label = "kcal",
                     bg = colors.cardTintedAmber,
                     fg = colors.onCardAmber,
@@ -275,7 +288,7 @@ fun ActivityScreen(
                 ActivityStatTile(
                     icon = Icons.Rounded.Timer,
                     iconTint = colors.accentPrimary,
-                    value = FormatUtils.durationHoursMinutes(activity.activeMinutes),
+                    value = FormatUtils.durationHoursMinutes(totalActive),
                     label = "Active",
                     bg = colors.cardTintedLavender,
                     fg = colors.onCardLavender,
@@ -286,49 +299,51 @@ fun ActivityScreen(
         }
 
         // Wavy daily goal progress card with scalloped trophy badge
-        item {
-            val goal = state.goals.dailySteps.coerceAtLeast(1)
-            val pct = rememberAnimatedInt(((activity.steps * 100) / goal).coerceAtMost(999))
-            QoreCard(
-                modifier = Modifier.expressiveEnter(index = 2),
-                containerColor = colors.heroCardBg,
-                shape = RoundedCornerShape(28.dp),
-                contentPadding = 18.dp
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
-                            .background(colors.accentPrimary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom
+        if (state.activityRange == TimeRange.DAY && activity != null) {
+            item {
+                val goal = state.goals.dailySteps.coerceAtLeast(1)
+                val pct = rememberAnimatedInt(((activity.steps * 100) / goal).coerceAtMost(999))
+                QoreCard(
+                    modifier = Modifier.expressiveEnter(index = 2),
+                    containerColor = colors.heroCardBg,
+                    shape = RoundedCornerShape(28.dp),
+                    contentPadding = 18.dp
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                .background(colors.accentPrimary),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "$pct% Daily Goal",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.heroCardText
-                            )
-                            Text(
-                                text = FormatUtils.steps(goal),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.heroCardSubtle
+                            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                Text(
+                                    text = "$pct% Daily Goal",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = colors.heroCardText
+                                )
+                                Text(
+                                    text = FormatUtils.steps(goal),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.heroCardSubtle
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            ExpressiveWavyLinearProgress(
+                                progress = activity.steps.toFloat() / goal.toFloat(),
+                                trackColor = colors.accentPrimary.copy(alpha = 0.18f),
+                                progressColor = colors.accentPrimary
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        ExpressiveWavyLinearProgress(
-                            progress = activity.steps.toFloat() / goal.toFloat(),
-                            trackColor = colors.accentPrimary.copy(alpha = 0.18f),
-                            progressColor = colors.accentPrimary
-                        )
                     }
                 }
             }
@@ -349,7 +364,13 @@ fun ActivityScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     state.workouts.forEachIndexed { idx, workout ->
+                        val dateLabel = runCatching {
+                            val d = Instant.fromEpochMilliseconds(workout.startEpochMs)
+                                .toLocalDateTime(TimeZone.of(workout.timeZoneId)).date
+                            FormatUtils.shortDate(d)
+                        }.getOrNull()
                         val dist = workout.distanceMeters?.let { " · ${FormatUtils.distanceKm(it)}" } ?: ""
+                        val subtitle = listOfNotNull(dateLabel, "${workout.durationMinutes} min").joinToString(" · ") + dist
                         ExpressiveGroupRow(
                             icon = if (workout.category.contains("Run", true)) {
                                 Icons.AutoMirrored.Rounded.DirectionsRun
@@ -357,7 +378,7 @@ fun ActivityScreen(
                                 Icons.AutoMirrored.Rounded.DirectionsWalk
                             },
                             title = workout.title,
-                            subtitle = "${workout.durationMinutes} min$dist",
+                            subtitle = subtitle,
                             trailingText = workout.caloriesKcal?.let { "$it kcal" },
                             index = idx,
                             totalCount = state.workouts.size,

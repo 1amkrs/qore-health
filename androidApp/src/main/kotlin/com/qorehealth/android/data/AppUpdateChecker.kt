@@ -28,7 +28,7 @@ sealed interface AppUpdateState {
 
     data class Downloading(
         val latestVersion: String,
-        val progress: Float,
+        val progress: Float?,
         val downloadedMb: Float,
         val totalMb: Float?
     ) : AppUpdateState
@@ -136,7 +136,7 @@ class AppUpdateChecker(
 
     suspend fun downloadApk(
         downloadUrl: String,
-        onProgress: (progress: Float, downloadedMb: Float, totalMb: Float?) -> Unit
+        onProgress: (progress: Float?, downloadedMb: Float, totalMb: Float?) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         val root = cacheDir ?: return@withContext Result.failure(
             IllegalStateException("App cache unavailable.")
@@ -178,10 +178,8 @@ class AppUpdateChecker(
                         val nowMs = System.currentTimeMillis()
                         if (nowMs - lastEmitMs >= 100L || (totalBytes != null && downloaded == totalBytes)) {
                             lastEmitMs = nowMs
-                            val pct = if (totalBytes != null) {
-                                (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0.5f
+                            val pct = totalBytes?.let {
+                                (downloaded.toFloat() / it.toFloat()).coerceIn(0f, 1f)
                             }
                             onProgress(pct, downloaded / (1024f * 1024f), totalMb)
                         }

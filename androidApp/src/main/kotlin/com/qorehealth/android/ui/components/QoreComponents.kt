@@ -461,11 +461,6 @@ fun ExpressiveBarChart(
     trackColor: Color = QoreTheme.colors.surfaceHigh.copy(alpha = 0.65f),
     height: Dp = 140.dp
 ) {
-    val grow by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-        label = "barGrow"
-    )
     val maxVal = (data.maxOfOrNull { it.value } ?: 1f).coerceAtLeast(1f)
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
@@ -487,7 +482,7 @@ fun ExpressiveBarChart(
                     size = Size(barWidth, size.height),
                     cornerRadius = corner
                 )
-                val barHeight = (datum.value / maxVal) * size.height * grow
+                val barHeight = (datum.value / maxVal) * size.height
                 if (barHeight > 0f) {
                     drawRoundRect(
                         color = if (datum.highlight) highlightColor else barColor,
