@@ -61,6 +61,7 @@ import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
+import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -134,50 +135,52 @@ fun ActivityScreen(
 
         // Oversized metric hero + expressive bar chart card
         item {
+            val weekWindow = HealthMath.activityCalendarWindow(state.activities, state.selectedDate, 7)
+            val monthWindow = HealthMath.activityCalendarWindow(state.activities, state.selectedDate, 30)
             val headlineSteps = when (state.activityRange) {
                 TimeRange.DAY -> activity.steps
-                TimeRange.WEEK -> state.activities.take(7).sumOf { it.steps }
-                TimeRange.MONTH -> state.activities.take(30).sumOf { it.steps }
+                TimeRange.WEEK -> weekWindow.sumOf { it.second?.steps ?: 0 }
+                TimeRange.MONTH -> monthWindow.sumOf { it.second?.steps ?: 0 }
             }
             val barData = when (state.activityRange) {
                 TimeRange.DAY -> {
-                    val buckets = activity.hourlyBreakdown.ifEmpty { emptyList() }
-                    val chunkTotals = buckets.chunked(2).map { chunk -> chunk.sumOf { it.steps } }
-                    val peakTotal = chunkTotals.maxOrNull() ?: 0
-                    chunkTotals.mapIndexed { idx, total ->
-                        val hour = idx * 2
-                        val label = if (hour % 6 == 0) {
-                            when (hour) {
-                                0 -> "12A"
-                                6 -> "6A"
-                                12 -> "12P"
-                                else -> "6P"
-                            }
-                        } else ""
-                        BarDatum(
-                            label = label,
-                            value = total.toFloat(),
-                            highlight = peakTotal > 0 && total == peakTotal
-                        )
+                    if (activity.hourlyBreakdown.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val fixedBuckets = HealthMath.twoHourStepBuckets(activity.hourlyBreakdown)
+                        val peakTotal = fixedBuckets.maxOfOrNull { it.second } ?: 0
+                        fixedBuckets.map { (hour, total) ->
+                            val label = if (hour % 6 == 0) {
+                                when (hour) {
+                                    0 -> "12A"
+                                    6 -> "6A"
+                                    12 -> "12P"
+                                    else -> "6P"
+                                }
+                            } else ""
+                            BarDatum(
+                                label = label,
+                                value = total.toFloat(),
+                                highlight = peakTotal > 0 && total == peakTotal
+                            )
+                        }
                     }
                 }
                 TimeRange.WEEK -> {
-                    val subset = state.activities.take(7).reversed()
-                    subset.mapIndexed { idx, rec ->
+                    weekWindow.mapIndexed { idx, (date, rec) ->
                         BarDatum(
-                            label = rec.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
-                            value = rec.steps.toFloat(),
-                            highlight = idx == subset.lastIndex
+                            label = date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                            value = (rec?.steps ?: 0).toFloat(),
+                            highlight = idx == weekWindow.lastIndex
                         )
                     }
                 }
                 TimeRange.MONTH -> {
-                    val subset = state.activities.take(14).reversed()
-                    subset.mapIndexed { idx, rec ->
+                    monthWindow.mapIndexed { idx, (date, rec) ->
                         BarDatum(
-                            label = if (idx % 3 == 0) rec.date.dayOfMonth.toString() else "",
-                            value = rec.steps.toFloat(),
-                            highlight = idx == subset.lastIndex
+                            label = if (idx % 6 == 0 || idx == monthWindow.lastIndex) date.dayOfMonth.toString() else "",
+                            value = (rec?.steps ?: 0).toFloat(),
+                            highlight = idx == monthWindow.lastIndex
                         )
                     }
                 }
@@ -197,9 +200,9 @@ fun ActivityScreen(
                     Column {
                         Text(
                             text = when (state.activityRange) {
-                                TimeRange.DAY -> "TODAY"
+                                TimeRange.DAY -> FormatUtils.shortDate(state.selectedDate).uppercase()
                                 TimeRange.WEEK -> "PAST 7 DAYS"
-                                TimeRange.MONTH -> "RECORDED TOTAL"
+                                TimeRange.MONTH -> "PAST 30 DAYS"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.accentPrimary

@@ -13,8 +13,8 @@ android {
         applicationId = "com.qorehealth.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "0.2.4"
 
         // GitHub repository queried strictly on demand by "Check for updates"
         buildConfigField("String", "QORE_GITHUB_REPO", "\"1amkrs/qore-health\"")

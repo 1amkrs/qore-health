@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.EmptyStateCard
 import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
@@ -56,6 +57,7 @@ import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
+import com.qorehealth.core.domain.usecase.HealthMath
 
 @Composable
 fun HeartHealthScreen(
@@ -104,9 +106,21 @@ fun HeartHealthScreen(
             return@LazyColumn
         }
 
-        // Bold Hero BPM tonal card
+        // Bold Hero BPM tonal card (range-aware)
         item {
-            val animAvg = rememberAnimatedInt(vitals.avgHeartRateBpm ?: 0)
+            val rangeDays = when (state.heartRange) {
+                TimeRange.DAY -> 1
+                TimeRange.WEEK -> 7
+                TimeRange.MONTH -> 30
+            }
+            val rangeVitals = if (state.heartRange == TimeRange.DAY) {
+                listOf(vitals)
+            } else {
+                HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, rangeDays)
+                    .mapNotNull { it.second }
+            }
+            val (rangeMin, rangeAvg, rangeMax) = HealthMath.vitalsRangeStats(rangeVitals)
+            val animAvg = rememberAnimatedInt(rangeAvg ?: 0)
             QoreCard(
                 modifier = Modifier.expressiveEnter(index = 0),
                 containerColor = colors.cardTintedRose,
@@ -120,13 +134,17 @@ fun HeartHealthScreen(
                 ) {
                     Column {
                         Text(
-                            text = "AVERAGE HEART RATE",
+                            text = when (state.heartRange) {
+                                TimeRange.DAY -> "AVERAGE HEART RATE"
+                                TimeRange.WEEK -> "7-DAY AVERAGE HR"
+                                TimeRange.MONTH -> "30-DAY AVERAGE HR"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.heartAccent
                         )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = if (vitals.avgHeartRateBpm != null) animAvg.toString() else "–",
+                                text = if (rangeAvg != null) animAvg.toString() else "–",
                                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 54.sp),
                                 color = colors.onCardRose
                             )
@@ -144,7 +162,7 @@ fun HeartHealthScreen(
                             .size(66.dp)
                             .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.09f))
                             .background(colors.heartAccent)
-                            .expressiveHeartbeatPulse(enabled = vitals.avgHeartRateBpm != null),
+                            .expressiveHeartbeatPulse(enabled = rangeAvg != null),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
@@ -153,19 +171,58 @@ fun HeartHealthScreen(
             }
         }
 
-        // Prominent spline heart-rate curve card with Min / Avg / Max pill callouts
+        // Prominent spline heart-rate curve card with real labels + range Min / Avg / Max
         item {
+            val weekWindow = HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, 7)
+            val monthWindow = HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, 30)
+            val statsSource = when (state.heartRange) {
+                TimeRange.DAY -> listOf(vitals)
+                TimeRange.WEEK -> weekWindow.mapNotNull { it.second }
+                TimeRange.MONTH -> monthWindow.mapNotNull { it.second }
+            }
+            val (minVal, avgVal, maxVal) = HealthMath.vitalsRangeStats(statsSource)
+
             val values = when (state.heartRange) {
                 TimeRange.DAY -> state.heartRateSamples.map { it.bpm.toFloat() }
-                TimeRange.WEEK -> state.vitalsSummaries.take(7).reversed().mapNotNull { it.avgHeartRateBpm?.toFloat() }
-                TimeRange.MONTH -> state.vitalsSummaries.take(30).reversed().mapNotNull { it.avgHeartRateBpm?.toFloat() }
+                TimeRange.WEEK -> weekWindow.mapNotNull { it.second?.avgHeartRateBpm?.toFloat() }
+                TimeRange.MONTH -> monthWindow.mapNotNull { it.second?.avgHeartRateBpm?.toFloat() }
             }
             val labels = when (state.heartRange) {
-                TimeRange.DAY -> listOf("12AM", "6AM", "12PM", "6PM", "12AM")
-                TimeRange.WEEK -> state.vitalsSummaries.take(7).reversed().map {
-                    it.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { c -> c.uppercase() }
+                TimeRange.DAY -> {
+                    val samples = state.heartRateSamples
+                    if (samples.size >= 3) {
+                        val first = samples.first()
+                        val mid = samples[samples.size / 2]
+                        val last = samples.last()
+                        listOf(
+                            FormatUtils.timeOfDay(first.timestampEpochMs, first.timeZoneId),
+                            FormatUtils.timeOfDay(mid.timestampEpochMs, mid.timeZoneId),
+                            FormatUtils.timeOfDay(last.timestampEpochMs, last.timeZoneId)
+                        )
+                    } else if (samples.size == 2) {
+                        listOf(
+                            FormatUtils.timeOfDay(samples.first().timestampEpochMs, samples.first().timeZoneId),
+                            FormatUtils.timeOfDay(samples.last().timestampEpochMs, samples.last().timeZoneId)
+                        )
+                    } else {
+                        emptyList()
+                    }
                 }
-                TimeRange.MONTH -> listOf("Start", "Mid", "Latest")
+                TimeRange.WEEK -> weekWindow.filter { it.second?.avgHeartRateBpm != null }.map { (d, _) ->
+                    d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { c -> c.uppercase() }
+                }
+                TimeRange.MONTH -> {
+                    val pts = monthWindow.filter { it.second?.avgHeartRateBpm != null }
+                    if (pts.size >= 3) {
+                        listOf(
+                            "${pts.first().first.dayOfMonth}",
+                            "${pts[pts.size / 2].first.dayOfMonth}",
+                            "${pts.last().first.dayOfMonth}"
+                        )
+                    } else {
+                        pts.map { "${it.first.dayOfMonth}" }
+                    }
+                }
             }
             QoreCard(
                 modifier = Modifier.expressiveEnter(index = 1),
@@ -176,9 +233,9 @@ fun HeartHealthScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    RangeStatChip("Min", vitals.minHeartRateBpm?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
-                    RangeStatChip("Avg", vitals.avgHeartRateBpm?.let { "$it" } ?: "–", colors.cardTintedRose, colors.onCardRose)
-                    RangeStatChip("Max", vitals.maxHeartRateBpm?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
+                    RangeStatChip("Min", minVal?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
+                    RangeStatChip("Avg", avgVal?.let { "$it" } ?: "–", colors.cardTintedRose, colors.onCardRose)
+                    RangeStatChip("Max", maxVal?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
                 }
                 Spacer(Modifier.height(14.dp))
                 AnimatedContent(

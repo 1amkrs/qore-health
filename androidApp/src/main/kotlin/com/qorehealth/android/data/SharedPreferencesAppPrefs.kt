@@ -28,6 +28,9 @@ class SharedPreferencesAppPrefs(
     )
     override val themeMode: Flow<ThemeMode> = _themeMode.asStateFlow()
 
+    private val _dynamicColorEnabled = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, true))
+    override val dynamicColorEnabled: Flow<Boolean> = _dynamicColorEnabled.asStateFlow()
+
     private val _userGoals = MutableStateFlow(loadGoals())
     override val userGoals: Flow<UserGoals> = _userGoals.asStateFlow()
 
@@ -48,6 +51,11 @@ class SharedPreferencesAppPrefs(
     override suspend fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
         _themeMode.value = mode
+    }
+
+    override suspend fun setDynamicColorEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+        _dynamicColorEnabled.value = enabled
     }
 
     override suspend fun updateGoals(goals: UserGoals) {
@@ -78,6 +86,7 @@ class SharedPreferencesAppPrefs(
         prefs.edit().clear().apply()
         _demoModeEnabled.value = false
         _themeMode.value = ThemeMode.SYSTEM
+        _dynamicColorEnabled.value = true
         _userGoals.value = UserGoals()
         _pairedDevice.value = null
         _backgroundSyncEnabled.value = true
@@ -98,6 +107,7 @@ class SharedPreferencesAppPrefs(
         private const val PREFS_NAME = "qore_health_local_prefs"
         private const val KEY_DEMO_MODE = "demo_mode_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
         private const val KEY_GOALS = "user_goals_json"
         private const val KEY_PAIRED_DEVICE = "paired_device_json"
         private const val KEY_BG_SYNC = "bg_sync_enabled"

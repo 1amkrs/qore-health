@@ -50,7 +50,9 @@ import com.qorehealth.android.ui.components.expressiveEnter
 import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.TimeRange
+import com.qorehealth.core.domain.usecase.HealthMath
 
 @Composable
 fun SleepScreen(
@@ -92,8 +94,24 @@ fun SleepScreen(
             return@LazyColumn
         }
 
-        // Expressive Sleep Hero + Scalloped Sleep Score Badge (score only if present!)
+        // Expressive Sleep Hero (range-aware) + Scalloped Sleep Score Badge (score only if present!)
         item {
+            val rangeDays = when (state.sleepRange) {
+                TimeRange.DAY -> 1
+                TimeRange.WEEK -> 7
+                TimeRange.MONTH -> 30
+            }
+            val rangeSessions = if (state.sleepRange == TimeRange.DAY) {
+                listOf(sleep)
+            } else {
+                HealthMath.sleepCalendarWindow(state.sleepSessions, state.selectedDate, rangeDays)
+                    .mapNotNull { it.second }
+            }
+            val headlineMin = if (state.sleepRange == TimeRange.DAY) {
+                sleep.totalDurationMinutes
+            } else {
+                HealthMath.averageSleepMinutes(rangeSessions) ?: sleep.totalDurationMinutes
+            }
             QoreCard(
                 modifier = Modifier.expressiveEnter(index = 0),
                 containerColor = colors.heroCardBg,
@@ -107,18 +125,22 @@ fun SleepScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = FormatUtils.shortDate(sleep.date).uppercase(),
+                            text = when (state.sleepRange) {
+                                TimeRange.DAY -> FormatUtils.shortDate(sleep.date).uppercase()
+                                TimeRange.WEEK -> "7-DAY AVERAGE"
+                                TimeRange.MONTH -> "30-DAY AVERAGE"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.accentPrimary
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = FormatUtils.durationHoursMinutes(sleep.totalDurationMinutes),
+                            text = FormatUtils.durationHoursMinutes(headlineMin),
                             style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp),
                             color = colors.heroCardText
                         )
                         Text(
-                            text = "Total Sleep",
+                            text = if (state.sleepRange == TimeRange.DAY) "Asleep" else "Average asleep",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             color = colors.heroCardSubtle
                         )
@@ -178,15 +200,14 @@ fun SleepScreen(
                 }
             }
 
-            if (sleep.hasStageBreakdown) {
+            if (HealthMath.hasAnySleepStage(sleep)) {
                 item {
-                    val total = sleep.totalDurationMinutes.coerceAtLeast(1)
                     QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            sleep.deepMinutes?.let { SleepStageBarRow("Deep", it, total, colors.sleepDeep) }
-                            sleep.lightMinutes?.let { SleepStageBarRow("Light", it, total, colors.sleepLight) }
-                            sleep.remMinutes?.let { SleepStageBarRow("REM", it, total, colors.sleepRem) }
-                            sleep.awakeMinutes?.let { SleepStageBarRow("Awake", it, total, colors.sleepAwake) }
+                            sleep.deepMinutes?.let { SleepStageBarRow("Deep", it, sleep, colors.sleepDeep) }
+                            sleep.lightMinutes?.let { SleepStageBarRow("Light", it, sleep, colors.sleepLight) }
+                            sleep.remMinutes?.let { SleepStageBarRow("REM", it, sleep, colors.sleepRem) }
+                            sleep.awakeMinutes?.let { SleepStageBarRow("Awake", it, sleep, colors.sleepAwake) }
                         }
                     }
                 }
@@ -207,12 +228,18 @@ fun SleepScreen(
             }
         } else {
             item {
-                val subset = state.sleepSessions.take(if (state.sleepRange == TimeRange.WEEK) 7 else 30).reversed()
-                val bars = subset.mapIndexed { idx, s ->
+                val days = if (state.sleepRange == TimeRange.WEEK) 7 else 30
+                val window = HealthMath.sleepCalendarWindow(state.sleepSessions, state.selectedDate, days)
+                val bars = window.mapIndexed { idx, (date, s) ->
+                    val label = if (state.sleepRange == TimeRange.WEEK) {
+                        date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
+                    } else {
+                        if (idx % 6 == 0 || idx == window.lastIndex) date.dayOfMonth.toString() else ""
+                    }
                     BarDatum(
-                        label = s.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
-                        value = s.totalDurationMinutes / 60f,
-                        highlight = idx == subset.lastIndex
+                        label = label,
+                        value = (s?.totalDurationMinutes ?: 0) / 60f,
+                        highlight = idx == window.lastIndex
                     )
                 }
                 QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
@@ -262,10 +289,10 @@ private fun StageLegendPill(label: String, color: Color, modifier: Modifier = Mo
 }
 
 @Composable
-private fun SleepStageBarRow(label: String, minutes: Int, totalMinutes: Int, barColor: Color) {
+private fun SleepStageBarRow(label: String, minutes: Int, session: SleepSession, barColor: Color) {
     val colors = QoreTheme.colors
-    val fraction = (minutes.toFloat() / totalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val pct = (fraction * 100).toInt()
+    val fraction = HealthMath.sleepStageFraction(minutes, session)
+    val pct = HealthMath.sleepStagePercent(minutes, session)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(barColor))

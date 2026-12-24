@@ -56,6 +56,7 @@ import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.InsightTone
+import com.qorehealth.core.domain.usecase.HealthMath
 import com.qorehealth.core.protocol.BleConnectionState
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -71,9 +72,9 @@ fun HomeScreen(
 ) {
     val colors = QoreTheme.colors
     val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-    val activity = state.selectedActivity
-    val vitals = state.selectedVitals
-    val sleep = state.selectedSleep
+    val activity = state.todayActivity
+    val vitals = state.todayVitals
+    val sleep = state.todaySleep
     val isConnected = state.bleConnectionState == BleConnectionState.CONNECTED
 
     LazyColumn(
@@ -306,10 +307,10 @@ fun HomeScreen(
                                 color = colors.onCardRose.copy(alpha = 0.78f)
                             )
                         }
-                        if (state.heartRateSamples.size >= 2) {
+                        if (state.todayHeartRateSamples.size >= 2) {
                             Spacer(Modifier.height(10.dp))
                             ExpressiveSparkline(
-                                values = state.heartRateSamples.map { it.bpm.toFloat() },
+                                values = state.todayHeartRateSamples.map { it.bpm.toFloat() },
                                 color = colors.heartAccent,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -459,10 +460,10 @@ fun HomeScreen(
         // WEEKLY CHART OR HONEST EMPTY STATE
         if (state.activities.isNotEmpty()) {
             item {
-                val week = state.activities.take(7).reversed()
-                val bars = week.mapIndexed { idx, rec ->
-                    val label = rec.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
-                    BarDatum(label = label, value = rec.steps.toFloat(), highlight = idx == week.lastIndex)
+                val week = HealthMath.activityCalendarWindow(state.activities, state.todayDate, 7)
+                val bars = week.mapIndexed { idx, (date, rec) ->
+                    val label = date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
+                    BarDatum(label = label, value = (rec?.steps ?: 0).toFloat(), highlight = idx == week.lastIndex)
                 }
                 Column(
                     modifier = Modifier.expressiveEnter(index = 4),

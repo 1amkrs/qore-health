@@ -225,7 +225,7 @@ class AppUpdateChecker(
                 if (next.isNullOrBlank()) {
                     throw IllegalStateException("Redirect missing target URL.")
                 }
-                currentUrl = next
+                currentUrl = URL(URL(currentUrl), next).toString()
             } else {
                 return conn
             }

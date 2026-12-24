@@ -45,6 +45,7 @@ interface HealthRepository {
 interface AppPreferencesRepository {
     val demoModeEnabled: Flow<Boolean>
     val themeMode: Flow<ThemeMode>
+    val dynamicColorEnabled: Flow<Boolean>
     val userGoals: Flow<UserGoals>
     val pairedDevice: Flow<PairedDeviceInfo?>
     val backgroundSyncEnabled: Flow<Boolean>
@@ -52,6 +53,7 @@ interface AppPreferencesRepository {
 
     suspend fun setDemoModeEnabled(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setDynamicColorEnabled(enabled: Boolean)
     suspend fun updateGoals(goals: UserGoals)
     suspend fun setPairedDevice(device: PairedDeviceInfo?)
     suspend fun setBackgroundSyncEnabled(enabled: Boolean)

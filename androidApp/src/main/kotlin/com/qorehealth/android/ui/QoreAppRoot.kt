@@ -241,6 +241,7 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                     onCancelUpdateDownload = viewModel::cancelUpdateDownload,
                                     onDismissUpdateSheet = viewModel::resetUpdateState,
                                     onShowToast = viewModel::notifyMessage,
+                                    onShowError = viewModel::notifyError,
                                     onExportJson = viewModel::exportHealthJson,
                                     onExportCsv = viewModel::exportHealthCsv,
                                     onDeleteAllData = viewModel::deleteAllData

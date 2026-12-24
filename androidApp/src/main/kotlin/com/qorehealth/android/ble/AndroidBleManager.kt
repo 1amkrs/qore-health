@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Real Android Bluetooth Low Energy transport & GATT inspector.
@@ -62,8 +63,8 @@ class AndroidBleManager(
     private var activeGatt: BluetoothGatt? = null
     private var negotiatedMtu: Int? = null
     private val readQueue = ArrayDeque<BluetoothGattCharacteristic>()
-    private val readValues = mutableMapOf<String, ByteArray>()
-    private val readErrors = mutableMapOf<String, String>()
+    private val readValues = ConcurrentHashMap<String, ByteArray>()
+    private val readErrors = ConcurrentHashMap<String, String>()
 
     private val _connectionState = MutableStateFlow(BleConnectionState.DISCONNECTED)
     override val connectionState: StateFlow<BleConnectionState> = _connectionState.asStateFlow()
@@ -444,10 +445,15 @@ class AndroidBleManager(
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
         readQueue.clear()
+        readValues.clear()
+        readErrors.clear()
+        negotiatedMtu = null
         val old = activeGatt
         activeGatt = null
-        if (old != null && hasConnectPermission()) {
-            runCatching { old.disconnect() }
+        if (old != null) {
+            if (hasConnectPermission()) {
+                runCatching { old.disconnect() }
+            }
             runCatching { old.close() }
         }
     }

@@ -124,6 +124,7 @@ fun MoreScreen(
     onCancelUpdateDownload: () -> Unit,
     onDismissUpdateSheet: () -> Unit,
     onShowToast: (String) -> Unit,
+    onShowError: (String) -> Unit,
     onExportJson: suspend () -> String,
     onExportCsv: suspend () -> String,
     onDeleteAllData: () -> Unit
@@ -345,11 +346,11 @@ fun MoreScreen(
                                     Uri.parse("market://details?id=com.google.android.apps.healthdata")
                                 )
                                 runCatching { context.startActivity(storeIntent) }.onFailure {
-                                    onShowToast("Install Health Connect from the Play Store.")
+                                    onShowError("Install Health Connect from the Play Store.")
                                 }
                             }
                             HealthConnectAvailability.UNAVAILABLE -> {
-                                onShowToast("Health Connect isn't available on this phone.")
+                                onShowError("Health Connect isn't available on this phone.")
                             }
                         }
                     },
@@ -415,13 +416,14 @@ fun MoreScreen(
                     iconTint = colors.distanceAccent,
                     onClick = {
                         scope.launch {
-                            DataExportHelper.shareTextFile(
+                            val ok = DataExportHelper.shareTextFile(
                                 context = context,
                                 fileName = "qore_health_backup.json",
                                 mimeType = "application/json",
                                 content = onExportJson(),
                                 chooserTitle = "Save Backup"
                             )
+                            if (!ok) onShowError("Couldn't share backup file.")
                         }
                     }
                 )
@@ -435,13 +437,14 @@ fun MoreScreen(
                     iconTint = colors.distanceAccent,
                     onClick = {
                         scope.launch {
-                            DataExportHelper.shareTextFile(
+                            val ok = DataExportHelper.shareTextFile(
                                 context = context,
                                 fileName = "qore_health_summary.csv",
                                 mimeType = "text/csv",
                                 content = onExportCsv(),
                                 chooserTitle = "Save Spreadsheet"
                             )
+                            if (!ok) onShowError("Couldn't share spreadsheet file.")
                         }
                     }
                 )

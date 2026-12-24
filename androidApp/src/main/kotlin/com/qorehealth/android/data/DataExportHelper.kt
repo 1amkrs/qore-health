@@ -12,7 +12,7 @@ object DataExportHelper {
         mimeType: String,
         content: String,
         chooserTitle: String
-    ) {
+    ): Boolean = runCatching {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val file = File(dir, fileName)
         file.writeText(content, Charsets.UTF_8)
@@ -32,5 +32,6 @@ object DataExportHelper {
             Intent.createChooser(sendIntent, chooserTitle)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
-    }
+        true
+    }.getOrDefault(false)
 }

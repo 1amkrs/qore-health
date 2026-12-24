@@ -1,0 +1,105 @@
+package com.qorehealth.core.domain
+
+import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.DataSource
+import com.qorehealth.core.domain.model.HourlySteps
+import com.qorehealth.core.domain.model.SleepSession
+import com.qorehealth.core.domain.model.UserGoals
+import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.usecase.GenerateHealthInsightsUseCase
+import com.qorehealth.core.domain.usecase.HealthMath
+import kotlinx.datetime.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HealthMathTest {
+
+    @Test
+    fun hourlyAlignmentPlacesSparseHoursInExactTimeSlots() {
+        val sparse = listOf(
+            HourlySteps(hour = 8, steps = 400),
+            HourlySteps(hour = 9, steps = 200),
+            HourlySteps(hour = 14, steps = 1000)
+        )
+        val buckets = HealthMath.twoHourStepBuckets(sparse)
+        assertEquals(12, buckets.size)
+        // Slot 0 = 12AM-2AM must be 0
+        assertEquals(0 to 0, buckets[0])
+        // Slot 4 = 8AM-10AM must be 600
+        assertEquals(8 to 600, buckets[4])
+        // Slot 7 = 2PM-4PM must be 1000
+        assertEquals(14 to 1000, buckets[7])
+    }
+
+    @Test
+    fun calendarWindowFillsMissingDaysWithNullInsteadOfShiftingDates() {
+        val today = LocalDate(2026, 12, 25)
+        val threeDaysAgo = LocalDate(2026, 12, 22)
+        val records = listOf(
+            ActivityRecord("a1", 0L, "UTC", today, 5000, 3500.0, 200, 30, source = DataSource.HEALTH_CONNECT),
+            ActivityRecord("a2", 0L, "UTC", threeDaysAgo, 8000, 5600.0, 300, 45, source = DataSource.HEALTH_CONNECT)
+        )
+        val window = HealthMath.activityCalendarWindow(records, endDate = today, days = 7)
+        assertEquals(7, window.size)
+        assertEquals(LocalDate(2026, 12, 19), window.first().first)
+        assertEquals(today, window.last().first)
+        assertEquals(5000, window.last().second?.steps)
+        assertEquals(null, window[window.lastIndex - 1].second)
+        assertEquals(8000, window[3].second?.steps)
+    }
+
+    @Test
+    fun sleepStagePercentagesNeverExceed100Percent() {
+        val session = SleepSession(
+            id = "s1",
+            date = LocalDate(2026, 12, 25),
+            startEpochMs = 0L,
+            endEpochMs = 1L,
+            timeZoneId = "UTC",
+            totalDurationMinutes = 400, // asleep only
+            deepMinutes = 100,
+            lightMinutes = 200,
+            remMinutes = 100,
+            awakeMinutes = 50,
+            source = DataSource.HEALTH_CONNECT
+        )
+        val total = HealthMath.sleepStageTotalMinutes(session)
+        assertEquals(450, total)
+        val pctSum = HealthMath.sleepStagePercent(100, session) +
+            HealthMath.sleepStagePercent(200, session) +
+            HealthMath.sleepStagePercent(100, session) +
+            HealthMath.sleepStagePercent(50, session)
+        assertTrue("Expected total <= 101, got $pctSum", pctSum in 99..101)
+    }
+
+    @Test
+    fun vitalsRangeStatsComputeMinAvgMaxAcrossDays() {
+        val list = listOf(
+            VitalsSummary("v1", 0L, "UTC", LocalDate(2026, 12, 24), avgHeartRateBpm = 70, minHeartRateBpm = 50, maxHeartRateBpm = 120, source = DataSource.HEALTH_CONNECT),
+            VitalsSummary("v2", 0L, "UTC", LocalDate(2026, 12, 25), avgHeartRateBpm = 80, minHeartRateBpm = 55, maxHeartRateBpm = 140, source = DataSource.HEALTH_CONNECT)
+        )
+        val (min, avg, max) = HealthMath.vitalsRangeStats(list)
+        assertEquals(50, min)
+        assertEquals(75, avg)
+        assertEquals(140, max)
+    }
+
+    @Test
+    fun insightDoesNotPretendAnOlderDayIsYesterday() {
+        val today = LocalDate(2026, 12, 25)
+        val threeDaysAgo = LocalDate(2026, 12, 22)
+        val todayRec = ActivityRecord("t", 0L, "UTC", today, 8000, 5000.0, 250, 30, source = DataSource.HEALTH_CONNECT)
+        val oldRec = ActivityRecord("o", 0L, "UTC", threeDaysAgo, 2000, 1200.0, 80, 10, source = DataSource.HEALTH_CONNECT)
+        val insights = GenerateHealthInsightsUseCase(
+            todayActivity = todayRec,
+            recentActivities = listOf(todayRec, oldRec),
+            latestVitals = null,
+            latestSleep = null,
+            goals = UserGoals(dailySteps = 10_000),
+            isDemoMode = false
+        )
+        assertFalse(insights.any { it.id == "steps-up" })
+    }
+}

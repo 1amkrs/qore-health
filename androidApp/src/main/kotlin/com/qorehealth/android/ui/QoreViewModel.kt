@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,6 +47,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 data class QoreUiState(
+    val todayDate: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
     val selectedDate: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
     val activityRange: TimeRange = TimeRange.DAY,
     val heartRange: TimeRange = TimeRange.DAY,
@@ -56,12 +58,16 @@ data class QoreUiState(
     val goals: UserGoals = UserGoals(),
     val backgroundSyncEnabled: Boolean = true,
     val activities: List<ActivityRecord> = emptyList(),
+    val todayActivity: ActivityRecord? = null,
     val selectedActivity: ActivityRecord? = null,
     val workouts: List<WorkoutSession> = emptyList(),
+    val todayHeartRateSamples: List<HeartRateSample> = emptyList(),
     val heartRateSamples: List<HeartRateSample> = emptyList(),
     val vitalsSummaries: List<VitalsSummary> = emptyList(),
+    val todayVitals: VitalsSummary? = null,
     val selectedVitals: VitalsSummary? = null,
     val sleepSessions: List<SleepSession> = emptyList(),
+    val todaySleep: SleepSession? = null,
     val selectedSleep: SleepSession? = null,
     val insights: List<HealthInsight> = emptyList(),
     val latestCheckpoint: SyncCheckpoint? = null,
@@ -100,7 +106,6 @@ class QoreViewModel(
     private val _activityRange = MutableStateFlow(TimeRange.DAY)
     private val _heartRange = MutableStateFlow(TimeRange.DAY)
     private val _sleepRange = MutableStateFlow(TimeRange.DAY)
-    private val _dynamicColorEnabled = MutableStateFlow(true)
     private val _recordCount = MutableStateFlow(0)
     private val _toast = MutableStateFlow<QoreToastMessage?>(null)
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
@@ -113,6 +118,10 @@ class QoreViewModel(
     private val workoutsFlow = healthRepo.observeWorkouts(includeDemo = false)
     private val vitalsFlow = healthRepo.observeVitalsSummaries(includeDemo = false)
     private val sleepFlow = healthRepo.observeSleepSessions(includeDemo = false)
+    private val todayHrSamplesFlow = healthRepo.observeHeartRateSamples(
+        date = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
+        includeDemo = false
+    )
     private val hrSamplesFlow = _selectedDate.flatMapLatest { date ->
         healthRepo.observeHeartRateSamples(date = date, includeDemo = false)
     }
@@ -122,9 +131,9 @@ class QoreViewModel(
         workoutsFlow,
         vitalsFlow,
         sleepFlow,
-        hrSamplesFlow
-    ) { activities, workouts, vitals, sleep, hrSamples ->
-        HealthBundle(activities, workouts, vitals, sleep, hrSamples)
+        combine(hrSamplesFlow, todayHrSamplesFlow) { sel, today -> sel to today }
+    ) { activities, workouts, vitals, sleep, (hrSamples, todayHrSamples) ->
+        HealthBundle(activities, workouts, vitals, sleep, hrSamples, todayHrSamples)
     }
 
     private val prefsFlow = combine(
@@ -160,7 +169,7 @@ class QoreViewModel(
         healthRepo.observeLatestSyncCheckpoint(),
         bleTransport.packetLog,
         bleTransport.isBluetoothEnabled,
-        _dynamicColorEnabled,
+        prefsRepo.dynamicColorEnabled,
         prefsRepo.onboardingCompleted
     ) { cp, packets, btEnabled, dynamicColor, onboarded ->
         MetaBundle(cp, packets, btEnabled, dynamicColor, onboarded)
@@ -176,20 +185,29 @@ class QoreViewModel(
         }
     ) { data, prefs, ble, controls, ex ->
         val extra = ex.meta
+        val todayDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val todayActivity = data.activities.firstOrNull { it.date == todayDate }
+        val todayVitals = data.vitals.firstOrNull { it.date == todayDate }
+        val todaySleep = data.sleep.firstOrNull { it.date == todayDate }
         val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
         val selectedVitals = data.vitals.firstOrNull { it.date == controls.selectedDate }
         val selectedSleep = data.sleep.firstOrNull { it.date == controls.selectedDate }
 
         val insights = GenerateHealthInsightsUseCase(
-            todayActivity = selectedActivity,
+            todayActivity = todayActivity,
             recentActivities = data.activities,
-            latestVitals = selectedVitals,
-            latestSleep = selectedSleep,
+            latestVitals = todayVitals,
+            latestSleep = todaySleep,
             goals = prefs.goals,
             isDemoMode = false
         )
 
+        val enrichedDevice = prefs.pairedDevice?.let { dev ->
+            enrichPairedDeviceFromGatt(dev, ble.gattCapture)
+        }
+
         QoreUiState(
+            todayDate = todayDate,
             selectedDate = controls.selectedDate,
             activityRange = controls.activityRange,
             heartRange = controls.heartRange,
@@ -200,16 +218,20 @@ class QoreViewModel(
             goals = prefs.goals,
             backgroundSyncEnabled = prefs.bgSync,
             activities = data.activities,
+            todayActivity = todayActivity,
             selectedActivity = selectedActivity,
             workouts = data.workouts,
+            todayHeartRateSamples = data.todayHrSamples,
             heartRateSamples = data.hrSamples,
             vitalsSummaries = data.vitals,
+            todayVitals = todayVitals,
             selectedVitals = selectedVitals,
             sleepSessions = data.sleep,
+            todaySleep = todaySleep,
             selectedSleep = selectedSleep,
             insights = insights,
             latestCheckpoint = extra.checkpoint,
-            pairedDevice = prefs.pairedDevice,
+            pairedDevice = enrichedDevice,
             bleConnectionState = ble.connectionState,
             bleScanResults = ble.scanResults,
             bleConnectedDevice = ble.connectedDevice,
@@ -243,7 +265,8 @@ class QoreViewModel(
             refreshRecordCount()
             val granted = healthConnectBridge.hasAnyReadPermission()
             _hcGranted.value = granted
-            if (granted && uiState.value.backgroundSyncEnabled) {
+            val bgEnabled = prefsRepo.backgroundSyncEnabled.first()
+            if (granted && bgEnabled) {
                 syncHealthConnect(showEmptyToast = false)
             }
         }
@@ -262,7 +285,7 @@ class QoreViewModel(
     }
 
     fun setDynamicColorEnabled(enabled: Boolean) {
-        _dynamicColorEnabled.value = enabled
+        viewModelScope.launch { prefsRepo.setDynamicColorEnabled(enabled) }
     }
 
     fun completeOnboarding(goals: UserGoals) {
@@ -383,6 +406,35 @@ class QoreViewModel(
         showToast(message, ToastTone.INFO)
     }
 
+    fun notifyError(message: String) {
+        showToast(message, ToastTone.ERROR)
+    }
+
+    private fun enrichPairedDeviceFromGatt(
+        base: PairedDeviceInfo,
+        capture: RawGattCapture?
+    ): PairedDeviceInfo {
+        if (capture == null || !capture.deviceAddress.equals(base.address, ignoreCase = true)) {
+            return base
+        }
+        var battery = base.batteryPercent
+        var firmware = base.firmwareVersion
+        capture.services.forEach { svc ->
+            svc.characteristics.forEach { ch ->
+                val shortUuid = ch.uuid.lowercase()
+                val hex = ch.readValueHex
+                if (shortUuid.startsWith("00002a19-") && hex != null) {
+                    val firstByte = hex.trim().split(" ").firstOrNull()?.toIntOrNull(16)
+                    if (firstByte != null && firstByte in 0..100) battery = firstByte
+                }
+                if (shortUuid.startsWith("00002a26-") && !ch.readValueUtf8.isNullOrBlank()) {
+                    firmware = ch.readValueUtf8
+                }
+            }
+        }
+        return base.copy(batteryPercent = battery, firmwareVersion = firmware)
+    }
+
     fun checkForUpdates() {
         if (_updateState.value is AppUpdateState.Checking || _updateState.value is AppUpdateState.Downloading) return
         viewModelScope.launch {
@@ -453,7 +505,8 @@ class QoreViewModel(
         val workouts: List<WorkoutSession>,
         val vitals: List<VitalsSummary>,
         val sleep: List<SleepSession>,
-        val hrSamples: List<HeartRateSample>
+        val hrSamples: List<HeartRateSample>,
+        val todayHrSamples: List<HeartRateSample>
     )
 
     private data class PrefsBundle(

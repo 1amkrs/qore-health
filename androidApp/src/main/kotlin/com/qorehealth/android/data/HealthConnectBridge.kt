@@ -50,17 +50,18 @@ data class HealthConnectSyncResult(
     val recordsSynced: Int,
     val message: String,
     val syncedEpochMs: Long = System.currentTimeMillis(),
-    val succeeded: Boolean = true
+    val succeeded: Boolean = true,
+    val sources: List<String> = emptyList(),
+    val truncated: Boolean = false
 )
 
 /**
  * Privacy-first Android Health Connect sync bridge.
  *
- * Uses Health Connect's official deduplicating aggregation APIs
- * (aggregateGroupByPeriod / aggregateGroupByDuration) aligned to local midnight
- * so overlapping sources (Google Fit, Fitbit, Samsung Health, phone sensors)
- * are never double-counted, and paginates raw record reads via pageToken so
- * nothing is truncated at 1,000 rows.
+ * - Uses official deduplicating aggregation APIs aligned to local midnight.
+ * - Tracks query failures explicitly and never wipes local data if Health Connect fails.
+ * - Never mixes Active Calories and Total (BMR) Calories in the same series.
+ * - Paginates newest-first via pageToken so recent readings are never truncated.
  */
 class HealthConnectBridge(private val context: Context) {
 
@@ -96,7 +97,7 @@ class HealthConnectBridge(private val context: Context) {
         getGrantedPermissions().any { it in readPermissions }
 
     suspend fun syncLastDays(
-        days: Int = 14,
+        days: Int = 30,
         healthRepo: HealthRepository
     ): HealthConnectSyncResult {
         if (checkAvailability() != HealthConnectAvailability.AVAILABLE) {
@@ -116,7 +117,13 @@ class HealthConnectBridge(private val context: Context) {
         }
 
         val granted = runCatching { client.permissionController.getGrantedPermissions() }
-            .getOrDefault(emptySet())
+            .getOrElse {
+                return HealthConnectSyncResult(
+                    recordsSynced = 0,
+                    message = "Couldn't check Health Connect permissions.",
+                    succeeded = false
+                )
+            }
         if (granted.none { it in readPermissions }) {
             return HealthConnectSyncResult(
                 recordsSynced = 0,
@@ -133,22 +140,38 @@ class HealthConnectBridge(private val context: Context) {
         val nowLdt = LocalDateTime.now(zoneId)
         val dayEndExclusiveLdt = todayJava.plusDays(1).atStartOfDay()
 
-        // LocalDateTime range aligns Health Connect period buckets strictly to local midnight
         val periodFilter = TimeRangeFilter.between(startLdt, dayEndExclusiveLdt)
         val instantFilter = TimeRangeFilter.between(
             startLdt.atZone(zoneId).toInstant(),
             nowLdt.atZone(zoneId).toInstant()
         )
-        // Hourly breakdown for the most recent 7 days (fast + accurate)
-        val hourlyStartLdt = todayJava.minusDays(6).atStartOfDay()
-        val hourlyFilter = TimeRangeFilter.between(
-            hourlyStartLdt.atZone(zoneId).toInstant(),
+        // Detailed hourly/sample window covers the last 14 days for fast sync + accurate drill-down
+        val detailStartLdt = todayJava.minusDays(13).atStartOfDay()
+        val detailFilter = TimeRangeFilter.between(
+            detailStartLdt.atZone(zoneId).toInstant(),
             nowLdt.atZone(zoneId).toInstant()
         )
 
         fun toKDate(d: java.time.LocalDate): LocalDate = LocalDate(d.year, d.monthValue, d.dayOfMonth)
         fun toKDate(inst: java.time.Instant): LocalDate =
             Instant.fromEpochMilliseconds(inst.toEpochMilli()).toLocalDateTime(tz).date
+
+        var succeededQueries = 0
+        var failedQueries = 0
+        var anyTruncated = false
+        val originPackages = linkedSetOf<String>()
+
+        suspend fun <T> trackQuery(block: suspend () -> T): T? =
+            runCatching { block() }.fold(
+                onSuccess = {
+                    succeededQueries++
+                    it
+                },
+                onFailure = {
+                    failedQueries++
+                    null
+                }
+            )
 
         val stepsByDate = mutableMapOf<LocalDate, Long>()
         val hourlyByDate = mutableMapOf<LocalDate, MutableMap<Int, Int>>()
@@ -168,9 +191,9 @@ class HealthConnectBridge(private val context: Context) {
         val hrvRawByDate = mutableMapOf<LocalDate, MutableList<Int>>()
         val sleepCandidates = mutableMapOf<LocalDate, MutableList<SleepSession>>()
 
-        // 1. Deduplicated daily steps via aggregateGroupByPeriod
+        // 1. Daily + hourly steps (deduplicated)
         if (HealthPermission.getReadPermission(StepsRecord::class) in granted) {
-            runCatching {
+            trackQuery {
                 client.aggregateGroupByPeriod(
                     AggregateGroupByPeriodRequest(
                         metrics = setOf(StepsRecord.COUNT_TOTAL),
@@ -178,23 +201,23 @@ class HealthConnectBridge(private val context: Context) {
                         timeRangeSlicer = Period.ofDays(1)
                     )
                 )
-            }.getOrDefault(emptyList()).forEach { bucket ->
+            }?.forEach { bucket ->
+                bucket.result.dataOrigins.forEach { originPackages += it.packageName }
                 val count = bucket.result[StepsRecord.COUNT_TOTAL]
                 if (count != null && count > 0L) {
                     stepsByDate[toKDate(bucket.startTime.toLocalDate())] = count
                 }
             }
 
-            // Deduplicated hourly steps via aggregateGroupByDuration
-            runCatching {
+            trackQuery {
                 client.aggregateGroupByDuration(
                     AggregateGroupByDurationRequest(
                         metrics = setOf(StepsRecord.COUNT_TOTAL),
-                        timeRangeFilter = hourlyFilter,
+                        timeRangeFilter = detailFilter,
                         timeRangeSlicer = Duration.ofHours(1)
                     )
                 )
-            }.getOrDefault(emptyList()).forEach { bucket ->
+            }?.forEach { bucket ->
                 val count = bucket.result[StepsRecord.COUNT_TOTAL]
                 if (count != null && count > 0L) {
                     val ldt = Instant.fromEpochMilliseconds(bucket.startTime.toEpochMilli())
@@ -205,9 +228,9 @@ class HealthConnectBridge(private val context: Context) {
             }
         }
 
-        // 2. Deduplicated daily distance
+        // 2. Daily distance (deduplicated)
         if (HealthPermission.getReadPermission(DistanceRecord::class) in granted) {
-            runCatching {
+            trackQuery {
                 client.aggregateGroupByPeriod(
                     AggregateGroupByPeriodRequest(
                         metrics = setOf(DistanceRecord.DISTANCE_TOTAL),
@@ -215,7 +238,8 @@ class HealthConnectBridge(private val context: Context) {
                         timeRangeSlicer = Period.ofDays(1)
                     )
                 )
-            }.getOrDefault(emptyList()).forEach { bucket ->
+            }?.forEach { bucket ->
+                bucket.result.dataOrigins.forEach { originPackages += it.packageName }
                 val meters = bucket.result[DistanceRecord.DISTANCE_TOTAL]?.inMeters
                 if (meters != null && meters > 0.0) {
                     distanceByDate[toKDate(bucket.startTime.toLocalDate())] = meters
@@ -223,9 +247,9 @@ class HealthConnectBridge(private val context: Context) {
             }
         }
 
-        // 3. Deduplicated daily calories (prefer Active Calories so resting BMR doesn't inflate active kcal)
+        // 3. Daily calories: kept strictly consistent across the whole series (never mixes active & BMR)
         if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) {
-            runCatching {
+            trackQuery {
                 client.aggregateGroupByPeriod(
                     AggregateGroupByPeriodRequest(
                         metrics = setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),
@@ -233,7 +257,7 @@ class HealthConnectBridge(private val context: Context) {
                         timeRangeSlicer = Period.ofDays(1)
                     )
                 )
-            }.getOrDefault(emptyList()).forEach { bucket ->
+            }?.forEach { bucket ->
                 val kcal = bucket.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories
                 if (kcal != null && kcal > 0.0) {
                     activeCaloriesByDate[toKDate(bucket.startTime.toLocalDate())] = kcal
@@ -241,7 +265,7 @@ class HealthConnectBridge(private val context: Context) {
             }
         }
         if (HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted) {
-            runCatching {
+            trackQuery {
                 client.aggregateGroupByPeriod(
                     AggregateGroupByPeriodRequest(
                         metrics = setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL),
@@ -249,7 +273,7 @@ class HealthConnectBridge(private val context: Context) {
                         timeRangeSlicer = Period.ofDays(1)
                     )
                 )
-            }.getOrDefault(emptyList()).forEach { bucket ->
+            }?.forEach { bucket ->
                 val kcal = bucket.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
                 if (kcal != null && kcal > 0.0) {
                     totalCaloriesByDate[toKDate(bucket.startTime.toLocalDate())] = kcal
@@ -257,9 +281,9 @@ class HealthConnectBridge(private val context: Context) {
             }
         }
 
-        // 4. Deduplicated daily exercise minutes + paginated workout list
+        // 4. Exercise duration + workouts
         if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
-            runCatching {
+            trackQuery {
                 client.aggregateGroupByPeriod(
                     AggregateGroupByPeriodRequest(
                         metrics = setOf(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL),
@@ -267,34 +291,39 @@ class HealthConnectBridge(private val context: Context) {
                         timeRangeSlicer = Period.ofDays(1)
                     )
                 )
-            }.getOrDefault(emptyList()).forEach { bucket ->
+            }?.forEach { bucket ->
                 val dur = bucket.result[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]
                 if (dur != null && !dur.isZero && !dur.isNegative) {
                     activeMinutesByDate[toKDate(bucket.startTime.toLocalDate())] = dur.toMinutes().toInt()
                 }
             }
 
-            readAllRecords(client, ExerciseSessionRecord::class, instantFilter).forEach { rec ->
-                val durationMin = Duration.between(rec.startTime, rec.endTime).toMinutes().toInt().coerceAtLeast(1)
-                val label = exerciseTypeLabel(rec.exerciseType)
-                workouts += WorkoutSession(
-                    id = "hc-workout-${rec.metadata.id}",
-                    title = rec.title?.takeIf { it.isNotBlank() } ?: label,
-                    category = label,
-                    startEpochMs = rec.startTime.toEpochMilli(),
-                    durationMinutes = durationMin,
-                    distanceMeters = null,
-                    caloriesKcal = null,
-                    avgHeartRateBpm = null,
-                    timeZoneId = tz.id,
-                    source = DataSource.HEALTH_CONNECT
-                )
-            }
+            readAllRecords(client, ExerciseSessionRecord::class, instantFilter)?.let { (recs, trunc) ->
+                succeededQueries++
+                if (trunc) anyTruncated = true
+                recs.forEach { rec ->
+                    originPackages += rec.metadata.dataOrigin.packageName
+                    val durationMin = Duration.between(rec.startTime, rec.endTime).toMinutes().toInt().coerceAtLeast(1)
+                    val label = exerciseTypeLabel(rec.exerciseType)
+                    workouts += WorkoutSession(
+                        id = "hc-workout-${rec.metadata.id}",
+                        title = rec.title?.takeIf { it.isNotBlank() } ?: label,
+                        category = label,
+                        startEpochMs = rec.startTime.toEpochMilli(),
+                        durationMinutes = durationMin,
+                        distanceMeters = null,
+                        caloriesKcal = null,
+                        avgHeartRateBpm = null,
+                        timeZoneId = tz.id,
+                        source = DataSource.HEALTH_CONNECT
+                    )
+                }
+            } ?: run { failedQueries++ }
         }
 
-        // 5. Deduplicated daily Heart Rate stats + paginated samples (last 7 days)
+        // 5. Daily Heart Rate aggregates + paginated samples (newest-first, last 14 days)
         if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) {
-            runCatching {
+            trackQuery {
                 client.aggregateGroupByPeriod(
                     AggregateGroupByPeriodRequest(
                         metrics = setOf(
@@ -306,128 +335,163 @@ class HealthConnectBridge(private val context: Context) {
                         timeRangeSlicer = Period.ofDays(1)
                     )
                 )
-            }.getOrDefault(emptyList()).forEach { bucket ->
+            }?.forEach { bucket ->
+                bucket.result.dataOrigins.forEach { originPackages += it.packageName }
                 val d = toKDate(bucket.startTime.toLocalDate())
                 bucket.result[HeartRateRecord.BPM_AVG]?.let { hrAvgByDate[d] = it.toInt() }
                 bucket.result[HeartRateRecord.BPM_MIN]?.let { hrMinByDate[d] = it.toInt() }
                 bucket.result[HeartRateRecord.BPM_MAX]?.let { hrMaxByDate[d] = it.toInt() }
             }
 
-            readAllRecords(client, HeartRateRecord::class, hourlyFilter).forEach { rec ->
-                rec.samples.forEach { sample ->
-                    val bpm = sample.beatsPerMinute.toInt()
-                    if (bpm in 25..240) {
-                        val epoch = sample.time.toEpochMilli()
-                        val d = toKDate(sample.time)
-                        hrBpmRawByDate.getOrPut(d) { mutableListOf() } += bpm
-                        hrSamplesByEpoch.putIfAbsent(
-                            epoch,
-                            HeartRateSample(
-                                id = "hc-hr-$epoch",
-                                timestampEpochMs = epoch,
-                                timeZoneId = tz.id,
-                                bpm = bpm,
-                                source = DataSource.HEALTH_CONNECT
+            readAllRecords(client, HeartRateRecord::class, detailFilter)?.let { (recs, trunc) ->
+                succeededQueries++
+                if (trunc) anyTruncated = true
+                recs.forEach { rec ->
+                    originPackages += rec.metadata.dataOrigin.packageName
+                    rec.samples.forEach { sample ->
+                        val bpm = sample.beatsPerMinute.toInt()
+                        if (bpm in 25..240) {
+                            val epoch = sample.time.toEpochMilli()
+                            val d = toKDate(sample.time)
+                            hrBpmRawByDate.getOrPut(d) { mutableListOf() } += bpm
+                            hrSamplesByEpoch.putIfAbsent(
+                                epoch,
+                                HeartRateSample(
+                                    id = "hc-hr-$epoch",
+                                    timestampEpochMs = epoch,
+                                    timeZoneId = tz.id,
+                                    bpm = bpm,
+                                    source = DataSource.HEALTH_CONNECT
+                                )
                             )
-                        )
+                        }
                     }
                 }
-            }
+            } ?: run { failedQueries++ }
         }
 
-        // 6. Resting Heart Rate (median per day avoids single-source outliers)
+        // 6. Resting Heart Rate (median per day)
         if (HealthPermission.getReadPermission(RestingHeartRateRecord::class) in granted) {
-            readAllRecords(client, RestingHeartRateRecord::class, instantFilter).forEach { rec ->
-                val bpm = rec.beatsPerMinute.toInt()
-                if (bpm in 25..150) {
-                    restingHrRawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += bpm
+            readAllRecords(client, RestingHeartRateRecord::class, instantFilter)?.let { (recs, trunc) ->
+                succeededQueries++
+                if (trunc) anyTruncated = true
+                recs.forEach { rec ->
+                    val bpm = rec.beatsPerMinute.toInt()
+                    if (bpm in 25..150) {
+                        originPackages += rec.metadata.dataOrigin.packageName
+                        restingHrRawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += bpm
+                    }
                 }
-            }
+            } ?: run { failedQueries++ }
         }
 
         // 7. Oxygen Saturation (median per day)
         if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) {
-            readAllRecords(client, OxygenSaturationRecord::class, instantFilter).forEach { rec ->
-                val pct = rec.percentage.value.roundToInt()
-                if (pct in 70..100) {
-                    spo2RawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += pct
+            readAllRecords(client, OxygenSaturationRecord::class, instantFilter)?.let { (recs, trunc) ->
+                succeededQueries++
+                if (trunc) anyTruncated = true
+                recs.forEach { rec ->
+                    val pct = rec.percentage.value.roundToInt()
+                    if (pct in 70..100) {
+                        spo2RawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += pct
+                    }
                 }
-            }
+            } ?: run { failedQueries++ }
         }
 
         // 8. HRV RMSSD (median per day)
         if (HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class) in granted) {
-            readAllRecords(client, HeartRateVariabilityRmssdRecord::class, instantFilter).forEach { rec ->
-                val ms = rec.heartRateVariabilityMillis.roundToInt()
-                if (ms in 1..300) {
-                    hrvRawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += ms
+            readAllRecords(client, HeartRateVariabilityRmssdRecord::class, instantFilter)?.let { (recs, trunc) ->
+                succeededQueries++
+                if (trunc) anyTruncated = true
+                recs.forEach { rec ->
+                    val ms = rec.heartRateVariabilityMillis.roundToInt()
+                    if (ms in 1..300) {
+                        hrvRawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += ms
+                    }
                 }
-            }
+            } ?: run { failedQueries++ }
         }
 
-        // 9. Sleep sessions: compute actual asleep duration (excluding AWAKE stages when stages exist)
-        //    and keep the best primary session per morning wake date (preferring staged, longer sessions).
+        // 9. Sleep sessions (actual asleep time excluding AWAKE stages; best session per wake date)
         if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) {
-            readAllRecords(client, SleepSessionRecord::class, instantFilter).forEach { rec ->
-                val endDate = toKDate(rec.endTime)
-                val mappedStages = rec.stages.mapNotNull { st ->
-                    val type = when (st.stage) {
-                        SleepSessionRecord.STAGE_TYPE_DEEP -> SleepStageType.DEEP
-                        SleepSessionRecord.STAGE_TYPE_LIGHT -> SleepStageType.LIGHT
-                        SleepSessionRecord.STAGE_TYPE_REM -> SleepStageType.REM
-                        SleepSessionRecord.STAGE_TYPE_AWAKE,
-                        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> SleepStageType.AWAKE
-                        else -> null
+            readAllRecords(client, SleepSessionRecord::class, instantFilter)?.let { (recs, trunc) ->
+                succeededQueries++
+                if (trunc) anyTruncated = true
+                recs.forEach { rec ->
+                    originPackages += rec.metadata.dataOrigin.packageName
+                    val endDate = toKDate(rec.endTime)
+                    val mappedStages = rec.stages.mapNotNull { st ->
+                        val type = when (st.stage) {
+                            SleepSessionRecord.STAGE_TYPE_DEEP -> SleepStageType.DEEP
+                            SleepSessionRecord.STAGE_TYPE_LIGHT -> SleepStageType.LIGHT
+                            SleepSessionRecord.STAGE_TYPE_REM -> SleepStageType.REM
+                            SleepSessionRecord.STAGE_TYPE_AWAKE,
+                            SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> SleepStageType.AWAKE
+                            else -> null
+                        }
+                        type?.let {
+                            SleepStageSegment(
+                                stage = it,
+                                startEpochMs = st.startTime.toEpochMilli(),
+                                endEpochMs = st.endTime.toEpochMilli()
+                            )
+                        }
+                    }.sortedBy { it.startEpochMs }
+
+                    val hasRealStages = mappedStages.isNotEmpty()
+                    fun sumStageMinutes(t: SleepStageType): Int? {
+                        if (!hasRealStages) return null
+                        val total = mappedStages.filter { it.stage == t }
+                            .sumOf { ((it.endEpochMs - it.startEpochMs) / 60_000L).coerceAtLeast(0L) }
+                            .toInt()
+                        return total.takeIf { it > 0 }
                     }
-                    type?.let {
-                        SleepStageSegment(
-                            stage = it,
-                            startEpochMs = st.startTime.toEpochMilli(),
-                            endEpochMs = st.endTime.toEpochMilli()
-                        )
+
+                    val deep = sumStageMinutes(SleepStageType.DEEP)
+                    val light = sumStageMinutes(SleepStageType.LIGHT)
+                    val rem = sumStageMinutes(SleepStageType.REM)
+                    val awake = sumStageMinutes(SleepStageType.AWAKE)
+                    val rawSpanMin = Duration.between(rec.startTime, rec.endTime).toMinutes().toInt().coerceAtLeast(1)
+                    val asleepSum = (deep ?: 0) + (light ?: 0) + (rem ?: 0)
+                    val totalAsleepMin = when {
+                        asleepSum > 0 -> asleepSum
+                        awake != null && rawSpanMin > awake -> rawSpanMin - awake
+                        else -> rawSpanMin
                     }
-                }.sortedBy { it.startEpochMs }
 
-                val hasRealStages = mappedStages.isNotEmpty()
-                fun sumStageMinutes(t: SleepStageType): Int? {
-                    if (!hasRealStages) return null
-                    val total = mappedStages.filter { it.stage == t }
-                        .sumOf { ((it.endEpochMs - it.startEpochMs) / 60_000L).coerceAtLeast(0L) }
-                        .toInt()
-                    return total.takeIf { it > 0 }
+                    sleepCandidates.getOrPut(endDate) { mutableListOf() } += SleepSession(
+                        id = "hc-sleep-$endDate",
+                        date = endDate,
+                        startEpochMs = rec.startTime.toEpochMilli(),
+                        endEpochMs = rec.endTime.toEpochMilli(),
+                        timeZoneId = tz.id,
+                        totalDurationMinutes = totalAsleepMin,
+                        deepMinutes = deep,
+                        lightMinutes = light,
+                        remMinutes = rem,
+                        awakeMinutes = awake,
+                        sleepScore = null,
+                        stages = mappedStages,
+                        source = DataSource.HEALTH_CONNECT
+                    )
                 }
-
-                val deep = sumStageMinutes(SleepStageType.DEEP)
-                val light = sumStageMinutes(SleepStageType.LIGHT)
-                val rem = sumStageMinutes(SleepStageType.REM)
-                val awake = sumStageMinutes(SleepStageType.AWAKE)
-                val rawSpanMin = Duration.between(rec.startTime, rec.endTime).toMinutes().toInt().coerceAtLeast(1)
-                val asleepSum = (deep ?: 0) + (light ?: 0) + (rem ?: 0)
-                val totalAsleepMin = when {
-                    asleepSum > 0 -> asleepSum
-                    awake != null && rawSpanMin > awake -> rawSpanMin - awake
-                    else -> rawSpanMin
-                }
-
-                sleepCandidates.getOrPut(endDate) { mutableListOf() } += SleepSession(
-                    id = "hc-sleep-$endDate",
-                    date = endDate,
-                    startEpochMs = rec.startTime.toEpochMilli(),
-                    endEpochMs = rec.endTime.toEpochMilli(),
-                    timeZoneId = tz.id,
-                    totalDurationMinutes = totalAsleepMin,
-                    deepMinutes = deep,
-                    lightMinutes = light,
-                    remMinutes = rem,
-                    awakeMinutes = awake,
-                    sleepScore = null,
-                    stages = mappedStages,
-                    source = DataSource.HEALTH_CONNECT
-                )
-            }
+            } ?: run { failedQueries++ }
         }
 
-        // Replace stale Health Connect snapshot cleanly (never touches DEVICE_BLE rows)
+        // Fail-safe guard: NEVER wipe local data if Health Connect queries failed
+        if (succeededQueries == 0) {
+            return HealthConnectSyncResult(
+                recordsSynced = 0,
+                message = "Couldn't read data from Health Connect. Your saved data was kept.",
+                succeeded = false
+            )
+        }
+
+        // Use ONE consistent calorie source across the whole series so active kcal and BMR never mix
+        val useActiveCalories = activeCaloriesByDate.isNotEmpty()
+        val chosenCaloriesByDate = if (useActiveCalories) activeCaloriesByDate else totalCaloriesByDate
+
         healthRepo.deleteHealthConnectData()
 
         var totalSaved = 0
@@ -435,7 +499,7 @@ class HealthConnectBridge(private val context: Context) {
 
         val allActivityDates = (
             stepsByDate.keys + distanceByDate.keys +
-                activeCaloriesByDate.keys + totalCaloriesByDate.keys + activeMinutesByDate.keys
+                chosenCaloriesByDate.keys + activeMinutesByDate.keys
             )
         for (date in allActivityDates) {
             val hourly = hourlyByDate[date]
@@ -443,7 +507,6 @@ class HealthConnectBridge(private val context: Context) {
                 ?.sortedBy { it.key }
                 ?.map { HourlySteps(it.key, it.value) }
                 ?: emptyList()
-            val kcal = activeCaloriesByDate[date] ?: totalCaloriesByDate[date] ?: 0.0
             healthRepo.upsertActivity(
                 ActivityRecord(
                     id = "hc-activity-$date",
@@ -452,7 +515,7 @@ class HealthConnectBridge(private val context: Context) {
                     date = date,
                     steps = (stepsByDate[date] ?: 0L).toInt(),
                     distanceMeters = distanceByDate[date] ?: 0.0,
-                    caloriesKcal = kcal.roundToInt(),
+                    caloriesKcal = (chosenCaloriesByDate[date] ?: 0.0).roundToInt(),
                     activeMinutes = activeMinutesByDate[date] ?: 0,
                     hourlyBreakdown = hourly,
                     source = DataSource.HEALTH_CONNECT
@@ -466,7 +529,7 @@ class HealthConnectBridge(private val context: Context) {
             totalSaved++
         }
 
-        val uniqueHrSamples = hrSamplesByEpoch.values.toList()
+        val uniqueHrSamples = hrSamplesByEpoch.values.sortedBy { it.timestampEpochMs }
         if (uniqueHrSamples.isNotEmpty()) {
             healthRepo.upsertHeartRateSamples(uniqueHrSamples)
             totalSaved += uniqueHrSamples.size
@@ -501,7 +564,6 @@ class HealthConnectBridge(private val context: Context) {
         }
 
         for ((_, candidates) in sleepCandidates) {
-            // Prefer sessions with real stages first, then longest actual sleep duration
             val best = candidates.maxWithOrNull(
                 compareBy<SleepSession> { it.hasStageBreakdown }.thenBy { it.totalDurationMinutes }
             )
@@ -511,10 +573,19 @@ class HealthConnectBridge(private val context: Context) {
             }
         }
 
-        val msg = if (totalSaved > 0) {
-            "Synced $totalSaved deduplicated records from Health Connect."
-        } else {
-            "Connected. No recent records found in Health Connect."
+        val sourceLabels = originPackages.map { shortSourceName(it) }.distinct()
+        val msg = buildString {
+            if (totalSaved > 0) {
+                append("Synced $totalSaved records")
+                if (sourceLabels.isNotEmpty()) {
+                    append(" from ${sourceLabels.take(3).joinToString(", ")}")
+                }
+                if (failedQueries > 0) append(" ($failedQueries partial)")
+                if (anyTruncated) append(" (capped)")
+                append(".")
+            } else {
+                append("Connected. No recent records found in Health Connect.")
+            }
         }
 
         healthRepo.saveSyncCheckpoint(
@@ -531,7 +602,9 @@ class HealthConnectBridge(private val context: Context) {
             recordsSynced = totalSaved,
             message = msg,
             syncedEpochMs = syncTs,
-            succeeded = true
+            succeeded = true,
+            sources = sourceLabels,
+            truncated = anyTruncated
         )
     }
 
@@ -539,24 +612,41 @@ class HealthConnectBridge(private val context: Context) {
         client: HealthConnectClient,
         recordType: KClass<T>,
         filter: TimeRangeFilter
-    ): List<T> {
+    ): Pair<List<T>, Boolean>? {
         val all = mutableListOf<T>()
         var pageToken: String? = null
+        var truncated = false
         do {
             val response = runCatching {
                 client.readRecords(
                     ReadRecordsRequest(
                         recordType = recordType,
                         timeRangeFilter = filter,
+                        ascendingOrder = false,
                         pageSize = 1000,
                         pageToken = pageToken
                     )
                 )
-            }.getOrNull() ?: break
+            }.getOrNull() ?: return if (all.isEmpty()) null else (all to true)
             all += response.records
             pageToken = response.pageToken
-        } while (!pageToken.isNullOrEmpty() && all.size < 20_000)
-        return all
+            if (!pageToken.isNullOrEmpty() && all.size >= 20_000) {
+                truncated = true
+                break
+            }
+        } while (!pageToken.isNullOrEmpty())
+        return all to truncated
+    }
+
+    private fun shortSourceName(pkg: String): String = when {
+        pkg.contains("fitbit", true) -> "Fitbit"
+        pkg.contains("samsung", true) -> "Samsung Health"
+        pkg.contains("fitness", true) -> "Google Fit"
+        pkg.contains("pebble", true) -> "Pebble"
+        pkg.contains("garmin", true) -> "Garmin"
+        pkg.contains("xiaomi", true) || pkg.contains("huami", true) || pkg.contains("zepp", true) -> "Zepp"
+        else -> pkg.substringAfterLast('.')
+            .replaceFirstChar { it.uppercase() }
     }
 
     private fun List<Int>.medianInt(): Int? {

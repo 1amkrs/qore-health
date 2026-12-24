@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.4 (2026-12-25)
+
+### Bug Audit Fixes (17 fixes)
+- **Activity hourly alignment:** Fixed sparse hourly step buckets being packed sequentially into wrong time slots (e.g. morning steps plotted at `12A`). Now aligned onto fixed 2-hour bins across 0..23.
+- **Home pinned to today:** Home now reads strictly today's records so browsing past dates on Activity no longer shows old stats as "steps today".
+- **Calendar-aligned `WEEK` / `MONTH` windows:** Fixed `Home`, `Activity`, `Heart Health`, and `Sleep` to bucket across real calendar days (filling gaps with 0), matching headline totals and chart bars 1:1.
+- **Heart Health timestamps & range stats:** Labelled `DAY` curves with real sample times and computed real `Min`/`Avg`/`Max` across `WEEK` and `MONTH`.
+- **Sleep ranges & percentages:** Displayed range average asleep duration for `WEEK`/`MONTH`, fixed month x-axis labels, and computed stage `%` against total time in bed so percentages never exceed 100%.
+- **Strict "yesterday" insight check:** Matched `today - 1 day` explicitly instead of comparing against `recentActivities[1]`.
+- **Health Connect fail-safe & calories:** Aborted before clearing saved data if queries fail, stopped mixing Active and Total (BMR) calories in the same series, switched `readAllRecords` to newest-first (`ascendingOrder = false`), and added contributing app source names to sync status.
+- **State persistence:** Fixed `Auto Sync` launch race by reading preferences directly and persisted `Dynamic Colour` toggle.
+- **BLE & utilities:** Parsed standard SIG Battery (`0x2A19`) and Firmware (`0x2A26`) into device info, switched GATT maps to `ConcurrentHashMap`, fixed `closeGatt` cleanup on revoked permission, fixed relative HTTP redirects in the inbuilt updater, made `NumberFormat` thread-safe, wrapped file sharing with error handling, and routed error messages to error-toned toasts.
+
 ## v0.2.3 (2026-12-25)
 
 ### Fixes

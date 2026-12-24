@@ -7,6 +7,8 @@ import com.qorehealth.core.domain.model.InsightTone
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.minus
 
 /**
  * Generates friendly, plain-English wellness highlights from recorded stats.
@@ -46,8 +48,9 @@ object GenerateHealthInsightsUseCase {
                     tone = InsightTone.POSITIVE,
                     source = source
                 )
-            } else if (recentActivities.size >= 2) {
-                val yesterday = recentActivities.getOrNull(1)
+            } else {
+                val yesterdayDate = act.date.minus(DatePeriod(days = 1))
+                val yesterday = recentActivities.firstOrNull { it.date == yesterdayDate }
                 if (yesterday != null && yesterday.steps > 0) {
                     val delta = ((act.steps - yesterday.steps) * 100) / yesterday.steps
                     if (delta >= 10) {

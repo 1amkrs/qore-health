@@ -8,9 +8,9 @@ import java.text.NumberFormat
 import java.util.Locale
 
 object FormatUtils {
-    private val numberFormat = NumberFormat.getIntegerInstance(Locale.getDefault())
+    private val numberFormat = ThreadLocal.withInitial { NumberFormat.getIntegerInstance(Locale.getDefault()) }
 
-    fun steps(value: Int): String = numberFormat.format(value)
+    fun steps(value: Int): String = numberFormat.get()?.format(value) ?: value.toString()
 
     fun distanceKm(meters: Double): String = String.format(Locale.getDefault(), "%.1f km", meters / 1000.0)
 
