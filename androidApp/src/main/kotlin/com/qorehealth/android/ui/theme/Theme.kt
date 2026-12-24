@@ -18,11 +18,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.qorehealth.android.R
 import com.qorehealth.core.domain.model.ThemeMode
 
 /**
@@ -193,73 +198,113 @@ private val DarkColorScheme = darkColorScheme(
     outline = Color(0xFF423A66)
 )
 
+@OptIn(ExperimentalTextApi::class)
+private fun robotoFlexDisplayFamily(
+    weight: Int,
+    width: Float,
+    grade: Int,
+    opticalSize: Float
+): FontFamily = FontFamily(
+    Font(
+        resId = R.font.roboto_flex,
+        weight = FontWeight(weight),
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(weight),
+            FontVariation.width(width),
+            FontVariation.grade(grade),
+            FontVariation.opticalSizing(opticalSize.sp)
+        )
+    )
+)
+
+private val NotoSansFamily = FontFamily(
+    Font(R.font.noto_sans_regular, FontWeight.Normal),
+    Font(R.font.noto_sans_medium, FontWeight.Medium),
+    Font(R.font.noto_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.noto_sans_bold, FontWeight.Bold)
+)
+
 private val QoreTypography = Typography(
+    // md.sys.typescale.emphasized — Roboto Flex variable font (wide, bold, expressive)
     displayLarge = TextStyle(
+        fontFamily = robotoFlexDisplayFamily(weight = 800, width = 115f, grade = 40, opticalSize = 52f),
         fontSize = 52.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.8).sp,
+        letterSpacing = (-1.6).sp,
         lineHeight = 54.sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
+        fontFamily = robotoFlexDisplayFamily(weight = 800, width = 114f, grade = 35, opticalSize = 40f),
         fontSize = 40.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.2).sp,
+        letterSpacing = (-1.0).sp,
         lineHeight = 44.sp,
         fontFeatureSettings = "tnum"
     ),
     displaySmall = TextStyle(
+        fontFamily = robotoFlexDisplayFamily(weight = 750, width = 112f, grade = 30, opticalSize = 34f),
         fontSize = 34.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.8).sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.6).sp,
         lineHeight = 38.sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
+        fontFamily = robotoFlexDisplayFamily(weight = 800, width = 116f, grade = 35, opticalSize = 30f),
         fontSize = 30.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.5).sp,
         lineHeight = 34.sp
     ),
     headlineMedium = TextStyle(
+        fontFamily = robotoFlexDisplayFamily(weight = 750, width = 114f, grade = 30, opticalSize = 26f),
         fontSize = 26.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.3).sp,
         lineHeight = 30.sp
     ),
     titleLarge = TextStyle(
+        fontFamily = robotoFlexDisplayFamily(weight = 700, width = 112f, grade = 25, opticalSize = 21f),
         fontSize = 21.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.3).sp,
+        letterSpacing = (-0.2).sp,
         lineHeight = 26.sp
     ),
     titleMedium = TextStyle(
+        fontFamily = robotoFlexDisplayFamily(weight = 700, width = 108f, grade = 15, opticalSize = 16f),
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.1).sp,
+        letterSpacing = (-0.05).sp,
         lineHeight = 22.sp
     ),
+    // Noto Sans — crisp, highly legible body & UI labels
     bodyLarge = TextStyle(
+        fontFamily = NotoSansFamily,
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
         lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
+        fontFamily = NotoSansFamily,
         fontSize = 13.sp,
         fontWeight = FontWeight.Normal,
         lineHeight = 19.sp
     ),
     labelLarge = TextStyle(
+        fontFamily = NotoSansFamily,
         fontSize = 14.sp,
         fontWeight = FontWeight.Bold,
         lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
+        fontFamily = NotoSansFamily,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
+        fontFamily = NotoSansFamily,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         lineHeight = 14.sp
