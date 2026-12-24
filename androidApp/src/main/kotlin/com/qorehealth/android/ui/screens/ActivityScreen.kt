@@ -133,7 +133,7 @@ fun ActivityScreen(
                 EmptyStateCard(
                     icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
                     title = "No activity yet",
-                    message = "Your steps, workouts, and trends will show up here once your band syncs.",
+                    message = "Steps, workouts, and trends appear here after your device syncs.",
                     actionLabel = "See sample data",
                     onAction = onEnableDemoPreview
                 )
@@ -241,7 +241,7 @@ fun ActivityScreen(
                         ExpressiveBarChart(data = barData, height = 148.dp)
                     } else {
                         Text(
-                            text = "No hourly breakdown provided for this record.",
+                            text = "No hourly data for this day.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
@@ -348,7 +348,7 @@ fun ActivityScreen(
         if (state.workouts.isEmpty()) {
             item {
                 QoreCard(shape = ExpressiveShapes.GroupSingle) {
-                    Text("No workouts logged yet.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                    Text("No workouts yet.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                 }
             }
         } else {

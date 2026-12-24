@@ -199,7 +199,7 @@ fun DeviceScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = battery?.let { "$it%" } ?: "—",
+                        text = battery?.let { "$it%" } ?: "–",
                         style = MaterialTheme.typography.displaySmall,
                         color = colors.onCardMint
                     )
@@ -383,7 +383,7 @@ fun DeviceScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Memory,
                     title = "Software Version",
-                    trailingText = state.pairedDevice?.firmwareVersion ?: "—",
+                    trailingText = state.pairedDevice?.firmwareVersion ?: "–",
                     index = 3,
                     totalCount = 6,
                     enabled = false

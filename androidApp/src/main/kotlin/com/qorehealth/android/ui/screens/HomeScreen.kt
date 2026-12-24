@@ -185,8 +185,8 @@ fun HomeScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = if (activity != null) FormatUtils.steps(animatedSteps) else "—",
-                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp, lineHeight = 50.sp),
+                            text = if (activity != null) FormatUtils.steps(animatedSteps) else "–",
+                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 38.sp, lineHeight = 42.sp),
                             color = colors.heroCardText,
                             maxLines = 1
                         )
@@ -293,7 +293,7 @@ fun HomeScreen(
                         Column {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
-                                    text = vitals?.avgHeartRateBpm?.toString() ?: "—",
+                                    text = vitals?.avgHeartRateBpm?.toString() ?: "–",
                                     style = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp),
                                     color = colors.onCardRose
                                 )
@@ -355,7 +355,7 @@ fun HomeScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = activity?.let { FormatUtils.distanceKm(it.distanceMeters) } ?: "—",
+                                    text = activity?.let { FormatUtils.distanceKm(it.distanceMeters) } ?: "–",
                                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
                                     color = colors.onCardSky,
                                     maxLines = 1
@@ -392,7 +392,7 @@ fun HomeScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = activity?.let { "${it.caloriesKcal} kcal" } ?: "—",
+                                    text = activity?.let { "${it.caloriesKcal} kcal" } ?: "–",
                                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
                                     color = colors.onCardAmber,
                                     maxLines = 1
@@ -490,7 +490,7 @@ fun HomeScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.Watch,
                     title = "Connect a device",
-                    message = "Pair any supported health band, watch, or ring — or explore with sample data.",
+                    message = "Pair a health band, watch, or ring, or explore with sample data.",
                     actionLabel = "Explore sample data",
                     onAction = onEnableDemoPreview
                 )

@@ -795,7 +795,7 @@ fun MoreScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Delete all data?") },
-            text = { Text("This removes all saved activity, heart rate, sleep, and workout history from this phone. This can't be undone.") },
+            text = { Text("Deletes all activity, heart rate, sleep, and workout history from this phone. You can't undo this.") },
             confirmButton = {
                 Button(
                     onClick = {

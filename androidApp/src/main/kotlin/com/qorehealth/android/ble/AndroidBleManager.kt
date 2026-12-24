@@ -132,7 +132,7 @@ class AndroidBleManager(
             _connectionState.value = BleConnectionState.ERROR
             _lastError.value = BleError(
                 code = "SCAN_FAILED_$errorCode",
-                message = "Couldn't search for nearby devices right now. Make sure Bluetooth is on and permissions are allowed."
+                message = "Couldn't scan right now. Turn Bluetooth on and allow permissions."
             )
         }
     }
@@ -146,7 +146,7 @@ class AndroidBleManager(
                 _connectionState.value = BleConnectionState.ERROR
                 _lastError.value = BleError(
                     code = "GATT_STATUS_$status",
-                    message = "Couldn't connect to this device. Keep it nearby, close its companion app, and try again."
+                    message = "Couldn't connect. Keep it close, close its other app, and try again."
                 )
                 return
             }
@@ -176,7 +176,7 @@ class AndroidBleManager(
                 _connectionState.value = BleConnectionState.ERROR
                 _lastError.value = BleError(
                     code = "SERVICES_STATUS_$status",
-                    message = "GATT service discovery failed (status=$status)."
+                    message = "Couldn't read this device's details."
                 )
                 return
             }

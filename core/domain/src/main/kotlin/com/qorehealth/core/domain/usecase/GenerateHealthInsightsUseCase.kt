@@ -28,8 +28,8 @@ object GenerateHealthInsightsUseCase {
             return listOf(
                 HealthInsight(
                     id = "no-data",
-                    title = "All set when you are",
-                    message = "Connect a device in Device, or try sample data to look around first.",
+                    title = "Ready when you are",
+                    message = "Connect a device to see your stats, or turn on sample data to explore.",
                     tone = InsightTone.INFO,
                     source = DataSource.DEVICE_BLE
                 )
@@ -41,8 +41,8 @@ object GenerateHealthInsightsUseCase {
             if (goalPct >= 100) {
                 insights += HealthInsight(
                     id = "step-goal-met",
-                    title = "Goal crushed!",
-                    message = "You hit ${act.steps} steps today — $goalPct% of your goal.",
+                    title = "Goal reached",
+                    message = "${act.steps} steps today. That's $goalPct% of your goal.",
                     tone = InsightTone.POSITIVE,
                     source = source
                 )
@@ -70,15 +70,15 @@ object GenerateHealthInsightsUseCase {
                 HealthInsight(
                     id = "sleep-solid",
                     title = "Solid night's rest",
-                    message = "You slept ${hours}h ${mins}m — right on target.",
+                    message = "${hours}h ${mins}m of sleep. Right on target.",
                     tone = InsightTone.POSITIVE,
                     source = source
                 )
             } else {
                 HealthInsight(
                     id = "sleep-short",
-                    title = "A shorter night",
-                    message = "You got ${hours}h ${mins}m, a bit under your ${goals.dailySleepMinutes / 60}h goal.",
+                    title = "Shorter night",
+                    message = "${hours}h ${mins}m of sleep. Under your ${goals.dailySleepMinutes / 60}h goal.",
                     tone = InsightTone.CAUTION,
                     source = source
                 )

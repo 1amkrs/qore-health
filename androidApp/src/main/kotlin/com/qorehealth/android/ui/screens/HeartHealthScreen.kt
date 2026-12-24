@@ -135,7 +135,7 @@ fun HeartHealthScreen(
                         )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = if (vitals.avgHeartRateBpm != null) animAvg.toString() else "—",
+                                text = if (vitals.avgHeartRateBpm != null) animAvg.toString() else "–",
                                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 54.sp),
                                 color = colors.onCardRose
                             )
@@ -185,9 +185,9 @@ fun HeartHealthScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    RangeStatChip("Min", vitals.minHeartRateBpm?.let { "$it" } ?: "—", colors.surfaceContainer, colors.textPrimary)
-                    RangeStatChip("Avg", vitals.avgHeartRateBpm?.let { "$it" } ?: "—", colors.cardTintedRose, colors.onCardRose)
-                    RangeStatChip("Max", vitals.maxHeartRateBpm?.let { "$it" } ?: "—", colors.surfaceContainer, colors.textPrimary)
+                    RangeStatChip("Min", vitals.minHeartRateBpm?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
+                    RangeStatChip("Avg", vitals.avgHeartRateBpm?.let { "$it" } ?: "–", colors.cardTintedRose, colors.onCardRose)
+                    RangeStatChip("Max", vitals.maxHeartRateBpm?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
                 }
                 Spacer(Modifier.height(14.dp))
                 AnimatedContent(
@@ -216,7 +216,7 @@ fun HeartHealthScreen(
                 VitalsTonalTile(
                     icon = Icons.Rounded.Favorite,
                     iconTint = colors.heartAccent,
-                    value = vitals.restingHeartRateBpm?.toString() ?: "—",
+                    value = vitals.restingHeartRateBpm?.toString() ?: "–",
                     unit = "bpm",
                     label = "Resting HR",
                     bg = colors.cardTintedRose,
@@ -227,7 +227,7 @@ fun HeartHealthScreen(
                 VitalsTonalTile(
                     icon = Icons.Rounded.MonitorHeart,
                     iconTint = colors.heartAccent,
-                    value = vitals.maxHeartRateBpm?.toString() ?: "—",
+                    value = vitals.maxHeartRateBpm?.toString() ?: "–",
                     unit = "bpm",
                     label = "Max HR",
                     bg = colors.cardTintedAmber,
@@ -238,7 +238,7 @@ fun HeartHealthScreen(
                 VitalsTonalTile(
                     icon = Icons.Rounded.Bloodtype,
                     iconTint = colors.accentPrimary,
-                    value = vitals.hrvMs?.toString() ?: "—",
+                    value = vitals.hrvMs?.toString() ?: "–",
                     unit = "ms",
                     label = "HRV",
                     bg = colors.cardTintedLavender,
@@ -257,13 +257,13 @@ fun HeartHealthScreen(
                     in 30..59 -> "Mid"
                     else -> "High"
                 }
-            } ?: "—"
+            } ?: "–"
             val stressUnit = vitals.stressScore?.let { "($it)" } ?: ""
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 VitalsTonalTile(
                     icon = Icons.Rounded.WaterDrop,
                     iconTint = colors.distanceAccent,
-                    value = vitals.spo2Percent?.let { "$it%" } ?: "—",
+                    value = vitals.spo2Percent?.let { "$it%" } ?: "–",
                     unit = "avg",
                     label = "Blood Oxygen (SpO₂)",
                     bg = colors.cardTintedSky,
@@ -292,7 +292,7 @@ fun HeartHealthScreen(
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "For everyday wellness only — not a medical tool. Talk to a doctor if something feels off.",
+                        text = "For everyday wellness only. Not for medical use. Talk to a doctor if something feels off.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )

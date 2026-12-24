@@ -227,60 +227,60 @@ private fun robotoFlexFamily(
 
 /**
  * 100% Roboto Flex variable-font typography system:
- * - Emphasized wide bold axes for Display, Headline, and Title styles.
+ * - Emphasized expanded bold axes for Display, Headline, and Title styles.
  * - Clean, balanced optical axes for Body and Label styles.
  */
 private val QoreTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = robotoFlexFamily(weight = 800, width = 115f, grade = 40, opticalSize = 52f),
-        fontSize = 52.sp,
+        fontFamily = robotoFlexFamily(weight = 800, width = 140f, grade = 45, opticalSize = 52f),
+        fontSize = 48.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.6).sp,
-        lineHeight = 54.sp,
+        letterSpacing = (-0.6).sp,
+        lineHeight = 52.sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
-        fontFamily = robotoFlexFamily(weight = 800, width = 114f, grade = 35, opticalSize = 40f),
-        fontSize = 40.sp,
+        fontFamily = robotoFlexFamily(weight = 800, width = 138f, grade = 40, opticalSize = 40f),
+        fontSize = 36.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.0).sp,
-        lineHeight = 44.sp,
+        letterSpacing = (-0.4).sp,
+        lineHeight = 40.sp,
         fontFeatureSettings = "tnum"
     ),
     displaySmall = TextStyle(
-        fontFamily = robotoFlexFamily(weight = 750, width = 112f, grade = 30, opticalSize = 34f),
-        fontSize = 34.sp,
+        fontFamily = robotoFlexFamily(weight = 750, width = 134f, grade = 35, opticalSize = 34f),
+        fontSize = 31.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.6).sp,
-        lineHeight = 38.sp,
+        letterSpacing = (-0.2).sp,
+        lineHeight = 36.sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
-        fontFamily = robotoFlexFamily(weight = 800, width = 116f, grade = 35, opticalSize = 30f),
-        fontSize = 30.sp,
+        fontFamily = robotoFlexFamily(weight = 800, width = 140f, grade = 40, opticalSize = 30f),
+        fontSize = 28.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.5).sp,
-        lineHeight = 34.sp
+        letterSpacing = (-0.2).sp,
+        lineHeight = 32.sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = robotoFlexFamily(weight = 750, width = 114f, grade = 30, opticalSize = 26f),
-        fontSize = 26.sp,
+        fontFamily = robotoFlexFamily(weight = 750, width = 136f, grade = 35, opticalSize = 26f),
+        fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.3).sp,
-        lineHeight = 30.sp
+        letterSpacing = (-0.1).sp,
+        lineHeight = 28.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = robotoFlexFamily(weight = 700, width = 112f, grade = 25, opticalSize = 21f),
-        fontSize = 21.sp,
+        fontFamily = robotoFlexFamily(weight = 700, width = 130f, grade = 25, opticalSize = 21f),
+        fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.2).sp,
-        lineHeight = 26.sp
+        letterSpacing = 0.sp,
+        lineHeight = 25.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = robotoFlexFamily(weight = 700, width = 108f, grade = 15, opticalSize = 16f),
+        fontFamily = robotoFlexFamily(weight = 700, width = 118f, grade = 15, opticalSize = 16f),
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.05).sp,
+        letterSpacing = 0.sp,
         lineHeight = 22.sp
     ),
     bodyLarge = TextStyle(

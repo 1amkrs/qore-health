@@ -326,7 +326,7 @@ class QoreViewModel(
 
     fun readStandardDeviceInfo() {
         bleTransport.readStandardInfoIfPresent()
-        _statusToast.value = "Refreshing band info…"
+        _statusToast.value = "Syncing device info…"
     }
 
     fun exportGattDumpJson(): String? = bleTransport.exportLatestGattJson()

@@ -92,7 +92,7 @@ fun SleepScreen(
                 EmptyStateCard(
                     icon = Icons.Rounded.Bedtime,
                     title = "No sleep logged yet",
-                    message = "Wear your band overnight to track your sleep duration and trends.",
+                    message = "Wear your device overnight to track sleep and trends.",
                     actionLabel = "See sample data",
                     onAction = onEnableDemoPreview
                 )
@@ -205,7 +205,7 @@ fun SleepScreen(
                             Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.accentPrimary)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Detailed sleep stages aren't available for this night.",
+                                text = "Sleep stages aren't available for this night.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary
                             )
@@ -240,7 +240,7 @@ fun SleepScreen(
                     Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Sleep scores and stages appear only when your band provides them.",
+                        text = "Scores and stages appear when your device shares them.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )

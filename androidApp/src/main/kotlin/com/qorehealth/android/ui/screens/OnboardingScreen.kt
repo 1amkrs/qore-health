@@ -426,12 +426,12 @@ private fun WelcomePage() {
                         append("in one place.")
                     }
                 },
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, lineHeight = 49.sp),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, lineHeight = 40.sp),
                 color = colors.textPrimary
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "Steps, heart rate, and sleep — calm, vibrant, and completely private.",
+                text = "Steps, heart rate, and sleep. Simple, calm, and private.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.textSecondary
             )
@@ -476,12 +476,12 @@ private fun PrivacyPage() {
     ) {
         Text(
             text = "Yours,\nnot ours.",
-            style = MaterialTheme.typography.displayMedium.copy(fontSize = 42.sp, lineHeight = 45.sp),
+            style = MaterialTheme.typography.displayMedium.copy(fontSize = 34.sp, lineHeight = 38.sp),
             color = colors.textPrimary
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "No clutter, no sign-ups, no surprises. Everything stays right here with you.",
+            text = "No sign-ups. No tracking. Your data stays on this phone.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary
         )
@@ -540,12 +540,12 @@ private fun GoalsPage(
     ) {
         Text(
             text = "Make it yours",
-            style = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp),
+            style = MaterialTheme.typography.displayMedium.copy(fontSize = 32.sp, lineHeight = 36.sp),
             color = colors.textPrimary
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "You can tweak these anytime in More.",
+            text = "Change these anytime in More.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary
         )
@@ -648,14 +648,14 @@ private fun ReadyPage(
         ScreenlessBandHero(isConnected = false)
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "You're all set!",
-            style = MaterialTheme.typography.displayMedium.copy(fontSize = 40.sp),
+            text = "You're all set",
+            style = MaterialTheme.typography.displayMedium.copy(fontSize = 34.sp, lineHeight = 38.sp),
             color = colors.textPrimary,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Pair a health band, watch, or ring now — or explore with sample data first.",
+            text = "Pair a health band, watch, or ring, or try sample data first.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary,
             textAlign = TextAlign.Center
