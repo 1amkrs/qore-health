@@ -121,8 +121,8 @@ fun QoreCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null) 0.968f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed && onClick != null) 0.988f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "cardScale"
     )
     Surface(
@@ -328,14 +328,14 @@ fun ExpressiveWavyCircularProgress(
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "wavyRingProgress"
     )
     val inf = rememberInfiniteTransition(label = "wavyPhase")
     val phase by inf.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
 
@@ -402,7 +402,7 @@ fun ExpressiveWavyLinearProgress(
 ) {
     val animated by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "linearWavy"
     )
     val inf = rememberInfiniteTransition(label = "linPhase")
@@ -765,8 +765,7 @@ fun ExpressiveGroupRow(
 }
 
 /**
- * Prominent Pebble Qore (PFB94) screenless band visual inside a softly rotating
- * Material 3 Expressive scalloped cookie halo.
+ * Screenless wearable visual inside a slowly drifting Material 3 scalloped halo.
  */
 @Composable
 fun ScreenlessBandHero(
@@ -778,7 +777,7 @@ fun ScreenlessBandHero(
     val angle by inf.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(60000, easing = LinearEasing), RepeatMode.Restart),
         label = "rot"
     )
     val haloColor = if (isConnected) colors.cardTintedMint else colors.cardTintedLavender

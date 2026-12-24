@@ -27,52 +27,51 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Material 3 Expressive motion tokens:
- * - Spatial springs carry controlled overshoot for physical, tactile feel.
- * - Effects specs stay critically damped (no bounce on alpha/colour).
+ * Calm, refined Material 3 motion tokens:
+ * - Spatial springs stay nearly critically damped for minimal, composed movement.
+ * - Effects specs stay quick and smooth without bounce.
  */
 object QoreMotion {
     fun <T> spatialDefault() = spring<T>(
-        dampingRatio = 0.72f,
-        stiffness = 380f
+        dampingRatio = 0.92f,
+        stiffness = 460f
     )
 
     fun <T> spatialFast() = spring<T>(
-        dampingRatio = 0.78f,
+        dampingRatio = 0.95f,
         stiffness = 650f
     )
 
     fun <T> spatialSlow() = spring<T>(
-        dampingRatio = 0.80f,
-        stiffness = 220f
+        dampingRatio = 0.94f,
+        stiffness = 300f
     )
 
-    fun <T> effectsDefault(durationMs: Int = 240) = tween<T>(
+    fun <T> effectsDefault(durationMs: Int = 180) = tween<T>(
         durationMillis = durationMs,
         easing = FastOutSlowInEasing
     )
 
     fun <T> effectsEnter() = tween<T>(
-        durationMillis = 280,
+        durationMillis = 190,
         easing = LinearOutSlowInEasing
     )
 
     val cardEnterTransition = fadeIn(effectsEnter()) + expandVertically(spatialDefault())
-    val cardExitTransition = fadeOut(tween(180)) + shrinkVertically(spatialFast())
+    val cardExitTransition = fadeOut(tween(140)) + shrinkVertically(spatialFast())
 }
 
 /**
- * Lightweight, GPU-accelerated staggered entrance for M3 Expressive cards.
- * Uses only graphicsLayer transforms so layout passes stay zero-cost.
+ * Subtle GPU-accelerated entrance for cards.
  */
 fun Modifier.expressiveEnter(
     index: Int = 0,
-    delayStepMs: Int = 45,
-    offsetDp: Float = 20f
+    delayStepMs: Int = 22,
+    offsetDp: Float = 8f
 ): Modifier = composed {
     val alpha = remember { Animatable(0f) }
     val progress = remember { Animatable(0f) }
-    val cappedDelay = (index.coerceAtMost(7) * delayStepMs).toLong()
+    val cappedDelay = (index.coerceAtMost(5) * delayStepMs).toLong()
 
     LaunchedEffect(Unit) {
         if (cappedDelay > 0L) delay(cappedDelay)
@@ -82,25 +81,21 @@ fun Modifier.expressiveEnter(
 
     this.graphicsLayer {
         this.alpha = alpha.value
-        val offsetPx = offsetDp.dp.toPx() * (1f - progress.value)
-        translationY = offsetPx
-        val s = 0.965f + (0.035f * progress.value)
-        scaleX = s
-        scaleY = s
+        translationY = offsetDp.dp.toPx() * (1f - progress.value)
     }
 }
 
 /**
- * Subtle organic heartbeat pulse for the Heart Health hero emblem.
+ * Gentle heartbeat scale pulse for the Heart Health emblem.
  */
 fun Modifier.expressiveHeartbeatPulse(enabled: Boolean = true): Modifier = composed {
     if (!enabled) return@composed this
     val inf = rememberInfiniteTransition(label = "heartbeat")
     val scale by inf.animateFloat(
         initialValue = 1f,
-        targetValue = 1.075f,
+        targetValue = 1.028f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse"
@@ -112,7 +107,7 @@ fun Modifier.expressiveHeartbeatPulse(enabled: Boolean = true): Modifier = compo
 }
 
 /**
- * Animated smooth reveal wrapper for transient banners/cards (Demo banner, errors, lists).
+ * Animated smooth reveal wrapper for transient banners/cards.
  */
 @Composable
 fun ExpressiveBannerVisibility(
@@ -129,7 +124,7 @@ fun ExpressiveBannerVisibility(
 }
 
 /**
- * Smoothly animated integer counter using M3 Expressive spatial slow spring.
+ * Smoothly animated integer counter with zero bounce.
  */
 @Composable
 fun rememberAnimatedInt(target: Int): Int {
@@ -139,7 +134,7 @@ fun rememberAnimatedInt(target: Int): Int {
             targetValue = target.toFloat(),
             animationSpec = spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = 140f
+                stiffness = 260f
             )
         )
     }
@@ -147,7 +142,7 @@ fun rememberAnimatedInt(target: Int): Int {
 }
 
 /**
- * Smoothly animated float counter using M3 Expressive spring.
+ * Smoothly animated float counter with zero bounce.
  */
 @Composable
 fun rememberAnimatedFloat(target: Float): Float {
@@ -157,7 +152,7 @@ fun rememberAnimatedFloat(target: Float): Float {
             targetValue = target,
             animationSpec = spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = 140f
+                stiffness = 260f
             )
         )
     }

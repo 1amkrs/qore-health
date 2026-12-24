@@ -6,6 +6,7 @@
 - **Material 3 Expressive floating toasts:** Replaced boxy snackbars with tactile tonal pill toasts featuring scalloped tone badges (info, success, error), spring entrance animations, auto-dismiss, and tap-to-dismiss.
 - **On-device Health Connect sync:** Restored optional Google Health Connect integration (no login or cloud account needed) to sync real steps, distance, calories, workouts, heart rate, resting heart rate, HRV, SpO2, and sleep locally from apps like Google Fit, Fitbit, and Samsung Health.
 - **Kept v0.2.1 improvements:** Retains the inbuilt in-app APK updater and stays free of sample data toggles.
+- **Calmer motion & refreshed README:** Toned down springs, rotations, and screen transitions for a more relaxed feel, and added a new GitHub banner, screenshots, and full documentation.
 
 ## v0.2.1 (2026-12-25)
 

@@ -156,30 +156,30 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                             startDestination = QoreDestination.HOME.route,
                             enterTransition = {
                                 if (targetState.destination.route == ROUTE_HEART_HEALTH) {
-                                    fadeIn(QoreMotion.effectsEnter()) + slideInHorizontally(QoreMotion.spatialDefault()) { it / 4 }
+                                    fadeIn(QoreMotion.effectsEnter()) + slideInHorizontally(QoreMotion.spatialDefault()) { it / 10 }
                                 } else {
-                                    fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), initialScale = 0.96f)
+                                    fadeIn(QoreMotion.effectsDefault(160))
                                 }
                             },
                             exitTransition = {
                                 if (targetState.destination.route == ROUTE_HEART_HEALTH) {
-                                    fadeOut(tween(180)) + slideOutHorizontally(QoreMotion.spatialDefault()) { -it / 6 }
+                                    fadeOut(tween(140)) + slideOutHorizontally(QoreMotion.spatialDefault()) { -it / 14 }
                                 } else {
-                                    fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.98f)
+                                    fadeOut(tween(120))
                                 }
                             },
                             popEnterTransition = {
                                 if (initialState.destination.route == ROUTE_HEART_HEALTH) {
-                                    fadeIn(QoreMotion.effectsEnter()) + slideInHorizontally(QoreMotion.spatialDefault()) { -it / 6 }
+                                    fadeIn(QoreMotion.effectsEnter()) + slideInHorizontally(QoreMotion.spatialDefault()) { -it / 14 }
                                 } else {
-                                    fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), initialScale = 0.96f)
+                                    fadeIn(QoreMotion.effectsDefault(160))
                                 }
                             },
                             popExitTransition = {
                                 if (initialState.destination.route == ROUTE_HEART_HEALTH) {
-                                    fadeOut(tween(180)) + slideOutHorizontally(QoreMotion.spatialDefault()) { it / 4 }
+                                    fadeOut(tween(140)) + slideOutHorizontally(QoreMotion.spatialDefault()) { it / 10 }
                                 } else {
-                                    fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.98f)
+                                    fadeOut(tween(120))
                                 }
                             }
                         ) {
@@ -261,8 +261,8 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
 
                         AnimatedVisibility(
                             visible = state.toast != null,
-                            enter = slideInVertically(QoreMotion.spatialDefault()) { it } + fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), initialScale = 0.88f),
-                            exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.92f),
+                            enter = slideInVertically(QoreMotion.spatialDefault()) { it / 3 } + fadeIn(QoreMotion.effectsEnter()),
+                            exit = slideOutVertically(tween(150)) { it / 4 } + fadeOut(tween(130)),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
@@ -333,7 +333,7 @@ private fun FloatingExpressiveNavBar(
                     label = "navIndicatorW"
                 )
                 val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 0.94f,
+                    targetValue = if (selected) 1.03f else 0.98f,
                     animationSpec = QoreMotion.spatialDefault(),
                     label = "navIconScale"
                 )
