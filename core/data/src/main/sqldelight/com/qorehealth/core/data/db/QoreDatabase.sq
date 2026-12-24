@@ -208,6 +208,17 @@ DELETE FROM vitals_summary WHERE source = 'DEMO_FIXTURE';
 deleteDemoSleep:
 DELETE FROM sleep_session WHERE source = 'DEMO_FIXTURE';
 
+deleteHealthConnectActivities:
+DELETE FROM activity_record WHERE source = 'HEALTH_CONNECT';
+deleteHealthConnectWorkouts:
+DELETE FROM workout_session WHERE source = 'HEALTH_CONNECT';
+deleteHealthConnectHeartRates:
+DELETE FROM heart_rate_sample WHERE source = 'HEALTH_CONNECT';
+deleteHealthConnectVitals:
+DELETE FROM vitals_summary WHERE source = 'HEALTH_CONNECT';
+deleteHealthConnectSleep:
+DELETE FROM sleep_session WHERE source = 'HEALTH_CONNECT';
+
 deleteAllActivities:
 DELETE FROM activity_record;
 deleteAllWorkouts:

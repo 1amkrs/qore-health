@@ -177,11 +177,8 @@ class QoreViewModel(
     ) { data, prefs, ble, controls, ex ->
         val extra = ex.meta
         val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
-            ?: data.activities.firstOrNull()
         val selectedVitals = data.vitals.firstOrNull { it.date == controls.selectedDate }
-            ?: data.vitals.firstOrNull()
         val selectedSleep = data.sleep.firstOrNull { it.date == controls.selectedDate }
-            ?: data.sleep.firstOrNull()
 
         val insights = GenerateHealthInsightsUseCase(
             todayActivity = selectedActivity,

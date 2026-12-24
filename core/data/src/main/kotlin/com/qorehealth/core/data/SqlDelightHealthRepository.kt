@@ -283,6 +283,16 @@ class SqlDelightHealthRepository(
         }
     }
 
+    override suspend fun deleteHealthConnectData() = withContext(ioDispatcher) {
+        q.transaction {
+            q.deleteHealthConnectActivities()
+            q.deleteHealthConnectWorkouts()
+            q.deleteHealthConnectHeartRates()
+            q.deleteHealthConnectVitals()
+            q.deleteHealthConnectSleep()
+        }
+    }
+
     override suspend fun deleteAllHealthData() = withContext(ioDispatcher) {
         q.transaction {
             q.deleteAllActivities()

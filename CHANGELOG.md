@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.3 (2026-12-25)
+
+### Fixes
+- **Accurate Health Connect sync:** Switched from raw record summing to Health Connect's official deduplicating aggregation APIs (`aggregateGroupByPeriod` and `aggregateGroupByDuration`) aligned to local midnight, so overlapping apps (Google Fit, Fitbit, Samsung Health, phone sensors) are no longer double-counted.
+- **No more resting BMR inflation:** Added `READ_ACTIVE_CALORIES_BURNED` and now prefer active calories over total calories when available.
+- **Full pagination & stale row cleanup:** Added `pageToken` pagination across record reads, median daily filtering for resting HR / SpO2 / HRV, actual asleep-time calculation excluding awake stages, and clean replacement of previous `HEALTH_CONNECT` rows on re-sync.
+- **Strict date matching:** Removed silent fallback to another day's activity, vitals, or sleep when viewing an empty date.
+
 ## v0.2.2 (2026-12-25)
 
 ### Highlights

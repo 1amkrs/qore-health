@@ -33,6 +33,7 @@ interface HealthRepository {
 
     suspend fun seedDemoFixturesIfEmpty()
     suspend fun deleteDemoFixtures()
+    suspend fun deleteHealthConnectData()
     suspend fun deleteAllHealthData()
 
     suspend fun buildExportBundle(includeDemo: Boolean): HealthExportBundle
