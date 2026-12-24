@@ -74,7 +74,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlin.math.absoluteValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -168,29 +170,42 @@ fun OnboardingScreen(
             )
         }
 
-        // Pages
+        // Pages with real-time expressive scroll parallax & scale morphing
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) { page ->
-            when (page) {
-                0 -> WelcomePage()
-                1 -> PrivacyPage()
-                2 -> GoalsPage(
-                    name = displayName,
-                    onNameChange = { displayName = it },
-                    stepGoal = stepGoal,
-                    onStepGoalChange = { stepGoal = it },
-                    sleepHours = sleepHours,
-                    onSleepHoursChange = { sleepHours = it }
-                )
-                else -> ReadyPage(
-                    onPairBand = { onFinishPairBand(currentGoals()) },
-                    onExploreSample = { onFinishSampleData(currentGoals()) },
-                    onStartEmpty = { onFinishEmpty(currentGoals()) }
-                )
+            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val scale = 0.90f + (1f - pageOffset) * 0.10f
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 0.45f + (1f - pageOffset) * 0.55f
+                        translationY = pageOffset * 28.dp.toPx()
+                    }
+            ) {
+                when (page) {
+                    0 -> WelcomePage()
+                    1 -> PrivacyPage()
+                    2 -> GoalsPage(
+                        name = displayName,
+                        onNameChange = { displayName = it },
+                        stepGoal = stepGoal,
+                        onStepGoalChange = { stepGoal = it },
+                        sleepHours = sleepHours,
+                        onSleepHoursChange = { sleepHours = it }
+                    )
+                    else -> ReadyPage(
+                        onPairBand = { onFinishPairBand(currentGoals()) },
+                        onExploreSample = { onFinishSampleData(currentGoals()) },
+                        onStartEmpty = { onFinishEmpty(currentGoals()) }
+                    )
+                }
             }
         }
 

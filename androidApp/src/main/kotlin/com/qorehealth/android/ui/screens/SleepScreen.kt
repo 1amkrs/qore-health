@@ -40,7 +40,15 @@ import com.qorehealth.android.ui.components.ExpressiveBarChart
 import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
 import com.qorehealth.android.ui.components.ExpressiveHypnogram
 import com.qorehealth.android.ui.components.QoreCard
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.components.expressiveEnter
+import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
@@ -95,6 +103,7 @@ fun SleepScreen(
         // Expressive Sleep Hero + Scalloped Sleep Score Badge (score only if present!)
         item {
             QoreCard(
+                modifier = Modifier.expressiveEnter(index = 0),
                 containerColor = colors.heroCardBg,
                 shape = ExpressiveShapes.HeroTopCard,
                 contentPadding = 20.dp
@@ -123,6 +132,7 @@ fun SleepScreen(
                         )
                     }
                     sleep.sleepScore?.let { score ->
+                        val animScore = rememberAnimatedInt(score)
                         val quality = when {
                             score >= 85 -> "Good"
                             score >= 70 -> "Fair"
@@ -137,7 +147,7 @@ fun SleepScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "$score",
+                                    text = "$animScore",
                                     style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
                                     color = Color.White
                                 )

@@ -49,8 +49,16 @@ import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreCard
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.components.SectionHeader
+import com.qorehealth.android.ui.components.expressiveEnter
+import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
@@ -184,7 +192,12 @@ fun ActivityScreen(
                 }
             }
 
-            QoreCard(shape = RoundedCornerShape(30.dp), contentPadding = 20.dp) {
+            val animHeadlineSteps = rememberAnimatedInt(headlineSteps)
+            QoreCard(
+                modifier = Modifier.expressiveEnter(index = 0),
+                shape = RoundedCornerShape(30.dp),
+                contentPadding = 20.dp
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -202,7 +215,7 @@ fun ActivityScreen(
                         )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = FormatUtils.steps(headlineSteps),
+                                text = FormatUtils.steps(animHeadlineSteps),
                                 style = MaterialTheme.typography.displayMedium.copy(fontSize = 44.sp),
                                 color = colors.textPrimary
                             )
@@ -217,14 +230,22 @@ fun ActivityScreen(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                if (barData.isNotEmpty()) {
-                    ExpressiveBarChart(data = barData, height = 148.dp)
-                } else {
-                    Text(
-                        text = "No hourly breakdown provided for this record.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
+                AnimatedContent(
+                    targetState = state.activityRange,
+                    transitionSpec = {
+                        (fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), 0.96f)) togetherWith fadeOut(QoreMotion.effectsDefault(140))
+                    },
+                    label = "activityRangeChart"
+                ) { _ ->
+                    if (barData.isNotEmpty()) {
+                        ExpressiveBarChart(data = barData, height = 148.dp)
+                    } else {
+                        Text(
+                            text = "No hourly breakdown provided for this record.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
                 }
             }
         }
@@ -232,7 +253,9 @@ fun ActivityScreen(
         // Distinctive tonal stat trio
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .expressiveEnter(index = 1),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ActivityStatTile(
@@ -271,8 +294,13 @@ fun ActivityScreen(
         // Wavy daily goal progress card with scalloped trophy badge
         item {
             val goal = state.goals.dailySteps.coerceAtLeast(1)
-            val pct = ((activity.steps * 100) / goal).coerceAtMost(999)
-            QoreCard(containerColor = colors.heroCardBg, shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
+            val pct = rememberAnimatedInt(((activity.steps * 100) / goal).coerceAtMost(999))
+            QoreCard(
+                modifier = Modifier.expressiveEnter(index = 2),
+                containerColor = colors.heroCardBg,
+                shape = RoundedCornerShape(28.dp),
+                contentPadding = 18.dp
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier

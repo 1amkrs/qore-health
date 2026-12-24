@@ -63,6 +63,7 @@ import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
 import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.SectionHeader
+import com.qorehealth.android.ui.components.expressiveEnter
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.ThemeMode
@@ -112,6 +113,7 @@ fun MoreScreen(
         // Heart Health Spotlight
         item {
             QoreCard(
+                modifier = Modifier.expressiveEnter(index = 0),
                 containerColor = colors.cardTintedRose,
                 shape = ExpressiveShapes.HeroTopCard,
                 contentPadding = 18.dp,

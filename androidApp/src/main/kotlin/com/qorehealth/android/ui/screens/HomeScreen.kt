@@ -51,6 +51,9 @@ import com.qorehealth.android.ui.components.ExpressiveWavyCircularProgress
 import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.components.SectionHeader
+import com.qorehealth.android.ui.components.expressiveEnter
+import com.qorehealth.android.ui.components.expressiveHeartbeatPulse
+import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.InsightTone
@@ -151,11 +154,13 @@ fun HomeScreen(
         // HERO STEP CENTERPIECE — asymmetrical tonal container + wavy progress ring
         item {
             val steps = activity?.steps ?: 0
+            val animatedSteps = rememberAnimatedInt(steps)
             val goal = state.goals.dailySteps.coerceAtLeast(1)
             val progress = steps.toFloat() / goal.toFloat()
-            val pct = ((steps * 100) / goal).coerceAtMost(999)
+            val pct = rememberAnimatedInt(((steps * 100) / goal).coerceAtMost(999))
 
             QoreCard(
+                modifier = Modifier.expressiveEnter(index = 1),
                 containerColor = colors.heroCardBg,
                 shape = ExpressiveShapes.HeroTopCard,
                 contentPadding = 20.dp,
@@ -180,7 +185,7 @@ fun HomeScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = if (activity != null) FormatUtils.steps(steps) else "—",
+                            text = if (activity != null) FormatUtils.steps(animatedSteps) else "—",
                             style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp, lineHeight = 50.sp),
                             color = colors.heroCardText,
                             maxLines = 1
@@ -232,7 +237,8 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
+                    .height(IntrinsicSize.Min)
+                    .expressiveEnter(index = 2),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QoreCard(
@@ -264,7 +270,9 @@ fun HomeScreen(
                                     Icons.Rounded.Favorite,
                                     contentDescription = "Heart Health",
                                     tint = colors.heartAccent,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier
+                                        .size(19.dp)
+                                        .expressiveHeartbeatPulse(enabled = vitals?.avgHeartRateBpm != null)
                                 )
                             }
                             vitals?.restingHeartRateBpm?.let { rhr ->
@@ -404,6 +412,7 @@ fun HomeScreen(
         // SLEEP SUMMARY HERO
         item {
             QoreCard(
+                modifier = Modifier.expressiveEnter(index = 3),
                 containerColor = colors.cardTintedLavender,
                 shape = RoundedCornerShape(28.dp),
                 contentPadding = 16.dp,
@@ -462,7 +471,10 @@ fun HomeScreen(
                     val label = rec.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
                     BarDatum(label = label, value = rec.steps.toFloat(), highlight = idx == week.lastIndex)
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.expressiveEnter(index = 4),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     SectionHeader(
                         title = "This Week",
                         actionLabel = "Explore",

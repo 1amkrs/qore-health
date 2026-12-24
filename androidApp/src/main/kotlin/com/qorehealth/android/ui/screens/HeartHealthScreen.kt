@@ -44,7 +44,16 @@ import com.qorehealth.android.ui.components.EmptyStateCard
 import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
 import com.qorehealth.android.ui.components.ExpressiveHeartCurveChart
 import com.qorehealth.android.ui.components.QoreCard
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.components.expressiveEnter
+import com.qorehealth.android.ui.components.expressiveHeartbeatPulse
+import com.qorehealth.android.ui.components.rememberAnimatedInt
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
@@ -106,7 +115,9 @@ fun HeartHealthScreen(
 
         // Bold Hero BPM tonal card
         item {
+            val animAvg = rememberAnimatedInt(vitals.avgHeartRateBpm ?: 0)
             QoreCard(
+                modifier = Modifier.expressiveEnter(index = 0),
                 containerColor = colors.cardTintedRose,
                 shape = ExpressiveShapes.HeroTopCard,
                 contentPadding = 20.dp
@@ -124,7 +135,7 @@ fun HeartHealthScreen(
                         )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = vitals.avgHeartRateBpm?.toString() ?: "—",
+                                text = if (vitals.avgHeartRateBpm != null) animAvg.toString() else "—",
                                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 54.sp),
                                 color = colors.onCardRose
                             )
@@ -141,7 +152,8 @@ fun HeartHealthScreen(
                         modifier = Modifier
                             .size(66.dp)
                             .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.09f))
-                            .background(colors.heartAccent),
+                            .background(colors.heartAccent)
+                            .expressiveHeartbeatPulse(enabled = vitals.avgHeartRateBpm != null),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
@@ -164,7 +176,11 @@ fun HeartHealthScreen(
                 }
                 TimeRange.MONTH -> listOf("Start", "Mid", "Latest")
             }
-            QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
+            QoreCard(
+                modifier = Modifier.expressiveEnter(index = 1),
+                shape = RoundedCornerShape(28.dp),
+                contentPadding = 18.dp
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -174,14 +190,22 @@ fun HeartHealthScreen(
                     RangeStatChip("Max", vitals.maxHeartRateBpm?.let { "$it" } ?: "—", colors.surfaceContainer, colors.textPrimary)
                 }
                 Spacer(Modifier.height(14.dp))
-                if (values.size >= 2) {
-                    ExpressiveHeartCurveChart(values = values, labels = labels)
-                } else {
-                    Text(
-                        text = "More readings needed to draw your curve.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
+                AnimatedContent(
+                    targetState = state.heartRange,
+                    transitionSpec = {
+                        (fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), 0.96f)) togetherWith fadeOut(QoreMotion.effectsDefault(140))
+                    },
+                    label = "hrRangeChart"
+                ) { _ ->
+                    if (values.size >= 2) {
+                        ExpressiveHeartCurveChart(values = values, labels = labels)
+                    } else {
+                        Text(
+                            text = "More readings needed to draw your curve.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
                 }
             }
         }

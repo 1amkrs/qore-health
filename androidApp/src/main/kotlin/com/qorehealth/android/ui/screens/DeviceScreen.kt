@@ -64,6 +64,7 @@ import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.ScreenlessBandHero
 import com.qorehealth.android.ui.components.SectionHeader
+import com.qorehealth.android.ui.components.expressiveEnter
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.protocol.BleConnectionState
@@ -125,6 +126,7 @@ fun DeviceScreen(
         // Prominent Pebble Qore hero
         item {
             QoreCard(
+                modifier = Modifier.expressiveEnter(index = 0),
                 containerColor = colors.card,
                 shape = RoundedCornerShape(32.dp),
                 contentPadding = 22.dp
@@ -178,7 +180,12 @@ fun DeviceScreen(
         // Battery & Last Sync pair
         item {
             val battery = state.pairedDevice?.batteryPercent
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .expressiveEnter(index = 1),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 QoreCard(
                     modifier = Modifier.weight(1f),
                     containerColor = colors.cardTintedMint,
@@ -274,7 +281,12 @@ fun DeviceScreen(
 
         // Primary Find / Disconnect actions
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .expressiveEnter(index = 1),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Button(
                     onClick = { if (isScanning) onStopScan() else showPermissionDialog = true },
                     modifier = Modifier

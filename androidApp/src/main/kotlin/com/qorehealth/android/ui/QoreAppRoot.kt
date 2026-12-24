@@ -4,13 +4,18 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import com.qorehealth.android.ui.components.QoreMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -157,16 +162,32 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                             navController = navController,
                             startDestination = QoreDestination.HOME.route,
                             enterTransition = {
-                                fadeIn(tween(240)) + slideInHorizontally(tween(260)) { it / 16 }
+                                if (targetState.destination.route == ROUTE_HEART_HEALTH) {
+                                    fadeIn(QoreMotion.effectsEnter()) + slideInHorizontally(QoreMotion.spatialDefault()) { it / 4 }
+                                } else {
+                                    fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), initialScale = 0.96f)
+                                }
                             },
                             exitTransition = {
-                                fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 18 }
+                                if (targetState.destination.route == ROUTE_HEART_HEALTH) {
+                                    fadeOut(tween(180)) + slideOutHorizontally(QoreMotion.spatialDefault()) { -it / 6 }
+                                } else {
+                                    fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.98f)
+                                }
                             },
                             popEnterTransition = {
-                                fadeIn(tween(240)) + slideInHorizontally(tween(260)) { -it / 16 }
+                                if (initialState.destination.route == ROUTE_HEART_HEALTH) {
+                                    fadeIn(QoreMotion.effectsEnter()) + slideInHorizontally(QoreMotion.spatialDefault()) { -it / 6 }
+                                } else {
+                                    fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), initialScale = 0.96f)
+                                }
                             },
                             popExitTransition = {
-                                fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 18 }
+                                if (initialState.destination.route == ROUTE_HEART_HEALTH) {
+                                    fadeOut(tween(180)) + slideOutHorizontally(QoreMotion.spatialDefault()) { it / 4 }
+                                } else {
+                                    fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.98f)
+                                }
                             }
                         ) {
                             composable(QoreDestination.HOME.route) {
@@ -277,18 +298,23 @@ private fun FloatingExpressiveNavBar(
                 val selected = currentRoute == dest.route
                 val pillBg by animateColorAsState(
                     targetValue = if (selected) colors.accentPrimary else colors.surfaceHigh,
-                    animationSpec = tween(220),
+                    animationSpec = QoreMotion.effectsDefault(220),
                     label = "navPillBg"
                 )
                 val contentTint by animateColorAsState(
                     targetValue = if (selected) colors.onAccentPrimary else colors.textSecondary,
-                    animationSpec = tween(220),
+                    animationSpec = QoreMotion.effectsDefault(220),
                     label = "navTint"
                 )
                 val horizontalPad by animateDpAsState(
                     targetValue = if (selected) 16.dp else 10.dp,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    animationSpec = QoreMotion.spatialDefault(),
                     label = "navPad"
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.12f else 0.96f,
+                    animationSpec = QoreMotion.spatialDefault(),
+                    label = "navIconScale"
                 )
 
                 Box(
@@ -308,7 +334,12 @@ private fun FloatingExpressiveNavBar(
                             imageVector = dest.icon,
                             contentDescription = dest.label,
                             tint = contentTint,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier
+                                .size(21.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
                         )
                         Text(
                             text = dest.label,
