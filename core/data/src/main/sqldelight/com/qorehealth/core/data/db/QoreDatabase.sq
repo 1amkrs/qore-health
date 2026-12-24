@@ -1,0 +1,222 @@
+CREATE TABLE activity_record (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_iso TEXT NOT NULL,
+    timestamp_epoch_ms INTEGER NOT NULL,
+    time_zone_id TEXT NOT NULL,
+    steps INTEGER NOT NULL,
+    distance_meters REAL NOT NULL,
+    calories_kcal INTEGER NOT NULL,
+    active_minutes INTEGER NOT NULL,
+    hourly_steps_json TEXT NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE(date_iso, source)
+);
+
+CREATE TABLE workout_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL,
+    start_epoch_ms INTEGER NOT NULL,
+    duration_minutes INTEGER NOT NULL,
+    distance_meters REAL,
+    calories_kcal INTEGER,
+    avg_heart_rate_bpm INTEGER,
+    time_zone_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE(start_epoch_ms, source, title)
+);
+
+CREATE TABLE heart_rate_sample (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_iso TEXT NOT NULL,
+    timestamp_epoch_ms INTEGER NOT NULL,
+    time_zone_id TEXT NOT NULL,
+    bpm INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE(timestamp_epoch_ms, source)
+);
+
+CREATE TABLE vitals_summary (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_iso TEXT NOT NULL,
+    timestamp_epoch_ms INTEGER NOT NULL,
+    time_zone_id TEXT NOT NULL,
+    avg_hr_bpm INTEGER,
+    resting_hr_bpm INTEGER,
+    min_hr_bpm INTEGER,
+    max_hr_bpm INTEGER,
+    hrv_ms INTEGER,
+    spo2_percent INTEGER,
+    stress_score INTEGER,
+    source TEXT NOT NULL,
+    UNIQUE(date_iso, source)
+);
+
+CREATE TABLE sleep_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_iso TEXT NOT NULL,
+    start_epoch_ms INTEGER NOT NULL,
+    end_epoch_ms INTEGER NOT NULL,
+    time_zone_id TEXT NOT NULL,
+    total_duration_minutes INTEGER NOT NULL,
+    deep_minutes INTEGER,
+    light_minutes INTEGER,
+    rem_minutes INTEGER,
+    awake_minutes INTEGER,
+    sleep_score INTEGER,
+    stages_json TEXT NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE(date_iso, source)
+);
+
+CREATE TABLE sync_checkpoint (
+    device_address TEXT NOT NULL PRIMARY KEY,
+    last_sync_epoch_ms INTEGER NOT NULL,
+    last_sync_time_zone_id TEXT NOT NULL,
+    records_synced INTEGER NOT NULL,
+    status_message TEXT NOT NULL
+);
+
+CREATE INDEX idx_hr_date ON heart_rate_sample(date_iso, timestamp_epoch_ms);
+CREATE INDEX idx_activity_date ON activity_record(date_iso);
+CREATE INDEX idx_sleep_date ON sleep_session(date_iso);
+
+-- Activity queries
+selectActivities:
+SELECT * FROM activity_record
+WHERE (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY date_iso DESC;
+
+selectActivityForDate:
+SELECT * FROM activity_record
+WHERE date_iso = :dateIso AND (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY CASE source WHEN 'DEVICE_BLE' THEN 0 WHEN 'HEALTH_CONNECT' THEN 1 ELSE 2 END
+LIMIT 1;
+
+upsertActivity:
+INSERT OR REPLACE INTO activity_record(
+    id, date_iso, timestamp_epoch_ms, time_zone_id, steps,
+    distance_meters, calories_kcal, active_minutes, hourly_steps_json, source
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Workout queries
+selectWorkouts:
+SELECT * FROM workout_session
+WHERE (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY start_epoch_ms DESC;
+
+upsertWorkout:
+INSERT OR REPLACE INTO workout_session(
+    id, title, category, start_epoch_ms, duration_minutes,
+    distance_meters, calories_kcal, avg_heart_rate_bpm, time_zone_id, source
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Heart rate sample queries
+selectHeartRateSamplesForDate:
+SELECT * FROM heart_rate_sample
+WHERE date_iso = :dateIso AND (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY timestamp_epoch_ms ASC;
+
+selectAllHeartRateSamples:
+SELECT * FROM heart_rate_sample
+WHERE (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY timestamp_epoch_ms ASC;
+
+upsertHeartRateSample:
+INSERT OR REPLACE INTO heart_rate_sample(
+    id, date_iso, timestamp_epoch_ms, time_zone_id, bpm, source
+) VALUES (?, ?, ?, ?, ?, ?);
+
+-- Vitals queries
+selectVitalsSummaries:
+SELECT * FROM vitals_summary
+WHERE (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY date_iso DESC;
+
+selectVitalsForDate:
+SELECT * FROM vitals_summary
+WHERE date_iso = :dateIso AND (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY CASE source WHEN 'DEVICE_BLE' THEN 0 WHEN 'HEALTH_CONNECT' THEN 1 ELSE 2 END
+LIMIT 1;
+
+upsertVitalsSummary:
+INSERT OR REPLACE INTO vitals_summary(
+    id, date_iso, timestamp_epoch_ms, time_zone_id, avg_hr_bpm,
+    resting_hr_bpm, min_hr_bpm, max_hr_bpm, hrv_ms, spo2_percent, stress_score, source
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Sleep queries
+selectSleepSessions:
+SELECT * FROM sleep_session
+WHERE (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY date_iso DESC;
+
+selectSleepForDate:
+SELECT * FROM sleep_session
+WHERE date_iso = :dateIso AND (:includeDemo = 1 OR source != 'DEMO_FIXTURE')
+ORDER BY CASE source WHEN 'DEVICE_BLE' THEN 0 WHEN 'HEALTH_CONNECT' THEN 1 ELSE 2 END
+LIMIT 1;
+
+upsertSleepSession:
+INSERT OR REPLACE INTO sleep_session(
+    id, date_iso, start_epoch_ms, end_epoch_ms, time_zone_id, total_duration_minutes,
+    deep_minutes, light_minutes, rem_minutes, awake_minutes, sleep_score, stages_json, source
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Sync checkpoint queries
+selectLatestSyncCheckpoint:
+SELECT * FROM sync_checkpoint
+ORDER BY last_sync_epoch_ms DESC
+LIMIT 1;
+
+selectAllSyncCheckpoints:
+SELECT * FROM sync_checkpoint
+ORDER BY last_sync_epoch_ms DESC;
+
+upsertSyncCheckpoint:
+INSERT OR REPLACE INTO sync_checkpoint(
+    device_address, last_sync_epoch_ms, last_sync_time_zone_id, records_synced, status_message
+) VALUES (?, ?, ?, ?, ?);
+
+-- Counts & cleanup
+countDemoRecords:
+SELECT (
+    (SELECT COUNT(*) FROM activity_record WHERE source = 'DEMO_FIXTURE') +
+    (SELECT COUNT(*) FROM workout_session WHERE source = 'DEMO_FIXTURE') +
+    (SELECT COUNT(*) FROM heart_rate_sample WHERE source = 'DEMO_FIXTURE') +
+    (SELECT COUNT(*) FROM vitals_summary WHERE source = 'DEMO_FIXTURE') +
+    (SELECT COUNT(*) FROM sleep_session WHERE source = 'DEMO_FIXTURE')
+);
+
+countAllRecords:
+SELECT (
+    (SELECT COUNT(*) FROM activity_record) +
+    (SELECT COUNT(*) FROM workout_session) +
+    (SELECT COUNT(*) FROM heart_rate_sample) +
+    (SELECT COUNT(*) FROM vitals_summary) +
+    (SELECT COUNT(*) FROM sleep_session)
+);
+
+deleteDemoActivities:
+DELETE FROM activity_record WHERE source = 'DEMO_FIXTURE';
+deleteDemoWorkouts:
+DELETE FROM workout_session WHERE source = 'DEMO_FIXTURE';
+deleteDemoHeartRates:
+DELETE FROM heart_rate_sample WHERE source = 'DEMO_FIXTURE';
+deleteDemoVitals:
+DELETE FROM vitals_summary WHERE source = 'DEMO_FIXTURE';
+deleteDemoSleep:
+DELETE FROM sleep_session WHERE source = 'DEMO_FIXTURE';
+
+deleteAllActivities:
+DELETE FROM activity_record;
+deleteAllWorkouts:
+DELETE FROM workout_session;
+deleteAllHeartRates:
+DELETE FROM heart_rate_sample;
+deleteAllVitals:
+DELETE FROM vitals_summary;
+deleteAllSleep:
+DELETE FROM sleep_session;
+deleteAllCheckpoints:
+DELETE FROM sync_checkpoint;

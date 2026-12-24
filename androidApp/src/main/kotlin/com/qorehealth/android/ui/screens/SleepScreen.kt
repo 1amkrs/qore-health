@@ -1,0 +1,292 @@
+package com.qorehealth.android.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qorehealth.android.ui.FormatUtils
+import com.qorehealth.android.ui.QoreUiState
+import com.qorehealth.android.ui.components.BarDatum
+import com.qorehealth.android.ui.components.DemoModeBanner
+import com.qorehealth.android.ui.components.EmptyStateCard
+import com.qorehealth.android.ui.components.ExpressiveBarChart
+import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
+import com.qorehealth.android.ui.components.ExpressiveHypnogram
+import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.theme.ExpressiveShapes
+import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.TimeRange
+
+@Composable
+fun SleepScreen(
+    state: QoreUiState,
+    onSelectRange: (TimeRange) -> Unit,
+    onNavigateMore: () -> Unit,
+    onEnableDemoPreview: () -> Unit
+) {
+    val colors = QoreTheme.colors
+    val sleep = state.selectedSleep
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (state.demoModeEnabled) {
+            item { DemoModeBanner(onManageClick = onNavigateMore) }
+        }
+
+        item {
+            Text(
+                text = "Sleep",
+                style = MaterialTheme.typography.headlineLarge,
+                color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+
+        item {
+            ExpressiveConnectedButtonGroup(selected = state.sleepRange, onSelect = onSelectRange)
+        }
+
+        if (sleep == null) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Rounded.Bedtime,
+                    title = "No sleep sessions recorded",
+                    message = "Sleep duration, start/wake times, and stages (if reported by your device) will appear here once synced.",
+                    actionLabel = "Try Demo Preview",
+                    onAction = onEnableDemoPreview
+                )
+            }
+            return@LazyColumn
+        }
+
+        // Expressive Sleep Hero + Scalloped Sleep Score Badge (score only if present!)
+        item {
+            QoreCard(
+                containerColor = colors.heroCardBg,
+                shape = ExpressiveShapes.HeroTopCard,
+                contentPadding = 20.dp
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = FormatUtils.shortDate(sleep.date).uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.accentPrimary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = FormatUtils.durationHoursMinutes(sleep.totalDurationMinutes),
+                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp),
+                            color = colors.heroCardText
+                        )
+                        Text(
+                            text = "Total Sleep",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                            color = colors.heroCardSubtle
+                        )
+                    }
+                    sleep.sleepScore?.let { score ->
+                        val quality = when {
+                            score >= 85 -> "Good"
+                            score >= 70 -> "Fair"
+                            else -> "Rest"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(92.dp)
+                                .clip(ScallopCookieShape(lobes = 10, depthFraction = 0.08f))
+                                .background(colors.sleepDeep),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "$score",
+                                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = quality,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.sleepRange == TimeRange.DAY) {
+            if (sleep.stages.isNotEmpty()) {
+                item {
+                    QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
+                        ExpressiveHypnogram(
+                            segments = sleep.stages,
+                            startLabel = FormatUtils.timeOfDay(sleep.startEpochMs, sleep.timeZoneId),
+                            endLabel = FormatUtils.timeOfDay(sleep.endEpochMs, sleep.timeZoneId)
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StageLegendPill("Deep", colors.sleepDeep, Modifier.weight(1f))
+                            StageLegendPill("Light", colors.sleepLight, Modifier.weight(1f))
+                            StageLegendPill("REM", colors.sleepRem, Modifier.weight(1f))
+                            StageLegendPill("Awake", colors.sleepAwake, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            if (sleep.hasStageBreakdown) {
+                item {
+                    val total = sleep.totalDurationMinutes.coerceAtLeast(1)
+                    QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            sleep.deepMinutes?.let { SleepStageBarRow("Deep", it, total, colors.sleepDeep) }
+                            sleep.lightMinutes?.let { SleepStageBarRow("Light", it, total, colors.sleepLight) }
+                            sleep.remMinutes?.let { SleepStageBarRow("REM", it, total, colors.sleepRem) }
+                            sleep.awakeMinutes?.let { SleepStageBarRow("Awake", it, total, colors.sleepAwake) }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    QoreCard(containerColor = colors.cardTintedAmber, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.cautionAmber)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Stage breakdown omitted because this source did not transmit Deep/Light/REM intervals.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onCardAmber
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            item {
+                val subset = state.sleepSessions.take(if (state.sleepRange == TimeRange.WEEK) 7 else 30).reversed()
+                val bars = subset.mapIndexed { idx, s ->
+                    BarDatum(
+                        label = s.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                        value = s.totalDurationMinutes / 60f,
+                        highlight = idx == subset.lastIndex
+                    )
+                }
+                QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
+                    ExpressiveBarChart(
+                        data = bars,
+                        barColor = colors.sleepLight.copy(alpha = 0.55f),
+                        highlightColor = colors.sleepDeep,
+                        height = 156.dp
+                    )
+                }
+            }
+        }
+
+        item {
+            QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Sleep insights are informational only and never manufacture stages the wearable does not transmit.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StageLegendPill(label: String, color: Color, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = ExpressiveShapes.Pill,
+        color = QoreTheme.colors.surfaceContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(5.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = QoreTheme.colors.textPrimary, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun SleepStageBarRow(label: String, minutes: Int, totalMinutes: Int, barColor: Color) {
+    val colors = QoreTheme.colors
+    val fraction = (minutes.toFloat() / totalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val pct = (fraction * 100).toInt()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(barColor))
+            Spacer(Modifier.width(10.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            Text(FormatUtils.durationHoursMinutes(minutes), style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+            Spacer(Modifier.width(10.dp))
+            Text("$pct%", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(ExpressiveShapes.Pill)
+                .background(colors.surfaceContainer)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceAtLeast(0.03f))
+                    .height(10.dp)
+                    .clip(ExpressiveShapes.Pill)
+                    .background(barColor)
+            )
+        }
+    }
+}

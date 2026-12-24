@@ -1,0 +1,326 @@
+package com.qorehealth.android.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bloodtype
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qorehealth.android.ui.QoreUiState
+import com.qorehealth.android.ui.components.DemoModeBanner
+import com.qorehealth.android.ui.components.EmptyStateCard
+import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
+import com.qorehealth.android.ui.components.ExpressiveHeartCurveChart
+import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.theme.ExpressiveShapes
+import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.TimeRange
+
+@Composable
+fun HeartHealthScreen(
+    state: QoreUiState,
+    onBack: () -> Unit,
+    onSelectRange: (TimeRange) -> Unit,
+    onNavigateMore: () -> Unit,
+    onEnableDemoPreview: () -> Unit
+) {
+    val colors = QoreTheme.colors
+    val vitals = state.selectedVitals
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(
+                    onClick = onBack,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = colors.surfaceContainer,
+                        contentColor = colors.textPrimary
+                    )
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("Heart Health", style = MaterialTheme.typography.headlineLarge, color = colors.textPrimary)
+            }
+        }
+
+        if (state.demoModeEnabled) {
+            item { DemoModeBanner(onManageClick = onNavigateMore) }
+        }
+
+        item {
+            ExpressiveConnectedButtonGroup(selected = state.heartRange, onSelect = onSelectRange)
+        }
+
+        if (vitals == null) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Rounded.Favorite,
+                    title = "No heart metrics recorded",
+                    message = "Once verified BLE packets or Health Connect records arrive, heart rate, HRV, SpO₂, and stress trends appear here.",
+                    actionLabel = "Try Demo Preview",
+                    onAction = onEnableDemoPreview
+                )
+            }
+            return@LazyColumn
+        }
+
+        // Bold Hero BPM tonal card
+        item {
+            QoreCard(
+                containerColor = colors.cardTintedRose,
+                shape = ExpressiveShapes.HeroTopCard,
+                contentPadding = 20.dp
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "AVERAGE HEART RATE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.heartAccent
+                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = vitals.avgHeartRateBpm?.toString() ?: "—",
+                                style = MaterialTheme.typography.displayLarge.copy(fontSize = 54.sp),
+                                color = colors.onCardRose
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "bpm",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.heartAccent,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.09f))
+                            .background(colors.heartAccent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                }
+            }
+        }
+
+        // Prominent spline heart-rate curve card with Min / Avg / Max pill callouts
+        item {
+            val values = when (state.heartRange) {
+                TimeRange.DAY -> state.heartRateSamples.map { it.bpm.toFloat() }
+                TimeRange.WEEK -> state.vitalsSummaries.take(7).reversed().mapNotNull { it.avgHeartRateBpm?.toFloat() }
+                TimeRange.MONTH -> state.vitalsSummaries.take(30).reversed().mapNotNull { it.avgHeartRateBpm?.toFloat() }
+            }
+            val labels = when (state.heartRange) {
+                TimeRange.DAY -> listOf("12AM", "6AM", "12PM", "6PM", "12AM")
+                TimeRange.WEEK -> state.vitalsSummaries.take(7).reversed().map {
+                    it.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { c -> c.uppercase() }
+                }
+                TimeRange.MONTH -> listOf("Start", "Mid", "Latest")
+            }
+            QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    RangeStatChip("Min", vitals.minHeartRateBpm?.let { "$it" } ?: "—", colors.surfaceContainer, colors.textPrimary)
+                    RangeStatChip("Avg", vitals.avgHeartRateBpm?.let { "$it" } ?: "—", colors.cardTintedRose, colors.onCardRose)
+                    RangeStatChip("Max", vitals.maxHeartRateBpm?.let { "$it" } ?: "—", colors.surfaceContainer, colors.textPrimary)
+                }
+                Spacer(Modifier.height(14.dp))
+                if (values.size >= 2) {
+                    ExpressiveHeartCurveChart(values = values, labels = labels)
+                } else {
+                    Text(
+                        text = "At least two readings are required to plot a heart rate curve.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        }
+
+        // Distinct tonal sections: Resting / Max / HRV
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                VitalsTonalTile(
+                    icon = Icons.Rounded.Favorite,
+                    iconTint = colors.heartAccent,
+                    value = vitals.restingHeartRateBpm?.toString() ?: "—",
+                    unit = "bpm",
+                    label = "Resting HR",
+                    bg = colors.cardTintedRose,
+                    fg = colors.onCardRose,
+                    shape = ExpressiveShapes.AsymmetricStart,
+                    modifier = Modifier.weight(1f)
+                )
+                VitalsTonalTile(
+                    icon = Icons.Rounded.MonitorHeart,
+                    iconTint = colors.heartAccent,
+                    value = vitals.maxHeartRateBpm?.toString() ?: "—",
+                    unit = "bpm",
+                    label = "Max HR",
+                    bg = colors.cardTintedAmber,
+                    fg = colors.onCardAmber,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                VitalsTonalTile(
+                    icon = Icons.Rounded.Bloodtype,
+                    iconTint = colors.accentPrimary,
+                    value = vitals.hrvMs?.toString() ?: "—",
+                    unit = "ms",
+                    label = "HRV",
+                    bg = colors.cardTintedLavender,
+                    fg = colors.onCardLavender,
+                    shape = ExpressiveShapes.AsymmetricEnd,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // SpO2 & Stress
+        item {
+            val stressValue = vitals.stressScore?.let {
+                when (it) {
+                    in 0..29 -> "Low"
+                    in 30..59 -> "Mid"
+                    else -> "High"
+                }
+            } ?: "—"
+            val stressUnit = vitals.stressScore?.let { "($it)" } ?: ""
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                VitalsTonalTile(
+                    icon = Icons.Rounded.WaterDrop,
+                    iconTint = colors.distanceAccent,
+                    value = vitals.spo2Percent?.let { "$it%" } ?: "—",
+                    unit = "avg",
+                    label = "Blood Oxygen (SpO₂)",
+                    bg = colors.cardTintedSky,
+                    fg = colors.onCardSky,
+                    shape = RoundedCornerShape(26.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                VitalsTonalTile(
+                    icon = Icons.Rounded.SelfImprovement,
+                    iconTint = colors.accentPrimary,
+                    value = stressValue,
+                    unit = stressUnit,
+                    label = "Stress Level",
+                    bg = colors.cardTintedLavender,
+                    fg = colors.onCardLavender,
+                    shape = RoundedCornerShape(26.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Informational disclaimer banner
+        item {
+            QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Wellness awareness only — never a medical diagnosis. Consult a healthcare professional for clinical advice.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RangeStatChip(label: String, value: String, bg: Color, fg: Color) {
+    Surface(shape = ExpressiveShapes.Pill, color = bg) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("$label ", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.72f))
+            Text(value, style = MaterialTheme.typography.labelLarge, color = fg)
+        }
+    }
+}
+
+@Composable
+private fun VitalsTonalTile(
+    icon: ImageVector,
+    iconTint: Color,
+    value: String,
+    unit: String,
+    label: String,
+    bg: Color,
+    fg: Color,
+    shape: androidx.compose.ui.graphics.Shape,
+    modifier: Modifier = Modifier
+) {
+    QoreCard(modifier = modifier, containerColor = bg, shape = shape, contentPadding = 15.dp) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(iconTint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, color = fg, maxLines = 1)
+            if (unit.isNotEmpty()) {
+                Spacer(Modifier.width(3.dp))
+                Text(unit, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.72f), modifier = Modifier.padding(bottom = 4.dp))
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.75f))
+    }
+}

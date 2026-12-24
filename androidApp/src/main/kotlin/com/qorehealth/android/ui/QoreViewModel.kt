@@ -1,0 +1,357 @@
+package com.qorehealth.android.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.qorehealth.android.data.HealthConnectAvailability
+import com.qorehealth.android.data.HealthConnectBridge
+import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.HealthInsight
+import com.qorehealth.core.domain.model.HeartRateSample
+import com.qorehealth.core.domain.model.PairedDeviceInfo
+import com.qorehealth.core.domain.model.SleepSession
+import com.qorehealth.core.domain.model.SyncCheckpoint
+import com.qorehealth.core.domain.model.ThemeMode
+import com.qorehealth.core.domain.model.TimeRange
+import com.qorehealth.core.domain.model.UserGoals
+import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WorkoutSession
+import com.qorehealth.core.domain.repository.AppPreferencesRepository
+import com.qorehealth.core.domain.repository.HealthRepository
+import com.qorehealth.core.domain.usecase.GenerateHealthInsightsUseCase
+import com.qorehealth.core.protocol.BleConnectionState
+import com.qorehealth.core.protocol.BleDeviceTransport
+import com.qorehealth.core.protocol.BleError
+import com.qorehealth.core.protocol.BleScanResult
+import com.qorehealth.core.protocol.ProtocolVerificationStatus
+import com.qorehealth.core.protocol.QoreProtocolDecoder
+import com.qorehealth.core.protocol.RawBlePacket
+import com.qorehealth.core.protocol.RawGattCapture
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+data class QoreUiState(
+    val selectedDate: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
+    val activityRange: TimeRange = TimeRange.DAY,
+    val heartRange: TimeRange = TimeRange.DAY,
+    val sleepRange: TimeRange = TimeRange.DAY,
+    val demoModeEnabled: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val goals: UserGoals = UserGoals(),
+    val backgroundSyncEnabled: Boolean = true,
+    val activities: List<ActivityRecord> = emptyList(),
+    val selectedActivity: ActivityRecord? = null,
+    val workouts: List<WorkoutSession> = emptyList(),
+    val heartRateSamples: List<HeartRateSample> = emptyList(),
+    val vitalsSummaries: List<VitalsSummary> = emptyList(),
+    val selectedVitals: VitalsSummary? = null,
+    val sleepSessions: List<SleepSession> = emptyList(),
+    val selectedSleep: SleepSession? = null,
+    val insights: List<HealthInsight> = emptyList(),
+    val latestCheckpoint: SyncCheckpoint? = null,
+    val pairedDevice: PairedDeviceInfo? = null,
+    val bleConnectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
+    val bleScanResults: List<BleScanResult> = emptyList(),
+    val bleConnectedDevice: BleScanResult? = null,
+    val latestGattCapture: RawGattCapture? = null,
+    val rawPackets: List<RawBlePacket> = emptyList(),
+    val bleError: BleError? = null,
+    val isBluetoothEnabled: Boolean = false,
+    val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.NOT_VERIFIED,
+    val healthConnectAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
+    val recordCount: Int = 0,
+    val statusToast: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class QoreViewModel(
+    private val healthRepo: HealthRepository,
+    private val prefsRepo: AppPreferencesRepository,
+    private val bleTransport: BleDeviceTransport,
+    private val protocolDecoder: QoreProtocolDecoder,
+    healthConnectBridge: HealthConnectBridge
+) : ViewModel() {
+
+    private val _selectedDate = MutableStateFlow(
+        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    )
+    private val _activityRange = MutableStateFlow(TimeRange.DAY)
+    private val _heartRange = MutableStateFlow(TimeRange.DAY)
+    private val _sleepRange = MutableStateFlow(TimeRange.DAY)
+    private val _recordCount = MutableStateFlow(0)
+    private val _statusToast = MutableStateFlow<String?>(null)
+    private val healthConnectStatus = healthConnectBridge.checkAvailability()
+
+    private val activitiesFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
+        healthRepo.observeActivities(includeDemo = demo)
+    }
+    private val workoutsFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
+        healthRepo.observeWorkouts(includeDemo = demo)
+    }
+    private val vitalsFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
+        healthRepo.observeVitalsSummaries(includeDemo = demo)
+    }
+    private val sleepFlow = prefsRepo.demoModeEnabled.flatMapLatest { demo ->
+        healthRepo.observeSleepSessions(includeDemo = demo)
+    }
+    private val hrSamplesFlow = combine(prefsRepo.demoModeEnabled, _selectedDate) { demo, date ->
+        demo to date
+    }.flatMapLatest { (demo, date) ->
+        healthRepo.observeHeartRateSamples(date = date, includeDemo = demo)
+    }
+
+    private val healthDataFlow = combine(
+        activitiesFlow,
+        workoutsFlow,
+        vitalsFlow,
+        sleepFlow,
+        hrSamplesFlow
+    ) { activities, workouts, vitals, sleep, hrSamples ->
+        HealthBundle(activities, workouts, vitals, sleep, hrSamples)
+    }
+
+    private val prefsFlow = combine(
+        prefsRepo.demoModeEnabled,
+        prefsRepo.themeMode,
+        prefsRepo.userGoals,
+        prefsRepo.pairedDevice,
+        prefsRepo.backgroundSyncEnabled
+    ) { demo, theme, goals, paired, bgSync ->
+        PrefsBundle(demo, theme, goals, paired, bgSync)
+    }
+
+    private val bleFlow = combine(
+        bleTransport.connectionState,
+        bleTransport.scanResults,
+        bleTransport.connectedDevice,
+        bleTransport.latestGattCapture,
+        bleTransport.lastError
+    ) { state, results, connected, gatt, error ->
+        BleBundle(state, results, connected, gatt, error)
+    }
+
+    private val controlsFlow = combine(
+        _selectedDate,
+        _activityRange,
+        _heartRange,
+        _sleepRange,
+        _recordCount
+    ) { date, actRange, hrRange, slRange, count ->
+        ControlsBundle(date, actRange, hrRange, slRange, count)
+    }
+
+    val uiState: StateFlow<QoreUiState> = combine(
+        healthDataFlow,
+        prefsFlow,
+        bleFlow,
+        controlsFlow,
+        combine(
+            healthRepo.observeLatestSyncCheckpoint(),
+            bleTransport.packetLog,
+            bleTransport.isBluetoothEnabled,
+            _statusToast
+        ) { cp, packets, btEnabled, toast -> ExtraBundle(cp, packets, btEnabled, toast) }
+    ) { data, prefs, ble, controls, extra ->
+        val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
+            ?: data.activities.firstOrNull()
+        val selectedVitals = data.vitals.firstOrNull { it.date == controls.selectedDate }
+            ?: data.vitals.firstOrNull()
+        val selectedSleep = data.sleep.firstOrNull { it.date == controls.selectedDate }
+            ?: data.sleep.firstOrNull()
+
+        val insights = GenerateHealthInsightsUseCase(
+            todayActivity = selectedActivity,
+            recentActivities = data.activities,
+            latestVitals = selectedVitals,
+            latestSleep = selectedSleep,
+            goals = prefs.goals,
+            isDemoMode = prefs.demoMode
+        )
+
+        QoreUiState(
+            selectedDate = controls.selectedDate,
+            activityRange = controls.activityRange,
+            heartRange = controls.heartRange,
+            sleepRange = controls.sleepRange,
+            demoModeEnabled = prefs.demoMode,
+            themeMode = prefs.themeMode,
+            goals = prefs.goals,
+            backgroundSyncEnabled = prefs.bgSync,
+            activities = data.activities,
+            selectedActivity = selectedActivity,
+            workouts = data.workouts,
+            heartRateSamples = data.hrSamples,
+            vitalsSummaries = data.vitals,
+            selectedVitals = selectedVitals,
+            sleepSessions = data.sleep,
+            selectedSleep = selectedSleep,
+            insights = insights,
+            latestCheckpoint = extra.checkpoint,
+            pairedDevice = prefs.pairedDevice,
+            bleConnectionState = ble.connectionState,
+            bleScanResults = ble.scanResults,
+            bleConnectedDevice = ble.connectedDevice,
+            latestGattCapture = ble.gattCapture,
+            rawPackets = extra.packets,
+            bleError = ble.error,
+            isBluetoothEnabled = extra.btEnabled,
+            protocolStatus = protocolDecoder.status,
+            healthConnectAvailability = healthConnectStatus,
+            recordCount = controls.recordCount,
+            statusToast = extra.toast
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = QoreUiState(healthConnectAvailability = healthConnectStatus)
+    )
+
+    init {
+        refreshRecordCount()
+    }
+
+    fun selectDate(date: LocalDate) {
+        _selectedDate.value = date
+    }
+
+    fun setActivityRange(range: TimeRange) { _activityRange.value = range }
+    fun setHeartRange(range: TimeRange) { _heartRange.value = range }
+    fun setSleepRange(range: TimeRange) { _sleepRange.value = range }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { prefsRepo.setThemeMode(mode) }
+    }
+
+    fun setBackgroundSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setBackgroundSyncEnabled(enabled) }
+    }
+
+    fun updateGoals(goals: UserGoals) {
+        viewModelScope.launch {
+            prefsRepo.updateGoals(goals)
+            _statusToast.value = "Goals updated"
+        }
+    }
+
+    fun setDemoModeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                healthRepo.seedDemoFixturesIfEmpty()
+                _statusToast.value = "Demo Preview enabled — showing sample fixtures"
+            } else {
+                healthRepo.deleteDemoFixtures()
+                _statusToast.value = "Demo Preview disabled — sample fixtures removed"
+            }
+            prefsRepo.setDemoModeEnabled(enabled)
+            refreshRecordCount()
+        }
+    }
+
+    fun startBleScan() = bleTransport.startScan()
+    fun stopBleScan() = bleTransport.stopScan()
+    fun refreshBluetoothState() = bleTransport.refreshBluetoothState()
+    fun clearBleError() = bleTransport.clearError()
+
+    fun connectDevice(result: BleScanResult) {
+        bleTransport.connect(result)
+        viewModelScope.launch {
+            prefsRepo.setPairedDevice(
+                PairedDeviceInfo(
+                    name = result.name ?: "Unnamed BLE Device",
+                    address = result.address,
+                    protocolVerified = false
+                )
+            )
+        }
+    }
+
+    fun disconnectDevice() {
+        bleTransport.disconnect()
+    }
+
+    fun unpairDevice() {
+        bleTransport.disconnect()
+        viewModelScope.launch {
+            prefsRepo.setPairedDevice(null)
+            _statusToast.value = "Device unpaired locally"
+        }
+    }
+
+    fun readStandardDeviceInfo() {
+        bleTransport.readStandardInfoIfPresent()
+        _statusToast.value = "Reading standard SIG characteristics if available…"
+    }
+
+    fun exportGattDumpJson(): String? = bleTransport.exportLatestGattJson()
+
+    suspend fun exportHealthJson(): String =
+        healthRepo.exportAsJson(includeDemo = uiState.value.demoModeEnabled)
+
+    suspend fun exportHealthCsv(): String =
+        healthRepo.exportAsCsv(includeDemo = uiState.value.demoModeEnabled)
+
+    fun deleteAllData() {
+        viewModelScope.launch {
+            healthRepo.deleteAllHealthData()
+            prefsRepo.setDemoModeEnabled(false)
+            refreshRecordCount()
+            _statusToast.value = "All local health records deleted"
+        }
+    }
+
+    fun clearToast() {
+        _statusToast.value = null
+    }
+
+    private fun refreshRecordCount() {
+        viewModelScope.launch { _recordCount.value = healthRepo.getRecordCount() }
+    }
+
+    private data class HealthBundle(
+        val activities: List<ActivityRecord>,
+        val workouts: List<WorkoutSession>,
+        val vitals: List<VitalsSummary>,
+        val sleep: List<SleepSession>,
+        val hrSamples: List<HeartRateSample>
+    )
+
+    private data class PrefsBundle(
+        val demoMode: Boolean,
+        val themeMode: ThemeMode,
+        val goals: UserGoals,
+        val pairedDevice: PairedDeviceInfo?,
+        val bgSync: Boolean
+    )
+
+    private data class BleBundle(
+        val connectionState: BleConnectionState,
+        val scanResults: List<BleScanResult>,
+        val connectedDevice: BleScanResult?,
+        val gattCapture: RawGattCapture?,
+        val error: BleError?
+    )
+
+    private data class ControlsBundle(
+        val selectedDate: LocalDate,
+        val activityRange: TimeRange,
+        val heartRange: TimeRange,
+        val sleepRange: TimeRange,
+        val recordCount: Int
+    )
+
+    private data class ExtraBundle(
+        val checkpoint: SyncCheckpoint?,
+        val packets: List<RawBlePacket>,
+        val btEnabled: Boolean,
+        val toast: String?
+    )
+}

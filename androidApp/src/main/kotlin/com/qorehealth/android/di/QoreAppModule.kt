@@ -1,0 +1,43 @@
+package com.qorehealth.android.di
+
+import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.qorehealth.android.ble.AndroidBleManager
+import com.qorehealth.android.data.HealthConnectBridge
+import com.qorehealth.android.data.SharedPreferencesAppPrefs
+import com.qorehealth.android.ui.QoreViewModel
+import com.qorehealth.core.data.SqlDelightHealthRepository
+import com.qorehealth.core.data.db.QoreDatabase
+import com.qorehealth.core.domain.repository.AppPreferencesRepository
+import com.qorehealth.core.domain.repository.HealthRepository
+import com.qorehealth.core.protocol.BleDeviceTransport
+import com.qorehealth.core.protocol.QoreProtocolDecoder
+import com.qorehealth.core.protocol.UnverifiedPebbleQoreDecoder
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+val qoreAppModule = module {
+    single {
+        val driver = AndroidSqliteDriver(
+            schema = QoreDatabase.Schema,
+            context = androidContext(),
+            name = "qore_health.db"
+        )
+        QoreDatabase(driver)
+    }
+    single<HealthRepository> { SqlDelightHealthRepository(get()) }
+    single<AppPreferencesRepository> { SharedPreferencesAppPrefs(androidContext()) }
+    single<BleDeviceTransport> { AndroidBleManager(androidContext()) }
+    single<QoreProtocolDecoder> { UnverifiedPebbleQoreDecoder() }
+    single { HealthConnectBridge(androidContext()) }
+
+    viewModel {
+        QoreViewModel(
+            healthRepo = get(),
+            prefsRepo = get(),
+            bleTransport = get(),
+            protocolDecoder = get(),
+            healthConnectBridge = get()
+        )
+    }
+}

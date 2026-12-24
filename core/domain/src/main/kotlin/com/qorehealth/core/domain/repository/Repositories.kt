@@ -1,0 +1,57 @@
+package com.qorehealth.core.domain.repository
+
+import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.HealthExportBundle
+import com.qorehealth.core.domain.model.HeartRateSample
+import com.qorehealth.core.domain.model.PairedDeviceInfo
+import com.qorehealth.core.domain.model.SleepSession
+import com.qorehealth.core.domain.model.SyncCheckpoint
+import com.qorehealth.core.domain.model.ThemeMode
+import com.qorehealth.core.domain.model.UserGoals
+import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WorkoutSession
+import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
+
+interface HealthRepository {
+    fun observeActivities(includeDemo: Boolean): Flow<List<ActivityRecord>>
+    fun observeActivityForDate(date: LocalDate, includeDemo: Boolean): Flow<ActivityRecord?>
+    fun observeWorkouts(includeDemo: Boolean): Flow<List<WorkoutSession>>
+    fun observeHeartRateSamples(date: LocalDate, includeDemo: Boolean): Flow<List<HeartRateSample>>
+    fun observeVitalsSummaries(includeDemo: Boolean): Flow<List<VitalsSummary>>
+    fun observeVitalsForDate(date: LocalDate, includeDemo: Boolean): Flow<VitalsSummary?>
+    fun observeSleepSessions(includeDemo: Boolean): Flow<List<SleepSession>>
+    fun observeSleepForDate(date: LocalDate, includeDemo: Boolean): Flow<SleepSession?>
+    fun observeLatestSyncCheckpoint(): Flow<SyncCheckpoint?>
+
+    suspend fun upsertActivity(record: ActivityRecord)
+    suspend fun upsertWorkout(workout: WorkoutSession)
+    suspend fun upsertHeartRateSamples(samples: List<HeartRateSample>)
+    suspend fun upsertVitals(summary: VitalsSummary)
+    suspend fun upsertSleep(session: SleepSession)
+    suspend fun saveSyncCheckpoint(checkpoint: SyncCheckpoint)
+
+    suspend fun seedDemoFixturesIfEmpty()
+    suspend fun deleteDemoFixtures()
+    suspend fun deleteAllHealthData()
+
+    suspend fun buildExportBundle(includeDemo: Boolean): HealthExportBundle
+    suspend fun exportAsJson(includeDemo: Boolean): String
+    suspend fun exportAsCsv(includeDemo: Boolean): String
+    suspend fun getRecordCount(): Int
+}
+
+interface AppPreferencesRepository {
+    val demoModeEnabled: Flow<Boolean>
+    val themeMode: Flow<ThemeMode>
+    val userGoals: Flow<UserGoals>
+    val pairedDevice: Flow<PairedDeviceInfo?>
+    val backgroundSyncEnabled: Flow<Boolean>
+
+    suspend fun setDemoModeEnabled(enabled: Boolean)
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun updateGoals(goals: UserGoals)
+    suspend fun setPairedDevice(device: PairedDeviceInfo?)
+    suspend fun setBackgroundSyncEnabled(enabled: Boolean)
+    suspend fun clearAllPreferences()
+}

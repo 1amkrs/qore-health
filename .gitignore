@@ -1,0 +1,43 @@
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+**/build/
+*.apk
+*.aab
+*.dex
+*.class
+
+# Local machine configuration & secrets
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+google-services.json
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+Thumbs.db
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Logs & dumps
+*.log
+*.hprof
+bugreport_*.zip
+capture_*.json
+scan_*.jsonl
+gatt_dump.json
+notifications.jsonl
+
+# Python BLE probe virtual environment & cache
+tools/ble_probe/.venv/
+**/__pycache__/
+*.py[cod]
