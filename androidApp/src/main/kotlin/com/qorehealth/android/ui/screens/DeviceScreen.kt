@@ -116,14 +116,14 @@ fun DeviceScreen(
     ) {
         item {
             Text(
-                text = "Your Band",
+                text = "Device",
                 style = MaterialTheme.typography.headlineLarge,
                 color = colors.textPrimary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
 
-        // Prominent Pebble Qore hero
+        // Universal health device hero (shows actual Bluetooth name only after connecting)
         item {
             QoreCard(
                 modifier = Modifier.expressiveEnter(index = 0),
@@ -140,7 +140,7 @@ fun DeviceScreen(
                     Text(
                         text = state.bleConnectedDevice?.name
                             ?: state.pairedDevice?.name
-                            ?: "Pebble Qore",
+                            ?: "No device paired",
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.textPrimary
                     )
@@ -269,7 +269,7 @@ fun DeviceScreen(
                     Column {
                         Text("Ready to pair", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         Text(
-                            text = "Keep your Pebble Qore nearby and close the official app while connecting.",
+                            text = "Keep your device nearby and close any other companion app.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
@@ -309,7 +309,7 @@ fun DeviceScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (isScanning) "Stop Searching" else "Find My Band", style = MaterialTheme.typography.labelLarge)
+                    Text(if (isScanning) "Stop Searching" else "Find Devices", style = MaterialTheme.typography.labelLarge)
                 }
                 if (isConnected) {
                     OutlinedButton(
@@ -346,8 +346,8 @@ fun DeviceScreen(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
-                    title = "Refresh Band Info",
-                    subtitle = "Update battery and device details",
+                    title = "Refresh Info",
+                    subtitle = null,
                     index = 0,
                     totalCount = 6,
                     enabled = isConnected,
@@ -355,8 +355,8 @@ fun DeviceScreen(
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Code,
-                    title = "Band Details",
-                    subtitle = if (state.latestGattCapture != null) "Inspect features shared by your band" else "Available once connected",
+                    title = "Device Details",
+                    subtitle = null,
                     index = 1,
                     totalCount = 6,
                     enabled = state.latestGattCapture != null,
@@ -364,8 +364,8 @@ fun DeviceScreen(
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Share,
-                    title = "Share Diagnostic Log",
-                    subtitle = "Export connection info for support",
+                    title = "Share Diagnostics",
+                    subtitle = null,
                     index = 2,
                     totalCount = 6,
                     enabled = state.latestGattCapture != null,
@@ -373,18 +373,17 @@ fun DeviceScreen(
                         val dump = onExportGattJson() ?: return@ExpressiveGroupRow
                         DataExportHelper.shareTextFile(
                             context = context,
-                            fileName = "qore_band_diagnostics.json",
+                            fileName = "qore_device_diagnostics.json",
                             mimeType = "application/json",
                             content = dump,
-                            chooserTitle = "Share Diagnostic Log"
+                            chooserTitle = "Share Diagnostics"
                         )
                     }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Memory,
                     title = "Software Version",
-                    subtitle = "Checked when connected",
-                    trailingText = state.pairedDevice?.firmwareVersion ?: "Unknown",
+                    trailingText = state.pairedDevice?.firmwareVersion ?: "—",
                     index = 3,
                     totalCount = 6,
                     enabled = false
@@ -392,15 +391,13 @@ fun DeviceScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Info,
                     title = "Pairing Help",
-                    subtitle = "Quick tips if your band won't connect",
                     index = 4,
                     totalCount = 6,
                     onClick = { showHelpSheet = true }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.LinkOff,
-                    title = "Forget Band",
-                    subtitle = "Remove this band from your phone",
+                    title = "Forget Device",
                     index = 5,
                     totalCount = 6,
                     iconBgColor = colors.cardTintedRose,
@@ -418,7 +415,7 @@ fun DeviceScreen(
             onDismissRequest = { showPermissionDialog = false },
             title = { Text("Allow Nearby Devices") },
             text = {
-                Text("Qore Health uses Bluetooth to find and connect to your Pebble Qore. Nothing is tracked or sent anywhere.")
+                Text("Qore Health uses Bluetooth to find and connect your health device. Nothing leaves your phone.")
             },
             confirmButton = {
                 Button(
@@ -448,9 +445,9 @@ fun DeviceScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Pairing Help", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
-                Text("1. Close the official Pebble Qore app so your band is free to connect.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("2. Make sure Bluetooth is turned on and keep your band within a couple of meters.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-                Text("3. If it still doesn't show up, toggle Bluetooth off and back on, then try again.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("1. Close any other app connected to your device.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("2. Keep Bluetooth on and stay within a couple of meters.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Text("3. Toggle Bluetooth off and back on, then try again.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = { showHelpSheet = false },

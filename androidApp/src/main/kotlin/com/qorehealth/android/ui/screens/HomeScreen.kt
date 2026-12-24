@@ -489,8 +489,8 @@ fun HomeScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.Rounded.Watch,
-                    title = "Pair your Pebble Qore",
-                    message = "Connect your band in Device, or explore the app with sample data.",
+                    title = "Connect a device",
+                    message = "Pair any supported health band, watch, or ring — or explore with sample data.",
                     actionLabel = "Explore sample data",
                     onAction = onEnableDemoPreview
                 )

@@ -1,7 +1,11 @@
 package com.qorehealth.android.ui.theme
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +21,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -33,8 +39,9 @@ import com.qorehealth.core.domain.model.ThemeMode
 
 /**
  * Vibrant Material 3 Expressive semantic colour tokens.
- * Supports Android 12+ wallpaper-matched Dynamic Colour by default with a
- * high-chroma Electric Violet fallback palette.
+ * Uses Android 12+ wallpaper-matched Dynamic Colour when available, with a
+ * luminance guard guaranteeing Light Mode is always genuinely light and Dark Mode
+ * is always genuinely dark regardless of system UI mode.
  */
 data class QoreExtendedColors(
     val canvas: Color,
@@ -200,7 +207,7 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 @OptIn(ExperimentalTextApi::class)
-private fun robotoFlexDisplayFamily(
+private fun robotoFlexFamily(
     weight: Int,
     width: Float,
     grade: Int,
@@ -218,17 +225,14 @@ private fun robotoFlexDisplayFamily(
     )
 )
 
-private val NotoSansFamily = FontFamily(
-    Font(R.font.noto_sans_regular, FontWeight.Normal),
-    Font(R.font.noto_sans_medium, FontWeight.Medium),
-    Font(R.font.noto_sans_semibold, FontWeight.SemiBold),
-    Font(R.font.noto_sans_bold, FontWeight.Bold)
-)
-
+/**
+ * 100% Roboto Flex variable-font typography system:
+ * - Emphasized wide bold axes for Display, Headline, and Title styles.
+ * - Clean, balanced optical axes for Body and Label styles.
+ */
 private val QoreTypography = Typography(
-    // md.sys.typescale.emphasized — Roboto Flex variable font (wide, bold, expressive)
     displayLarge = TextStyle(
-        fontFamily = robotoFlexDisplayFamily(weight = 800, width = 115f, grade = 40, opticalSize = 52f),
+        fontFamily = robotoFlexFamily(weight = 800, width = 115f, grade = 40, opticalSize = 52f),
         fontSize = 52.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-1.6).sp,
@@ -236,7 +240,7 @@ private val QoreTypography = Typography(
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
-        fontFamily = robotoFlexDisplayFamily(weight = 800, width = 114f, grade = 35, opticalSize = 40f),
+        fontFamily = robotoFlexFamily(weight = 800, width = 114f, grade = 35, opticalSize = 40f),
         fontSize = 40.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-1.0).sp,
@@ -244,7 +248,7 @@ private val QoreTypography = Typography(
         fontFeatureSettings = "tnum"
     ),
     displaySmall = TextStyle(
-        fontFamily = robotoFlexDisplayFamily(weight = 750, width = 112f, grade = 30, opticalSize = 34f),
+        fontFamily = robotoFlexFamily(weight = 750, width = 112f, grade = 30, opticalSize = 34f),
         fontSize = 34.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.6).sp,
@@ -252,60 +256,59 @@ private val QoreTypography = Typography(
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
-        fontFamily = robotoFlexDisplayFamily(weight = 800, width = 116f, grade = 35, opticalSize = 30f),
+        fontFamily = robotoFlexFamily(weight = 800, width = 116f, grade = 35, opticalSize = 30f),
         fontSize = 30.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = (-0.5).sp,
         lineHeight = 34.sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = robotoFlexDisplayFamily(weight = 750, width = 114f, grade = 30, opticalSize = 26f),
+        fontFamily = robotoFlexFamily(weight = 750, width = 114f, grade = 30, opticalSize = 26f),
         fontSize = 26.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.3).sp,
         lineHeight = 30.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = robotoFlexDisplayFamily(weight = 700, width = 112f, grade = 25, opticalSize = 21f),
+        fontFamily = robotoFlexFamily(weight = 700, width = 112f, grade = 25, opticalSize = 21f),
         fontSize = 21.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.2).sp,
         lineHeight = 26.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = robotoFlexDisplayFamily(weight = 700, width = 108f, grade = 15, opticalSize = 16f),
+        fontFamily = robotoFlexFamily(weight = 700, width = 108f, grade = 15, opticalSize = 16f),
         fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.05).sp,
         lineHeight = 22.sp
     ),
-    // Noto Sans — crisp, highly legible body & UI labels
     bodyLarge = TextStyle(
-        fontFamily = NotoSansFamily,
+        fontFamily = robotoFlexFamily(weight = 500, width = 100f, grade = 0, opticalSize = 15f),
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
         lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = NotoSansFamily,
+        fontFamily = robotoFlexFamily(weight = 400, width = 100f, grade = 0, opticalSize = 13f),
         fontSize = 13.sp,
         fontWeight = FontWeight.Normal,
         lineHeight = 19.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = NotoSansFamily,
+        fontFamily = robotoFlexFamily(weight = 650, width = 104f, grade = 10, opticalSize = 14f),
         fontSize = 14.sp,
         fontWeight = FontWeight.Bold,
         lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = NotoSansFamily,
+        fontFamily = robotoFlexFamily(weight = 600, width = 102f, grade = 5, opticalSize = 12f),
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = NotoSansFamily,
+        fontFamily = robotoFlexFamily(weight = 600, width = 100f, grade = 0, opticalSize = 11f),
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         lineHeight = 14.sp
@@ -344,8 +347,16 @@ fun QoreHealthTheme(
     }
     val context = LocalContext.current
     val supportsDynamic = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     val baseScheme = if (supportsDynamic) {
-        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        val candidate = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        // Luminance guard: never allow a dark wallpaper scheme to leak into Light Mode or vice versa
+        val validContrast = if (isDark) {
+            candidate.background.luminance() < 0.5f
+        } else {
+            candidate.background.luminance() > 0.5f
+        }
+        if (validContrast) candidate else if (isDark) DarkColorScheme else LightColorScheme
     } else {
         if (isDark) DarkColorScheme else LightColorScheme
     }
@@ -357,8 +368,13 @@ fun QoreHealthTheme(
         } else {
             lerp(baseScheme.primaryContainer, baseScheme.primary, 0.08f)
         }
+        val safeCanvas = if (isDark) {
+            if (baseScheme.background.luminance() < 0.5f) baseScheme.background else DarkExtended.canvas
+        } else {
+            if (baseScheme.background.luminance() > 0.5f) baseScheme.background else LightExtended.canvas
+        }
         base.copy(
-            canvas = baseScheme.background,
+            canvas = safeCanvas,
             surfaceLow = baseScheme.surfaceContainerLow,
             surfaceContainer = baseScheme.surfaceContainer,
             surfaceHigh = baseScheme.surfaceContainerHigh,
@@ -387,10 +403,20 @@ fun QoreHealthTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val activity = view.context as? Activity ?: return@SideEffect
+            val window = activity.window
+            window.setBackgroundDrawable(ColorDrawable(extended.canvas.toArgb()))
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !isDark
                 isAppearanceLightNavigationBars = !isDark
+            }
+            if (activity is ComponentActivity) {
+                val barStyle = if (isDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                activity.enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
         }
     }

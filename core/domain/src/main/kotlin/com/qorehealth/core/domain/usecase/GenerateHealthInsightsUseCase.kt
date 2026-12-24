@@ -29,7 +29,7 @@ object GenerateHealthInsightsUseCase {
                 HealthInsight(
                     id = "no-data",
                     title = "All set when you are",
-                    message = "Pair your Pebble Qore in Device, or try sample data to look around first.",
+                    message = "Connect a device in Device, or try sample data to look around first.",
                     tone = InsightTone.INFO,
                     source = DataSource.DEVICE_BLE
                 )

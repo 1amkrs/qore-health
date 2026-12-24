@@ -1,6 +1,7 @@
 package com.qorehealth.android.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -16,8 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,12 +72,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.absoluteValue
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.FormatUtils
@@ -251,32 +255,87 @@ fun OnboardingScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WelcomePage() {
     val colors = QoreTheme.colors
-    val inf = rememberInfiniteTransition(label = "welcomeSpin")
+    val inf = rememberInfiniteTransition(label = "welcomeHero")
     val angle by inf.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(28000, easing = LinearEasing), RepeatMode.Restart),
         label = "spinAngle"
+    )
+    val bob by inf.animateFloat(
+        initialValue = -6f,
+        targetValue = 6f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bobOffset"
     )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Rotating scalloped expressive hero emblem
-        Box(modifier = Modifier.size(196.dp), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
+        // Subtle editorial brand pill
+        Surface(
+            shape = ExpressiveShapes.Pill,
+            color = colors.surfaceContainer
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.08f))
+                        .background(colors.accentPrimary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Q",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onAccentPrimary
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Qore Health",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textPrimary
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // Dimensional M3 Expressive shape collage hero
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(296.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // Soft outer ring offset for asymmetrical depth
+            Box(
+                modifier = Modifier
+                    .size(252.dp)
+                    .graphicsLayer {
+                        translationX = (-14).dp.toPx()
+                        translationY = 10.dp.toPx()
+                    }
+                    .clip(RoundedCornerShape(topStart = 96.dp, topEnd = 40.dp, bottomStart = 40.dp, bottomEnd = 96.dp))
+                    .background(colors.cardTintedLavender.copy(alpha = 0.72f))
+            )
+
+            // Rotating scalloped focal badge
+            Canvas(modifier = Modifier.size(214.dp)) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val maxR = minOf(cx, cy) * 0.94f
+                val maxR = minOf(cx, cy) * 0.96f
                 rotate(degrees = angle, pivot = Offset(cx, cy)) {
                     val path = Path()
                     val lobes = 10
@@ -289,50 +348,118 @@ private fun WelcomePage() {
                         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     path.close()
-                    drawPath(path, color = colors.heroCardBg)
+                    drawPath(path, color = colors.accentPrimary)
                 }
             }
-            Box(
-                modifier = Modifier
-                    .size(104.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentPrimary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Favorite,
-                    contentDescription = null,
-                    tint = colors.onAccentPrimary,
-                    modifier = Modifier.size(48.dp)
+
+            // Crisp custom vector pulse-wave inside hero badge
+            Canvas(modifier = Modifier.size(92.dp)) {
+                val w = size.width
+                val h = size.height
+                val pulse = Path().apply {
+                    moveTo(0f, h * 0.56f)
+                    lineTo(w * 0.22f, h * 0.56f)
+                    lineTo(w * 0.34f, h * 0.24f)
+                    lineTo(w * 0.50f, h * 0.78f)
+                    lineTo(w * 0.64f, h * 0.36f)
+                    lineTo(w * 0.76f, h * 0.56f)
+                    lineTo(w, h * 0.56f)
+                }
+                drawPath(
+                    path = pulse,
+                    color = colors.onAccentPrimary,
+                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
+
+            // Floating iconic badges (staggered bobbing, zero fake numbers)
+            FloatingIconBadge(
+                icon = Icons.Rounded.Favorite,
+                bg = colors.cardTintedRose,
+                fg = colors.heartAccent,
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 18.dp, top = 16.dp)
+                    .graphicsLayer { translationY = bob.dp.toPx() }
+            )
+            FloatingIconBadge(
+                icon = Icons.Rounded.Route,
+                bg = colors.cardTintedSky,
+                fg = colors.distanceAccent,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 14.dp, top = 34.dp)
+                    .graphicsLayer { translationY = (-bob * 0.85f).dp.toPx() }
+            )
+            FloatingIconBadge(
+                icon = Icons.Rounded.Bedtime,
+                bg = colors.cardTintedAmber,
+                fg = colors.calorieAccent,
+                shape = ScallopCookieShape(lobes = 8, depthFraction = 0.08f),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 26.dp, bottom = 14.dp)
+                    .graphicsLayer { translationY = (-bob * 0.7f).dp.toPx() }
+            )
+            FloatingIconBadge(
+                icon = Icons.Rounded.Lock,
+                bg = colors.cardTintedMint,
+                fg = colors.positiveGreen,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 22.dp, bottom = 22.dp)
+                    .graphicsLayer { translationY = (bob * 0.9f).dp.toPx() }
+            )
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(16.dp))
 
-        Text(
-            text = "Welcome to\nQore Health",
-            style = MaterialTheme.typography.displayMedium.copy(fontSize = 42.sp, lineHeight = 45.sp),
-            color = colors.textPrimary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Track. Understand. Improve.\nYour vibrant, private space for daily movement, heart health, and rest.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(24.dp))
+        // Bold left-aligned editorial headline with two-tone accent
+        Column {
+            Text(
+                text = buildAnnotatedString {
+                    append("Your health,\n")
+                    withStyle(SpanStyle(color = colors.accentPrimary)) {
+                        append("in one place.")
+                    }
+                },
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, lineHeight = 49.sp),
+                color = colors.textPrimary
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Steps, heart rate, and sleep — calm, vibrant, and completely private.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textSecondary
+            )
+        }
+    }
+}
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FeaturePill(Icons.Rounded.Route, "Steps", colors.cardTintedSky, colors.onCardSky)
-            FeaturePill(Icons.Rounded.Favorite, "Heart", colors.cardTintedRose, colors.onCardRose)
-            FeaturePill(Icons.Rounded.Bedtime, "Sleep", colors.cardTintedLavender, colors.onCardLavender)
-            FeaturePill(Icons.Rounded.Lock, "Private", colors.cardTintedMint, colors.onCardMint)
+@Composable
+private fun FloatingIconBadge(
+    icon: ImageVector,
+    bg: Color,
+    fg: Color,
+    shape: androidx.compose.ui.graphics.Shape,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.size(58.dp),
+        shape = shape,
+        color = bg,
+        shadowElevation = 4.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }
@@ -528,7 +655,7 @@ private fun ReadyPage(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Pair your Pebble Qore now, or take a quick tour with sample data first.",
+            text = "Pair a health band, watch, or ring now — or explore with sample data first.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary,
             textAlign = TextAlign.Center
@@ -545,7 +672,7 @@ private fun ReadyPage(
         ) {
             Icon(Icons.Rounded.Watch, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Pair my band", style = MaterialTheme.typography.labelLarge)
+            Text("Connect a device", style = MaterialTheme.typography.labelLarge)
         }
         Spacer(Modifier.height(10.dp))
         FilledTonalButton(
@@ -566,25 +693,6 @@ private fun ReadyPage(
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onStartEmpty) {
             Text("Start empty", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-        }
-    }
-}
-
-@Composable
-private fun FeaturePill(
-    icon: ImageVector,
-    label: String,
-    bg: Color,
-    fg: Color
-) {
-    Surface(shape = ExpressiveShapes.Pill, color = bg) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
         }
     }
 }

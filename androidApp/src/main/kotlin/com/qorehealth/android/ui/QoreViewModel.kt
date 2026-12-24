@@ -304,7 +304,7 @@ class QoreViewModel(
         viewModelScope.launch {
             prefsRepo.setPairedDevice(
                 PairedDeviceInfo(
-                    name = result.name ?: "Pebble Qore",
+                    name = result.name ?: "Health Device",
                     address = result.address,
                     protocolVerified = false
                 )

@@ -283,59 +283,74 @@ private fun FloatingExpressiveNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = QoreTheme.colors
+    val isDarkBar = colors.canvas.red * 0.299f + colors.canvas.green * 0.587f + colors.canvas.blue * 0.114f < 0.5f
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(34.dp),
-        color = colors.surfaceHigh,
-        shadowElevation = 6.dp
+        shape = RoundedCornerShape(30.dp),
+        color = if (isDarkBar) colors.surfaceHighest else colors.card,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = colors.textPrimary.copy(alpha = if (isDarkBar) 0.08f else 0.06f)
+        ),
+        shadowElevation = 10.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             QoreDestination.entries.forEach { dest ->
                 val selected = currentRoute == dest.route
                 val pillBg by animateColorAsState(
-                    targetValue = if (selected) colors.accentPrimary else colors.surfaceHigh,
+                    targetValue = if (selected) colors.accentPrimary else colors.card.copy(alpha = 0f),
                     animationSpec = QoreMotion.effectsDefault(220),
                     label = "navPillBg"
                 )
-                val contentTint by animateColorAsState(
+                val iconTint by animateColorAsState(
                     targetValue = if (selected) colors.onAccentPrimary else colors.textSecondary,
                     animationSpec = QoreMotion.effectsDefault(220),
-                    label = "navTint"
+                    label = "navIconTint"
                 )
-                val horizontalPad by animateDpAsState(
-                    targetValue = if (selected) 16.dp else 10.dp,
+                val labelTint by animateColorAsState(
+                    targetValue = if (selected) colors.textPrimary else colors.textSecondary,
+                    animationSpec = QoreMotion.effectsDefault(220),
+                    label = "navLabelTint"
+                )
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (selected) 56.dp else 36.dp,
                     animationSpec = QoreMotion.spatialDefault(),
-                    label = "navPad"
+                    label = "navIndicatorW"
                 )
                 val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.12f else 0.96f,
+                    targetValue = if (selected) 1.08f else 0.94f,
                     animationSpec = QoreMotion.spatialDefault(),
                     label = "navIconScale"
                 )
 
-                Box(
+                Column(
                     modifier = Modifier
-                        .clip(ExpressiveShapes.Pill)
-                        .background(pillBg)
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = { onSelect(dest.route) }
                         )
-                        .padding(horizontal = horizontalPad, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = indicatorWidth, height = 32.dp)
+                            .clip(ExpressiveShapes.Pill)
+                            .background(pillBg),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = dest.icon,
                             contentDescription = dest.label,
-                            tint = contentTint,
+                            tint = iconTint,
                             modifier = Modifier
                                 .size(21.dp)
                                 .graphicsLayer {
@@ -343,16 +358,18 @@ private fun FloatingExpressiveNavBar(
                                     scaleY = iconScale
                                 }
                         )
-                        Text(
-                            text = dest.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
-                            ),
-                            color = contentTint,
-                            maxLines = 1
-                        )
                     }
+                    Text(
+                        text = dest.label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = labelTint,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
                 }
             }
         }

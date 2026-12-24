@@ -200,7 +200,7 @@ fun MoreScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusMiniChip(
                         icon = Icons.Rounded.Watch,
-                        label = if (isConnected) "Band connected" else "No band yet",
+                        label = if (isConnected) "Connected" else "Offline",
                         bg = if (isConnected) colors.cardTintedMint else colors.card.copy(alpha = 0.72f),
                         fg = if (isConnected) colors.onCardMint else colors.heroCardText
                     )
@@ -238,7 +238,7 @@ fun MoreScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Heart Health", style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp), color = colors.onCardRose)
-                        Text("Heart rate, HRV, SpO₂ & stress trends", style = MaterialTheme.typography.bodyMedium, color = colors.onCardRose.copy(alpha = 0.8f))
+                        Text("BPM, HRV, SpO₂, stress", style = MaterialTheme.typography.bodyMedium, color = colors.onCardRose.copy(alpha = 0.8f))
                     }
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onCardRose)
                 }
@@ -277,7 +277,6 @@ fun MoreScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Wallpaper match", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                                 ColorSwatchDot(colors.accentPrimary)
                                 ColorSwatchDot(colors.heartAccent)
                                 ColorSwatchDot(colors.distanceAccent)
@@ -294,11 +293,6 @@ fun MoreScreen(
         // EXPERIENCE & GOALS
         item { SettingsSectionLabel("EXPERIENCE & GOALS") }
         item {
-            val healthConnectLabel = when (state.healthConnectAvailability) {
-                HealthConnectAvailability.AVAILABLE -> "Ready to connect"
-                HealthConnectAvailability.UPDATE_REQUIRED -> "Update needed"
-                HealthConnectAvailability.UNAVAILABLE -> "Not on this phone"
-            }
             Column(
                 modifier = Modifier.expressiveEnter(index = 3),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -306,7 +300,6 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
-                    subtitle = "${FormatUtils.steps(state.goals.dailySteps)} steps · ${state.goals.dailyActiveMinutes}m active · ${state.goals.dailySleepMinutes / 60}h sleep",
                     index = 0,
                     totalCount = 5,
                     onClick = { showGoalsSheet = true }
@@ -314,7 +307,6 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
                     title = "Auto Sync",
-                    subtitle = "Keep your stats fresh in the background",
                     index = 1,
                     totalCount = 5,
                     trailingContent = {
@@ -324,32 +316,32 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.HealthAndSafety,
                     title = "Health Connect",
-                    subtitle = healthConnectLabel,
                     index = 2,
                     totalCount = 5,
                     iconBgColor = colors.cardTintedMint,
                     iconTint = colors.positiveGreen,
                     trailingContent = {
-                        if (state.healthConnectAvailability == HealthConnectAvailability.AVAILABLE) {
-                            Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedMint) {
-                                Text(
-                                    text = "Ready",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onCardMint,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                        Surface(shape = ExpressiveShapes.Pill, color = if (state.healthConnectAvailability == HealthConnectAvailability.AVAILABLE) colors.cardTintedMint else colors.surfaceContainer) {
+                            Text(
+                                text = when (state.healthConnectAvailability) {
+                                    HealthConnectAvailability.AVAILABLE -> "Ready"
+                                    HealthConnectAvailability.UPDATE_REQUIRED -> "Update"
+                                    HealthConnectAvailability.UNAVAILABLE -> "Unavailable"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.healthConnectAvailability == HealthConnectAvailability.AVAILABLE) colors.onCardMint else colors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Science,
                     title = "Sample Data",
-                    subtitle = "Explore with example activity & sleep stats",
                     index = 3,
                     totalCount = 5,
-                    iconBgColor = colors.cardTintedAmber,
-                    iconTint = colors.cautionAmber,
+                    iconBgColor = colors.cardTintedLavender,
+                    iconTint = colors.accentPrimary,
                     trailingContent = {
                         ExpressiveSwitch(checked = state.demoModeEnabled, onCheckedChange = onToggleDemoMode)
                     }
@@ -357,7 +349,6 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "Welcome Tour",
-                    subtitle = "Replay the intro & setup flow",
                     index = 4,
                     totalCount = 5,
                     onClick = onReplayOnboarding
@@ -375,7 +366,7 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Download,
                     title = "Export Backup",
-                    subtitle = "Save a full copy of your history (JSON)",
+                    trailingText = "JSON",
                     index = 0,
                     totalCount = 4,
                     iconBgColor = colors.cardTintedSky,
@@ -395,7 +386,7 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.TableChart,
                     title = "Export Spreadsheet",
-                    subtitle = "Save a simple summary (CSV)",
+                    trailingText = "CSV",
                     index = 1,
                     totalCount = 4,
                     iconBgColor = colors.cardTintedSky,
@@ -414,8 +405,7 @@ fun MoreScreen(
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Lock,
-                    title = "Privacy Promise",
-                    subtitle = "No account · Always stays on your phone",
+                    title = "Privacy",
                     index = 2,
                     totalCount = 4,
                     iconBgColor = colors.cardTintedMint,
@@ -425,7 +415,7 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.SystemUpdate,
                     title = "Check for updates",
-                    subtitle = "Current version ${BuildConfig.VERSION_NAME}",
+                    trailingText = "v${BuildConfig.VERSION_NAME}",
                     index = 3,
                     totalCount = 4,
                     iconBgColor = colors.cardTintedLavender,
@@ -458,10 +448,7 @@ fun MoreScreen(
                         Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = colors.heartAccent, modifier = Modifier.size(21.dp))
                     }
                     Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Delete All Data", style = MaterialTheme.typography.titleMedium, color = colors.onCardRose)
-                        Text("Clear everything saved on this phone", style = MaterialTheme.typography.bodyMedium, color = colors.onCardRose.copy(alpha = 0.78f))
-                    }
+                    Text("Delete All Data", style = MaterialTheme.typography.titleMedium, color = colors.onCardRose, modifier = Modifier.weight(1f))
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onCardRose)
                 }
             }

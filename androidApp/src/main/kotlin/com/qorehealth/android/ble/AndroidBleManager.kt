@@ -146,7 +146,7 @@ class AndroidBleManager(
                 _connectionState.value = BleConnectionState.ERROR
                 _lastError.value = BleError(
                     code = "GATT_STATUS_$status",
-                    message = "Couldn't connect to your band. Close the official Pebble Qore app, keep your band nearby, and try again."
+                    message = "Couldn't connect to this device. Keep it nearby, close its companion app, and try again."
                 )
                 return
             }
@@ -281,7 +281,7 @@ class AndroidBleManager(
             return
         }
         if (!btAdapter.isEnabled) {
-            _lastError.value = BleError("BT_DISABLED", "Bluetooth is turned off. Enable Bluetooth to scan for your Pebble Qore.")
+            _lastError.value = BleError("BT_DISABLED", "Bluetooth is turned off. Turn it on to find nearby devices.")
             return
         }
         if (!hasScanPermission()) {
