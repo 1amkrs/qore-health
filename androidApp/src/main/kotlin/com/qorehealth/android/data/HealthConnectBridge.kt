@@ -400,8 +400,8 @@ class HealthConnectBridge(private val context: Context) {
                 succeededQueries++
                 if (trunc) anyTruncated = true
                 recs.forEach { rec ->
-                    val pct = rec.percentage.value.roundToInt()
-                    if (pct in 70..100) {
+                    val pct = HealthMath.normalizeSpo2Percent(rec.percentage.value)
+                    if (pct != null) {
                         spo2RawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += pct
                     }
                 }
@@ -414,8 +414,8 @@ class HealthConnectBridge(private val context: Context) {
                 succeededQueries++
                 if (trunc) anyTruncated = true
                 recs.forEach { rec ->
-                    val ms = rec.heartRateVariabilityMillis.roundToInt()
-                    if (ms in 1..300) {
+                    val ms = HealthMath.normalizeHrvMillis(rec.heartRateVariabilityMillis)
+                    if (ms != null) {
                         hrvRawByDate.getOrPut(toKDate(rec.time)) { mutableListOf() } += ms
                     }
                 }
@@ -457,14 +457,14 @@ class HealthConnectBridge(private val context: Context) {
                         return total.takeIf { it > 0 }
                     }
 
-                    val deep = sumStageMinutes(SleepStageType.DEEP)
-                    val light = sumStageMinutes(SleepStageType.LIGHT)
-                    val rem = sumStageMinutes(SleepStageType.REM)
-                    val awake = sumStageMinutes(SleepStageType.AWAKE)
                     val rawSpanMin = Duration.between(rec.startTime, rec.endTime).toMinutes().toInt().coerceAtLeast(1)
+                    val deep = sumStageMinutes(SleepStageType.DEEP)?.coerceAtMost(rawSpanMin)
+                    val light = sumStageMinutes(SleepStageType.LIGHT)?.coerceAtMost(rawSpanMin)
+                    val rem = sumStageMinutes(SleepStageType.REM)?.coerceAtMost(rawSpanMin)
+                    val awake = sumStageMinutes(SleepStageType.AWAKE)?.coerceAtMost(rawSpanMin)
                     val asleepSum = (deep ?: 0) + (light ?: 0) + (rem ?: 0)
                     val totalAsleepMin = when {
-                        asleepSum > 0 -> asleepSum
+                        asleepSum > 0 -> asleepSum.coerceAtMost(rawSpanMin)
                         awake != null && rawSpanMin > awake -> rawSpanMin - awake
                         else -> rawSpanMin
                     }
@@ -522,6 +522,10 @@ class HealthConnectBridge(private val context: Context) {
                 ?.map { HourlySteps(it.key, it.value) }
                 ?: emptyList()
             val daySteps = (stepsByDate[date] ?: 0L).toInt()
+            val normalizedDist = HealthMath.normalizeDistanceMeters(
+                rawMeters = distanceByDate[date] ?: 0.0,
+                stepsForDay = daySteps
+            )
             val rawKcal = chosenCaloriesByDate[date] ?: 0.0
             val normalizedKcal = HealthMath.normalizeEnergyToKcal(
                 rawKcal = rawKcal,
@@ -535,7 +539,7 @@ class HealthConnectBridge(private val context: Context) {
                     timeZoneId = tz.id,
                     date = date,
                     steps = daySteps,
-                    distanceMeters = distanceByDate[date] ?: 0.0,
+                    distanceMeters = normalizedDist,
                     caloriesKcal = normalizedKcal.roundToInt(),
                     activeMinutes = activeMinutesByDate[date] ?: 0,
                     hourlyBreakdown = hourly,

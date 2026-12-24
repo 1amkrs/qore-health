@@ -330,7 +330,7 @@ class SqlDelightHealthRepository(
         bundle.activities.forEach { a ->
             sb.appendLine(
                 "activity,${a.date},${a.timestampEpochMs},${a.timeZoneId},${a.source}," +
-                    "${a.steps} steps,${"%.0f".format(a.distanceMeters)} m,${a.caloriesKcal} kcal / ${a.activeMinutes} min"
+                    "${a.steps} steps,${a.distanceMeters.toLong()} m,${a.caloriesKcal} kcal / ${a.activeMinutes} min"
             )
         }
         bundle.vitalsSummaries.forEach { v ->

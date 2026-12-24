@@ -145,4 +145,23 @@ class HealthMathTest {
         // Low active burn with few steps is not artificially scaled up
         assertEquals(2.0, HealthMath.normalizeEnergyToKcal(2.0, stepsForDay = 50, isTotalCalories = false), 0.01)
     }
+
+    @Test
+    fun normalizeDistanceSpo2AndHrvFixWriterUnitMistakes() {
+        // Distance km vs m
+        assertEquals(5200.0, HealthMath.normalizeDistanceMeters(5.2, stepsForDay = 6500), 0.01)
+        assertEquals(5200.0, HealthMath.normalizeDistanceMeters(5_200_000.0, stepsForDay = 6500), 0.01)
+        assertEquals(5200.0, HealthMath.normalizeDistanceMeters(5200.0, stepsForDay = 6500), 0.01)
+        assertEquals(20.0, HealthMath.normalizeDistanceMeters(20.0, stepsForDay = 30), 0.01)
+
+        // SpO2 fraction vs %
+        assertEquals(98, HealthMath.normalizeSpo2Percent(0.98))
+        assertEquals(98, HealthMath.normalizeSpo2Percent(98.0))
+        assertEquals(null, HealthMath.normalizeSpo2Percent(12.0))
+
+        // HRV seconds vs ms
+        assertEquals(45, HealthMath.normalizeHrvMillis(0.045))
+        assertEquals(45, HealthMath.normalizeHrvMillis(45.0))
+        assertEquals(null, HealthMath.normalizeHrvMillis(900.0))
+    }
 }

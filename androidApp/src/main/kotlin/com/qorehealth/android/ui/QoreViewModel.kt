@@ -367,6 +367,7 @@ class QoreViewModel(
 
     fun unpairDevice() {
         bleTransport.disconnect()
+        bleTransport.clearError()
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
             showToast("Device removed", ToastTone.INFO)
@@ -461,7 +462,8 @@ class QoreViewModel(
                 val shortUuid = ch.uuid.lowercase()
                 val hex = ch.readValueHex
                 if (shortUuid.startsWith("00002a19-") && hex != null) {
-                    val firstByte = hex.trim().split(" ").firstOrNull()?.toIntOrNull(16)
+                    val clean = hex.trim().replace(" ", "")
+                    val firstByte = if (clean.length >= 2) clean.substring(0, 2).toIntOrNull(16) else null
                     if (firstByte != null && firstByte in 0..100) battery = firstByte
                 }
                 if (shortUuid.startsWith("00002a26-") && !ch.readValueUtf8.isNullOrBlank()) {

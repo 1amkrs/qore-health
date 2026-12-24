@@ -163,4 +163,34 @@ object HealthMath {
         if (!isTotalCalories && stepsForDay >= 500 && rawKcal in 0.01..5.0) return rawKcal * 1_000.0
         return rawKcal
     }
+
+    /**
+     * Guards against third-party Health Connect writers confusing meters and kilometers (1,000x off).
+     */
+    fun normalizeDistanceMeters(rawMeters: Double, stepsForDay: Int): Double {
+        if (!rawMeters.isFinite() || rawMeters <= 0.0) return 0.0
+        if (rawMeters >= 200_000.0) return rawMeters / 1_000.0
+        if (stepsForDay >= 1_000 && rawMeters in 0.1..50.0) return rawMeters * 1_000.0
+        return rawMeters
+    }
+
+    /**
+     * Guards against SpO2 written as a 0.0..1.0 fraction instead of 0..100%.
+     */
+    fun normalizeSpo2Percent(rawValue: Double): Int? {
+        if (!rawValue.isFinite() || rawValue <= 0.0) return null
+        val pct = if (rawValue in 0.70..1.0) rawValue * 100.0 else rawValue
+        val rounded = pct.roundToInt()
+        return rounded.takeIf { it in 70..100 }
+    }
+
+    /**
+     * Guards against HRV RMSSD written in seconds (0.01..0.35) instead of milliseconds.
+     */
+    fun normalizeHrvMillis(rawValue: Double): Int? {
+        if (!rawValue.isFinite() || rawValue <= 0.0) return null
+        val ms = if (rawValue in 0.005..0.35) rawValue * 1_000.0 else rawValue
+        val rounded = ms.roundToInt()
+        return rounded.takeIf { it in 1..300 }
+    }
 }

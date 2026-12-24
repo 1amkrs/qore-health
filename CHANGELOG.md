@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.7 (2026-12-25)
+
+### Proactive Unit & Integrity Audit Fixes
+- **Distance, SpO2, and HRV unit guards:** Added `normalizeDistanceMeters` (km vs m), `normalizeSpo2Percent` (`0.98` fraction vs `98%`), and `normalizeHrvMillis` (seconds vs ms) to catch third-party Health Connect writer unit mistakes automatically.
+- **Sleep overlap cap:** Clamped stage sums and asleep duration to the recorded session span so overlapping stage intervals inside a single session never inflate sleep duration.
+- **BLE Battery parsing fix:** Fixed multi-byte hex parsing (`formatBytesHex` outputs unspaced hex, so `split(" ")` previously failed on 2+ byte payloads). Also cleared BLE error state on unpair.
+- **CSV locale safety:** Removed locale-dependent `"%.0f".format(...)` in CSV export.
+- **Expanded kcal goal slider:** Raised the daily kcal goal slider ceiling from `1,200` to `4,000 kcal` with thousands formatting so both Active and Total calorie users can set realistic targets.
+
 ## v0.2.6 (2026-12-25)
 
 ### Fixes

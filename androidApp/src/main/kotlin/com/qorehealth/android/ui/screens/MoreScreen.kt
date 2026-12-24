@@ -544,7 +544,7 @@ fun MoreScreen(
         var name by remember { mutableStateOf(state.goals.userName) }
         var stepGoal by remember { mutableFloatStateOf(state.goals.dailySteps.toFloat().coerceIn(3_000f, 20_000f)) }
         var activeMin by remember { mutableFloatStateOf(state.goals.dailyActiveMinutes.toFloat().coerceIn(15f, 120f)) }
-        var calorieGoal by remember { mutableFloatStateOf(state.goals.dailyCaloriesKcal.toFloat().coerceIn(200f, 1_200f)) }
+        var calorieGoal by remember { mutableFloatStateOf(state.goals.dailyCaloriesKcal.toFloat().coerceIn(200f, 4_000f)) }
         var sleepHrs by remember { mutableIntStateOf((state.goals.dailySleepMinutes / 60).coerceIn(6, 9)) }
 
         ModalBottomSheet(
@@ -596,12 +596,12 @@ fun MoreScreen(
                     onChange = { activeMin = it }
                 )
 
-                val roundedKcal = (calorieGoal / 25f).roundToInt() * 25
+                val roundedKcal = (calorieGoal / 50f).roundToInt() * 50
                 GoalSliderRow(
-                    label = "Calories burned",
-                    valueText = "$roundedKcal kcal",
+                    label = "Daily kcal goal",
+                    valueText = "${FormatUtils.steps(roundedKcal)} kcal",
                     value = calorieGoal,
-                    range = 200f..1_200f,
+                    range = 200f..4_000f,
                     accent = colors.calorieAccent,
                     onChange = { calorieGoal = it }
                 )
