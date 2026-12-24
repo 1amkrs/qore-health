@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -78,6 +79,7 @@ fun MoreScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
+    onReplayOnboarding: () -> Unit,
     onExportJson: suspend () -> String,
     onExportCsv: suspend () -> String,
     onDeleteAllData: () -> Unit
@@ -91,7 +93,7 @@ fun MoreScreen(
     var showPrivacySheet by remember { mutableStateOf(false) }
 
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val prefCount = if (supportsDynamic) 5 else 4
+    val prefCount = if (supportsDynamic) 6 else 5
 
     LazyColumn(
         modifier = Modifier
@@ -202,9 +204,17 @@ fun MoreScreen(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
                     subtitle = "${FormatUtils.steps(state.goals.dailySteps)} steps · ${state.goals.dailySleepMinutes / 60}h sleep",
-                    index = idx,
+                    index = idx++,
                     totalCount = prefCount,
                     onClick = { showGoalsSheet = true }
+                )
+                ExpressiveGroupRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = "Welcome Tour",
+                    subtitle = "Replay the intro & setup flow",
+                    index = idx,
+                    totalCount = prefCount,
+                    onClick = onReplayOnboarding
                 )
             }
         }

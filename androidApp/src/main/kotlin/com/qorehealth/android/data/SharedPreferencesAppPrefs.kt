@@ -37,6 +37,9 @@ class SharedPreferencesAppPrefs(
     private val _backgroundSyncEnabled = MutableStateFlow(prefs.getBoolean(KEY_BG_SYNC, true))
     override val backgroundSyncEnabled: Flow<Boolean> = _backgroundSyncEnabled.asStateFlow()
 
+    private val _onboardingCompleted = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
+    override val onboardingCompleted: Flow<Boolean> = _onboardingCompleted.asStateFlow()
+
     override suspend fun setDemoModeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DEMO_MODE, enabled).apply()
         _demoModeEnabled.value = enabled
@@ -66,6 +69,11 @@ class SharedPreferencesAppPrefs(
         _backgroundSyncEnabled.value = enabled
     }
 
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, completed).apply()
+        _onboardingCompleted.value = completed
+    }
+
     override suspend fun clearAllPreferences() {
         prefs.edit().clear().apply()
         _demoModeEnabled.value = false
@@ -73,6 +81,7 @@ class SharedPreferencesAppPrefs(
         _userGoals.value = UserGoals()
         _pairedDevice.value = null
         _backgroundSyncEnabled.value = true
+        _onboardingCompleted.value = false
     }
 
     private fun loadGoals(): UserGoals {
@@ -92,5 +101,6 @@ class SharedPreferencesAppPrefs(
         private const val KEY_GOALS = "user_goals_json"
         private const val KEY_PAIRED_DEVICE = "paired_device_json"
         private const val KEY_BG_SYNC = "bg_sync_enabled"
+        private const val KEY_ONBOARDING_DONE = "onboarding_completed"
     }
 }

@@ -46,6 +46,7 @@ data class QoreUiState(
     val sleepRange: TimeRange = TimeRange.DAY,
     val demoModeEnabled: Boolean = false,
     val dynamicColorEnabled: Boolean = true,
+    val onboardingCompleted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val goals: UserGoals = UserGoals(),
     val backgroundSyncEnabled: Boolean = true,
@@ -151,19 +152,23 @@ class QoreViewModel(
         ControlsBundle(date, actRange, hrRange, slRange, count)
     }
 
+    private val metaFlow = combine(
+        healthRepo.observeLatestSyncCheckpoint(),
+        bleTransport.packetLog,
+        bleTransport.isBluetoothEnabled,
+        _dynamicColorEnabled,
+        prefsRepo.onboardingCompleted
+    ) { cp, packets, btEnabled, dynamicColor, onboarded ->
+        MetaBundle(cp, packets, btEnabled, dynamicColor, onboarded)
+    }
+
     val uiState: StateFlow<QoreUiState> = combine(
         healthDataFlow,
         prefsFlow,
         bleFlow,
         controlsFlow,
-        combine(
-            healthRepo.observeLatestSyncCheckpoint(),
-            bleTransport.packetLog,
-            bleTransport.isBluetoothEnabled,
-            _dynamicColorEnabled,
-            _statusToast
-        ) { cp, packets, btEnabled, dynamicColor, toast -> ExtraBundle(cp, packets, btEnabled, dynamicColor, toast) }
-    ) { data, prefs, ble, controls, extra ->
+        combine(metaFlow, _statusToast) { meta, toast -> meta to toast }
+    ) { data, prefs, ble, controls, (extra, toast) ->
         val selectedActivity = data.activities.firstOrNull { it.date == controls.selectedDate }
             ?: data.activities.firstOrNull()
         val selectedVitals = data.vitals.firstOrNull { it.date == controls.selectedDate }
@@ -187,6 +192,7 @@ class QoreViewModel(
             sleepRange = controls.sleepRange,
             demoModeEnabled = prefs.demoMode,
             dynamicColorEnabled = extra.dynamicColor,
+            onboardingCompleted = extra.onboardingCompleted,
             themeMode = prefs.themeMode,
             goals = prefs.goals,
             backgroundSyncEnabled = prefs.bgSync,
@@ -211,7 +217,7 @@ class QoreViewModel(
             protocolStatus = protocolDecoder.status,
             healthConnectAvailability = healthConnectStatus,
             recordCount = controls.recordCount,
-            statusToast = extra.toast
+            statusToast = toast
         )
     }.stateIn(
         scope = viewModelScope,
@@ -237,6 +243,22 @@ class QoreViewModel(
 
     fun setDynamicColorEnabled(enabled: Boolean) {
         _dynamicColorEnabled.value = enabled
+    }
+
+    fun completeOnboarding(goals: UserGoals, enableSampleData: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.updateGoals(goals)
+            if (enableSampleData) {
+                healthRepo.seedDemoFixturesIfEmpty()
+                prefsRepo.setDemoModeEnabled(true)
+            }
+            refreshRecordCount()
+            prefsRepo.setOnboardingCompleted(true)
+        }
+    }
+
+    fun reopenOnboarding() {
+        viewModelScope.launch { prefsRepo.setOnboardingCompleted(false) }
     }
 
     fun setBackgroundSyncEnabled(enabled: Boolean) {
@@ -356,11 +378,11 @@ class QoreViewModel(
         val recordCount: Int
     )
 
-    private data class ExtraBundle(
+    private data class MetaBundle(
         val checkpoint: SyncCheckpoint?,
         val packets: List<RawBlePacket>,
         val btEnabled: Boolean,
         val dynamicColor: Boolean,
-        val toast: String?
+        val onboardingCompleted: Boolean
     )
 }

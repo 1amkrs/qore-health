@@ -47,11 +47,13 @@ interface AppPreferencesRepository {
     val userGoals: Flow<UserGoals>
     val pairedDevice: Flow<PairedDeviceInfo?>
     val backgroundSyncEnabled: Flow<Boolean>
+    val onboardingCompleted: Flow<Boolean>
 
     suspend fun setDemoModeEnabled(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun updateGoals(goals: UserGoals)
     suspend fun setPairedDevice(device: PairedDeviceInfo?)
     suspend fun setBackgroundSyncEnabled(enabled: Boolean)
+    suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun clearAllPreferences()
 }

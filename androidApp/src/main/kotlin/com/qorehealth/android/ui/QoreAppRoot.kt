@@ -1,5 +1,6 @@
 package com.qorehealth.android.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -9,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +61,7 @@ import com.qorehealth.android.ui.screens.DeviceScreen
 import com.qorehealth.android.ui.screens.HeartHealthScreen
 import com.qorehealth.android.ui.screens.HomeScreen
 import com.qorehealth.android.ui.screens.MoreScreen
+import com.qorehealth.android.ui.screens.OnboardingScreen
 import com.qorehealth.android.ui.screens.SleepScreen
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreHealthTheme
@@ -83,6 +88,7 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    var pendingRouteAfterOnboarding by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.statusToast) {
         val msg = state.statusToast ?: return@LaunchedEffect
@@ -98,117 +104,149 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
         }
     }
 
+    LaunchedEffect(state.onboardingCompleted, pendingRouteAfterOnboarding) {
+        val target = pendingRouteAfterOnboarding
+        if (state.onboardingCompleted && target != null) {
+            navigateTab(target)
+            pendingRouteAfterOnboarding = null
+        }
+    }
+
     QoreHealthTheme(
         themeMode = state.themeMode,
         useDynamicColor = state.dynamicColorEnabled
     ) {
-        val colors = QoreTheme.colors
-        Scaffold(
-            containerColor = colors.canvas,
-            snackbarHost = {
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = if (currentRoute != ROUTE_HEART_HEALTH) 88.dp else 12.dp)
+        AnimatedContent(
+            targetState = state.onboardingCompleted,
+            transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(240)) },
+            label = "onboardingGate"
+        ) { done ->
+            if (!done) {
+                OnboardingScreen(
+                    initialGoals = state.goals,
+                    onFinishPairBand = { goals ->
+                        pendingRouteAfterOnboarding = QoreDestination.DEVICE.route
+                        viewModel.completeOnboarding(goals = goals, enableSampleData = false)
+                    },
+                    onFinishSampleData = { goals ->
+                        pendingRouteAfterOnboarding = QoreDestination.HOME.route
+                        viewModel.completeOnboarding(goals = goals, enableSampleData = true)
+                    },
+                    onFinishEmpty = { goals ->
+                        pendingRouteAfterOnboarding = QoreDestination.HOME.route
+                        viewModel.completeOnboarding(goals = goals, enableSampleData = false)
+                    }
                 )
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding())
-            ) {
-                NavHost(
-                    navController = navController,
-                    startDestination = QoreDestination.HOME.route,
-                    enterTransition = {
-                        fadeIn(tween(240)) + slideInHorizontally(tween(260)) { it / 16 }
-                    },
-                    exitTransition = {
-                        fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 18 }
-                    },
-                    popEnterTransition = {
-                        fadeIn(tween(240)) + slideInHorizontally(tween(260)) { -it / 16 }
-                    },
-                    popExitTransition = {
-                        fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 18 }
-                    }
-                ) {
-                    composable(QoreDestination.HOME.route) {
-                        HomeScreen(
-                            state = state,
-                            onNavigateActivity = { navigateTab(QoreDestination.ACTIVITY.route) },
-                            onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
-                            onNavigateSleep = { navigateTab(QoreDestination.SLEEP.route) },
-                            onNavigateDevice = { navigateTab(QoreDestination.DEVICE.route) },
-                            onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                            onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+            } else {
+                val colors = QoreTheme.colors
+                Scaffold(
+                    containerColor = colors.canvas,
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.padding(bottom = if (currentRoute != ROUTE_HEART_HEALTH) 88.dp else 12.dp)
                         )
                     }
-                    composable(QoreDestination.ACTIVITY.route) {
-                        ActivityScreen(
-                            state = state,
-                            onSelectRange = viewModel::setActivityRange,
-                            onSelectDate = viewModel::selectDate,
-                            onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                            onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
-                        )
-                    }
-                    composable(ROUTE_HEART_HEALTH) {
-                        HeartHealthScreen(
-                            state = state,
-                            onBack = { navController.popBackStack() },
-                            onSelectRange = viewModel::setHeartRange,
-                            onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                            onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
-                        )
-                    }
-                    composable(QoreDestination.SLEEP.route) {
-                        SleepScreen(
-                            state = state,
-                            onSelectRange = viewModel::setSleepRange,
-                            onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
-                            onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
-                        )
-                    }
-                    composable(QoreDestination.DEVICE.route) {
-                        DeviceScreen(
-                            state = state,
-                            onStartScan = viewModel::startBleScan,
-                            onStopScan = viewModel::stopBleScan,
-                            onConnectDevice = viewModel::connectDevice,
-                            onDisconnectDevice = viewModel::disconnectDevice,
-                            onUnpairDevice = viewModel::unpairDevice,
-                            onReadStandardInfo = viewModel::readStandardDeviceInfo,
-                            onExportGattJson = viewModel::exportGattDumpJson,
-                            onClearBleError = viewModel::clearBleError
-                        )
-                    }
-                    composable(QoreDestination.MORE.route) {
-                        MoreScreen(
-                            state = state,
-                            onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
-                            onToggleDemoMode = viewModel::setDemoModeEnabled,
-                            onToggleDynamicColor = viewModel::setDynamicColorEnabled,
-                            onSelectTheme = viewModel::setThemeMode,
-                            onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
-                            onUpdateGoals = viewModel::updateGoals,
-                            onExportJson = viewModel::exportHealthJson,
-                            onExportCsv = viewModel::exportHealthCsv,
-                            onDeleteAllData = viewModel::deleteAllData
-                        )
-                    }
-                }
-
-                // Floating Material 3 Expressive Pill Navigation Toolbar
-                if (currentRoute != ROUTE_HEART_HEALTH) {
-                    FloatingExpressiveNavBar(
-                        currentRoute = currentRoute,
-                        onSelect = ::navigateTab,
+                ) { innerPadding ->
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding())
+                    ) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = QoreDestination.HOME.route,
+                            enterTransition = {
+                                fadeIn(tween(240)) + slideInHorizontally(tween(260)) { it / 16 }
+                            },
+                            exitTransition = {
+                                fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 18 }
+                            },
+                            popEnterTransition = {
+                                fadeIn(tween(240)) + slideInHorizontally(tween(260)) { -it / 16 }
+                            },
+                            popExitTransition = {
+                                fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 18 }
+                            }
+                        ) {
+                            composable(QoreDestination.HOME.route) {
+                                HomeScreen(
+                                    state = state,
+                                    onNavigateActivity = { navigateTab(QoreDestination.ACTIVITY.route) },
+                                    onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
+                                    onNavigateSleep = { navigateTab(QoreDestination.SLEEP.route) },
+                                    onNavigateDevice = { navigateTab(QoreDestination.DEVICE.route) },
+                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
+                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                )
+                            }
+                            composable(QoreDestination.ACTIVITY.route) {
+                                ActivityScreen(
+                                    state = state,
+                                    onSelectRange = viewModel::setActivityRange,
+                                    onSelectDate = viewModel::selectDate,
+                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
+                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                )
+                            }
+                            composable(ROUTE_HEART_HEALTH) {
+                                HeartHealthScreen(
+                                    state = state,
+                                    onBack = { navController.popBackStack() },
+                                    onSelectRange = viewModel::setHeartRange,
+                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
+                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                )
+                            }
+                            composable(QoreDestination.SLEEP.route) {
+                                SleepScreen(
+                                    state = state,
+                                    onSelectRange = viewModel::setSleepRange,
+                                    onNavigateMore = { navigateTab(QoreDestination.MORE.route) },
+                                    onEnableDemoPreview = { viewModel.setDemoModeEnabled(true) }
+                                )
+                            }
+                            composable(QoreDestination.DEVICE.route) {
+                                DeviceScreen(
+                                    state = state,
+                                    onStartScan = viewModel::startBleScan,
+                                    onStopScan = viewModel::stopBleScan,
+                                    onConnectDevice = viewModel::connectDevice,
+                                    onDisconnectDevice = viewModel::disconnectDevice,
+                                    onUnpairDevice = viewModel::unpairDevice,
+                                    onReadStandardInfo = viewModel::readStandardDeviceInfo,
+                                    onExportGattJson = viewModel::exportGattDumpJson,
+                                    onClearBleError = viewModel::clearBleError
+                                )
+                            }
+                            composable(QoreDestination.MORE.route) {
+                                MoreScreen(
+                                    state = state,
+                                    onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
+                                    onToggleDemoMode = viewModel::setDemoModeEnabled,
+                                    onToggleDynamicColor = viewModel::setDynamicColorEnabled,
+                                    onSelectTheme = viewModel::setThemeMode,
+                                    onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
+                                    onUpdateGoals = viewModel::updateGoals,
+                                    onReplayOnboarding = viewModel::reopenOnboarding,
+                                    onExportJson = viewModel::exportHealthJson,
+                                    onExportCsv = viewModel::exportHealthCsv,
+                                    onDeleteAllData = viewModel::deleteAllData
+                                )
+                            }
+                        }
+
+                        if (currentRoute != ROUTE_HEART_HEALTH) {
+                            FloatingExpressiveNavBar(
+                                currentRoute = currentRoute,
+                                onSelect = ::navigateTab,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
