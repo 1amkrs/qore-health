@@ -19,6 +19,7 @@ import com.qorehealth.android.workout.LiveWorkoutController
 import com.qorehealth.core.data.SqlDelightGymExtrasRepository
 import com.qorehealth.core.data.SqlDelightGymRepository
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.AwardBadge
 import com.qorehealth.core.domain.model.BodyMeasureEntry
 import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.CircuitDef
@@ -39,6 +40,7 @@ import com.qorehealth.core.domain.model.ProgramTemplate
 import com.qorehealth.core.domain.model.ProgressPhotoEntry
 import com.qorehealth.core.domain.model.RecoverySessionRecord
 import com.qorehealth.core.domain.model.SupplementDef
+import com.qorehealth.core.domain.usecase.GymAwardsEngine
 import com.qorehealth.core.domain.usecase.GymBackupAndImport
 import com.qorehealth.core.domain.usecase.GymProgramsCatalog
 import com.qorehealth.core.domain.model.HealthConnectMetricPermission
@@ -87,6 +89,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -252,6 +255,8 @@ class QoreViewModel(
     private val _heartRange = MutableStateFlow(TimeRange.DAY)
     private val _sleepRange = MutableStateFlow(TimeRange.DAY)
     private val _recordCount = MutableStateFlow(0)
+    private val _pendingCelebrationMedals = MutableStateFlow<List<AwardBadge>>(emptyList())
+    val pendingCelebrationMedals: StateFlow<List<AwardBadge>> = _pendingCelebrationMedals.asStateFlow()
     private val _toast = MutableStateFlow<QoreToastMessage?>(null)
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     private val _hcGranted = MutableStateFlow(false)
@@ -444,6 +449,7 @@ class QoreViewModel(
             gymRepo.ensureStarterRoutinesSeeded()
             gymExtrasRepo.ensureStarterCircuitsSeeded()
             gymRepo.setBundledLibrary(ExerciseAssetLoader.loadBundledExercises(appContext))
+            seedAwardsBaselineIfNeeded()
             refreshRecordCount()
             refreshHealthConnectOnResume(forceCheck = true)
         }
@@ -977,6 +983,7 @@ class QoreViewModel(
                 refreshRecordCount()
                 val prSuffix = if (saved.prCount > 0) " (${saved.prCount} PR)" else ""
                 showToast("Saved ${saved.title}$prSuffix", ToastTone.SUCCESS)
+                checkNewlyUnlockedAwards()
             }
         }
     }
@@ -1090,6 +1097,7 @@ class QoreViewModel(
         viewModelScope.launch {
             gymExtrasRepo.saveRecoverySession(rec)
             showToast("Logged ${rec.title}", ToastTone.SUCCESS)
+            checkNewlyUnlockedAwards()
         }
     }
 
@@ -1097,6 +1105,7 @@ class QoreViewModel(
         viewModelScope.launch {
             gymExtrasRepo.upsertBodyMeasure(entry)
             showToast("Logged ${entry.key.displayName}", ToastTone.SUCCESS)
+            checkNewlyUnlockedAwards()
         }
     }
 
@@ -1125,6 +1134,44 @@ class QoreViewModel(
         viewModelScope.launch {
             gymExtrasRepo.upsertJournalEntry(entry)
             showToast("Journal entry saved", ToastTone.SUCCESS)
+            checkNewlyUnlockedAwards()
+        }
+    }
+
+    fun dismissCelebrationMedal(badgeId: String) {
+        gymExtrasPrefs.markAwardSeen(badgeId)
+        _pendingCelebrationMedals.value = _pendingCelebrationMedals.value.filterNot { it.id == badgeId }
+    }
+
+    private suspend fun computeCurrentAwards(): List<AwardBadge> {
+        val sessions = gymRepo.observeGymSessions().first()
+        val plan = gymRepo.observeWeeklyPlan().first()
+        val plannedRest = com.qorehealth.core.domain.usecase.GymMath.orderedWeekDays
+            .filter { day -> plan.firstOrNull { it.dayOfWeek == day }?.routineId == null }
+            .toSet()
+        val streak = GymAwardsEngine.computeRestDayAwareStreak(sessions, _todayDate.value, plannedRest)
+        val bodyCount = gymExtrasRepo.observeBodyMeasures().first().size
+        val recCount = gymExtrasRepo.observeRecoverySessions().first().size
+        val journalCount = gymExtrasRepo.observeJournalEntries().first().size
+        return GymAwardsEngine.computeAwards(sessions, streak, bodyCount, recCount, journalCount)
+    }
+
+    private suspend fun seedAwardsBaselineIfNeeded() {
+        if (!gymExtrasPrefs.isAwardsSeeded()) {
+            val unlocked = computeCurrentAwards().filter { it.unlocked }.map { it.id }.toSet()
+            gymExtrasPrefs.markAwardsSeeded(unlocked)
+        }
+    }
+
+    private suspend fun checkNewlyUnlockedAwards() {
+        if (!gymExtrasPrefs.isAwardsSeeded()) {
+            seedAwardsBaselineIfNeeded()
+        }
+        val seen = gymExtrasPrefs.getSeenAwardIds()
+        val queuedIds = _pendingCelebrationMedals.value.map { it.id }.toSet()
+        val fresh = computeCurrentAwards().filter { it.unlocked && it.id !in seen && it.id !in queuedIds }
+        if (fresh.isNotEmpty()) {
+            _pendingCelebrationMedals.value = _pendingCelebrationMedals.value + fresh
         }
     }
 

@@ -38,6 +38,22 @@ class GymExtrasPrefs(context: Context) {
     private val _fastingStartMs = MutableStateFlow(prefs.getLong(KEY_FASTING_START, 0L).takeIf { it > 0L })
     val fastingStartMs: StateFlow<Long?> = _fastingStartMs.asStateFlow()
 
+    fun isAwardsSeeded(): Boolean = prefs.getBoolean(KEY_AWARDS_SEEDED, false)
+
+    fun getSeenAwardIds(): Set<String> = prefs.getStringSet(KEY_SEEN_AWARDS, emptySet())?.toSet().orEmpty()
+
+    fun markAwardsSeeded(initialUnlockedIds: Set<String>) {
+        prefs.edit()
+            .putBoolean(KEY_AWARDS_SEEDED, true)
+            .putStringSet(KEY_SEEN_AWARDS, initialUnlockedIds.toHashSet())
+            .apply()
+    }
+
+    fun markAwardSeen(id: String) {
+        val next = getSeenAwardIds().toMutableSet().apply { add(id) }
+        prefs.edit().putStringSet(KEY_SEEN_AWARDS, next).apply()
+    }
+
     fun setEffortScale(scale: EffortScale) {
         prefs.edit().putString(KEY_EFFORT, scale.name).apply()
         _effortScale.value = scale
@@ -85,5 +101,7 @@ class GymExtrasPrefs(context: Context) {
         private const val KEY_ACTIVE_PLACE = "active_place_id"
         private const val KEY_NUTRITION_ENABLED = "nutrition_enabled"
         private const val KEY_FASTING_START = "fasting_start_ms"
+        private const val KEY_AWARDS_SEEDED = "awards_seeded"
+        private const val KEY_SEEN_AWARDS = "seen_award_ids"
     }
 }

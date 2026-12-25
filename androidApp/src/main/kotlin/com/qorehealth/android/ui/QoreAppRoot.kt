@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import com.qorehealth.android.ui.components.ActiveGymMiniPill
 import com.qorehealth.android.ui.components.ActiveWorkoutMiniPill
 import com.qorehealth.android.ui.components.ExpressiveFloatingToast
+import com.qorehealth.android.ui.components.MedalCelebrationDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -143,6 +144,7 @@ fun QoreAppRoot(
     val restSoundUri by viewModel.restSoundUri.collectAsStateWithLifecycle()
     val nutritionEnabled by viewModel.nutritionEnabled.collectAsStateWithLifecycle()
     val fastingStartMs by viewModel.fastingStartMs.collectAsStateWithLifecycle()
+    val pendingCelebrationMedals by viewModel.pendingCelebrationMedals.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -617,6 +619,14 @@ fun QoreAppRoot(
                                     onDismiss = viewModel::clearToast
                                 )
                             }
+                        }
+
+                        pendingCelebrationMedals.firstOrNull()?.let { medal ->
+                            MedalCelebrationDialog(
+                                badge = medal,
+                                isNewUnlock = true,
+                                onDismiss = { viewModel.dismissCelebrationMedal(medal.id) }
+                            )
                         }
                     }
                 }

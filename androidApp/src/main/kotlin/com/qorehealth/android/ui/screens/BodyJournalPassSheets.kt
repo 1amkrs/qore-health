@@ -70,11 +70,15 @@ import androidx.core.content.FileProvider
 import com.qorehealth.android.data.BackupZipHelper
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
+import com.qorehealth.android.ui.components.MedalCelebrationDialog
+import com.qorehealth.android.ui.components.MedalCoinBadge
 import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.components.medalTierFor
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.AwardBadge
 import com.qorehealth.core.domain.model.BodyMeasureEntry
 import com.qorehealth.core.domain.model.BodyMeasureKey
 import com.qorehealth.core.domain.model.ExerciseDef
@@ -570,6 +574,7 @@ fun AwardsRecapModal(
     val repPrs = remember(topEx?.id, gymSessions) {
         topEx?.let { GymAwardsEngine.computeRepRangePrs(it.id, gymSessions) }.orEmpty()
     }
+    var inspectedMedal by remember { mutableStateOf<AwardBadge?>(null) }
 
     QoreModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -638,35 +643,36 @@ fun AwardsRecapModal(
             }
 
             Text("Medals (${awards.count { it.unlocked }} / ${awards.size})", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+            Text("Tap any medal to inspect in 3D", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 awards.chunked(3).forEach { rowBadges ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowBadges.forEach { badge ->
+                            val tier = remember(badge.id) { medalTierFor(badge) }
                             Surface(
+                                onClick = { inspectedMedal = badge },
                                 shape = RoundedCornerShape(20.dp),
-                                color = if (badge.unlocked) colors.cardTintedAmber else colors.surfaceContainer,
+                                color = if (badge.unlocked) tier.mid.copy(alpha = 0.16f) else colors.surfaceContainer,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Box(
-                                        modifier = Modifier.size(34.dp).clip(ScallopCookieShape(lobes = 8, depthFraction = 0.08f))
-                                            .background(if (badge.unlocked) colors.calorieAccent else colors.surfaceHighest),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    }
+                                    MedalCoinBadge(badge = badge, size = 48.dp)
                                     Spacer(Modifier.height(6.dp))
                                     Text(
                                         badge.title,
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (badge.unlocked) colors.onCardAmber else colors.textSecondary,
+                                        color = if (badge.unlocked) colors.textPrimary else colors.textSecondary,
                                         textAlign = TextAlign.Center,
                                         maxLines = 2
                                     )
-                                    Text("${badge.current}/${badge.target}", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                                    Text(
+                                        if (badge.unlocked) tier.label else "${badge.current}/${badge.target}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (badge.unlocked) tier.mid else colors.textSecondary
+                                    )
                                 }
                             }
                         }
@@ -678,6 +684,14 @@ fun AwardsRecapModal(
             }
             Spacer(Modifier.height(14.dp))
         }
+    }
+
+    inspectedMedal?.let { medal ->
+        MedalCelebrationDialog(
+            badge = medal,
+            isNewUnlock = false,
+            onDismiss = { inspectedMedal = null }
+        )
     }
 }
 
