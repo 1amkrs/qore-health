@@ -24,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Memory
@@ -42,6 +44,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,11 +75,15 @@ import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleScanResult
+import com.qorehealth.core.protocol.LiveSensorStatus
+import com.qorehealth.core.protocol.RealTimeReadingType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceScreen(
     state: QoreUiState,
+    liveSensor: LiveSensorStatus = LiveSensorStatus(),
+    autoVitalsEnabled: Boolean = true,
     bottomContentPadding: Dp = 108.dp,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
@@ -84,6 +91,10 @@ fun DeviceScreen(
     onDisconnectDevice: () -> Unit,
     onUnpairDevice: () -> Unit,
     onReadStandardInfo: () -> Unit,
+    onCheckHeartRate: () -> Unit = {},
+    onCheckSpo2: () -> Unit = {},
+    onStopLiveCheck: () -> Unit = {},
+    onToggleAutoVitals: (Boolean) -> Unit = {},
     onExportGattJson: () -> String?,
     onClearBleError: () -> Unit,
     onShowError: (String) -> Unit
@@ -257,6 +268,96 @@ fun DeviceScreen(
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.onCardLavender
                     )
+                }
+            }
+        }
+
+        // Live Heart Rate & SpO2 checks (manual + 30-minute auto schedule while connected)
+        if (isConnected) {
+            item {
+                val measuringHr = liveSensor.activeType == RealTimeReadingType.HEART_RATE
+                val measuringSpo2 = liveSensor.activeType == RealTimeReadingType.SPO2
+                QoreCard(
+                    modifier = Modifier.expressiveEnter(index = 2),
+                    containerColor = colors.card,
+                    shape = RoundedCornerShape(26.dp),
+                    contentPadding = 16.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Live Health Checks", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                onClick = { if (measuringHr) onStopLiveCheck() else onCheckHeartRate() },
+                                shape = ExpressiveShapes.Pill,
+                                color = if (measuringHr) colors.heartAccent else colors.cardTintedRose,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (measuringHr) {
+                                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = androidx.compose.ui.graphics.Color.White)
+                                    } else {
+                                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = colors.heartAccent, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        if (measuringHr) "Stop HR" else (liveSensor.lastHrBpm?.let { "HR · $it bpm" } ?: "Check HR"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (measuringHr) androidx.compose.ui.graphics.Color.White else colors.onCardRose
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { if (measuringSpo2) onStopLiveCheck() else onCheckSpo2() },
+                                shape = ExpressiveShapes.Pill,
+                                color = if (measuringSpo2) colors.distanceAccent else colors.cardTintedSky,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (measuringSpo2) {
+                                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = androidx.compose.ui.graphics.Color.White)
+                                    } else {
+                                        Icon(Icons.Rounded.Bloodtype, contentDescription = null, tint = colors.distanceAccent, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        if (measuringSpo2) "Stop SpO₂" else (liveSensor.lastSpo2Percent?.let { "SpO₂ · $it%" } ?: "Check SpO₂"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (measuringSpo2) androidx.compose.ui.graphics.Color.White else colors.onCardSky
+                                    )
+                                }
+                            }
+                        }
+                        liveSensor.statusMessage?.let { msg ->
+                            Text(msg, style = MaterialTheme.typography.bodySmall, color = colors.accentPrimary)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Auto check every 30 min", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                                Text("Runs while connected in the foreground.", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                            }
+                            Switch(checked = autoVitalsEnabled, onCheckedChange = onToggleAutoVitals)
+                        }
+                        Text(
+                            "Wellness readings only, not for medical diagnosis.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary.copy(alpha = 0.72f)
+                        )
+                    }
                 }
             }
         }

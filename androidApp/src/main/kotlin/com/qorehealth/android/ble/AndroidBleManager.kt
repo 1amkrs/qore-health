@@ -30,11 +30,13 @@ import com.qorehealth.core.protocol.BluetoothSigLabels
 import com.qorehealth.core.protocol.GattCharacteristicInfo
 import com.qorehealth.core.protocol.GattDescriptorInfo
 import com.qorehealth.core.protocol.GattServiceInfo
+import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.PacketDirection
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreCommandFrames
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
+import com.qorehealth.core.protocol.RealTimeReadingType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,9 +106,17 @@ class AndroidBleManager(
     private val _isBluetoothEnabled = MutableStateFlow(adapter?.isEnabled == true)
     override val isBluetoothEnabled: StateFlow<Boolean> = _isBluetoothEnabled.asStateFlow()
 
+    private val _liveSensorStatus = MutableStateFlow(LiveSensorStatus())
+    override val liveSensorStatus: StateFlow<LiveSensorStatus> = _liveSensorStatus.asStateFlow()
+
     override val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.PARTIALLY_VERIFIED
 
     private val scanTimeoutRunnable = Runnable { stopScan() }
+    private val liveTimeoutRunnable = Runnable {
+        val active = _liveSensorStatus.value.activeType ?: return@Runnable
+        Log.w(TAG, "Live check timed out for $active")
+        stopLiveCheckInternal("No ${active.label.lowercase()} reading received. Check fit and retry.")
+    }
     private val opTimeoutRunnable = Runnable {
         Log.w(TAG, "GATT op timed out; advancing queue")
         opInFlight = false
@@ -516,16 +526,58 @@ class AndroidBleManager(
     }
 
     private fun recordNotification(uuid: String, value: ByteArray) {
+        val lowerUuid = uuid.lowercase()
         val hex = BluetoothSigLabels.formatBytesHex(value)
-        Log.i(TAG, "RX NOTIFY char=$uuid len=${value.size} hex=$hex")
+        Log.i(TAG, "RX NOTIFY char=$lowerUuid len=${value.size} hex=$hex")
         appendPacket(
             RawBlePacket(
                 timestampEpochMs = System.currentTimeMillis(),
-                characteristicUuid = uuid.lowercase(),
+                characteristicUuid = lowerUuid,
                 direction = PacketDirection.NOTIFICATION,
                 payloadHex = hex
             )
         )
+        if (lowerUuid == QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID) {
+            val rt = QoreCommandFrames.parseRealTimeResponse(value)
+            if (rt != null) {
+                Log.i(TAG, "LIVE ${rt.type} err=${rt.errorCode} val=${rt.value} valid=${rt.isValidValue}")
+                val now = System.currentTimeMillis()
+                when {
+                    rt.errorCode != 0 -> {
+                        _liveSensorStatus.update {
+                            it.copy(
+                                lastErrorCode = rt.errorCode,
+                                statusMessage = "Keep band snug on wrist (code ${rt.errorCode})."
+                            )
+                        }
+                    }
+                    rt.isValidValue -> {
+                        val isActiveMatch = _liveSensorStatus.value.activeType == rt.type
+                        if (!isActiveMatch) return
+                        _liveSensorStatus.update {
+                            when (rt.type) {
+                                RealTimeReadingType.HEART_RATE -> it.copy(
+                                    lastHrBpm = rt.value,
+                                    lastHrEpochMs = now,
+                                    lastErrorCode = null,
+                                    statusMessage = "Heart rate: ${rt.value} bpm"
+                                )
+                                RealTimeReadingType.SPO2 -> it.copy(
+                                    lastSpo2Percent = rt.value,
+                                    lastSpo2EpochMs = now,
+                                    lastErrorCode = null,
+                                    statusMessage = "SpO₂: ${rt.value}%"
+                                )
+                            }
+                        }
+                        stopLiveCheckInternal(
+                            if (rt.type == RealTimeReadingType.HEART_RATE) "Heart rate: ${rt.value} bpm"
+                            else "SpO₂: ${rt.value}%"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun appendPacket(packet: RawBlePacket) {
@@ -672,6 +724,65 @@ class AndroidBleManager(
     }
 
     @SuppressLint("MissingPermission")
+    override fun startLiveCheck(type: RealTimeReadingType) {
+        val gatt = activeGatt ?: run {
+            _liveSensorStatus.update { it.copy(statusMessage = "Connect your band first.") }
+            return
+        }
+        if (!hasConnectPermission()) return
+        val cmdSvc = gatt.services.firstOrNull {
+            it.uuid.toString().equals(QoreCommandFrames.COMMAND_SERVICE_UUID, ignoreCase = true)
+        }
+        val writeChar = cmdSvc?.characteristics?.firstOrNull {
+            (it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0
+        }
+        val notifyChar = cmdSvc?.characteristics?.firstOrNull {
+            (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+        }
+        if (writeChar == null || notifyChar == null) {
+            _liveSensorStatus.update { it.copy(statusMessage = "Band does not expose command channel.") }
+            return
+        }
+
+        mainHandler.removeCallbacks(liveTimeoutRunnable)
+        val prev = _liveSensorStatus.value.activeType
+        if (prev != null && prev != type) {
+            opQueue.addLast(GattOp.WriteChar(writeChar, QoreCommandFrames.buildStopRealTime(prev)))
+        }
+        _liveSensorStatus.update {
+            it.copy(
+                activeType = type,
+                lastErrorCode = null,
+                statusMessage = "Measuring ${type.label.lowercase()}… Hold still (up to 40s)."
+            )
+        }
+        opQueue.addLast(GattOp.EnableNotify(notifyChar))
+        opQueue.addLast(GattOp.WriteChar(writeChar, QoreCommandFrames.buildStartRealTime(type)))
+        mainHandler.postDelayed(liveTimeoutRunnable, LIVE_CHECK_TIMEOUT_MS)
+        if (!opInFlight) advanceQueue(gatt)
+    }
+
+    override fun stopLiveCheck() {
+        stopLiveCheckInternal("Stopped.")
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopLiveCheckInternal(message: String) {
+        mainHandler.removeCallbacks(liveTimeoutRunnable)
+        val active = _liveSensorStatus.value.activeType
+        _liveSensorStatus.update { it.copy(activeType = null, statusMessage = message) }
+        val gatt = activeGatt ?: return
+        if (active == null || !hasConnectPermission()) return
+        val writeChar = gatt.services.firstOrNull {
+            it.uuid.toString().equals(QoreCommandFrames.COMMAND_SERVICE_UUID, ignoreCase = true)
+        }?.characteristics?.firstOrNull {
+            (it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0
+        } ?: return
+        opQueue.addLast(GattOp.WriteChar(writeChar, QoreCommandFrames.buildStopRealTime(active)))
+        if (!opInFlight) advanceQueue(gatt)
+    }
+
+    @SuppressLint("MissingPermission")
     private fun snapshotGatt(gatt: BluetoothGatt) {
         val bondStateLabel = when (runCatching { gatt.device.bondState }.getOrNull()) {
             BluetoothDevice.BOND_BONDED -> "BONDED"
@@ -726,6 +837,8 @@ class AndroidBleManager(
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
         mainHandler.removeCallbacks(opTimeoutRunnable)
+        mainHandler.removeCallbacks(liveTimeoutRunnable)
+        _liveSensorStatus.update { it.copy(activeType = null) }
         opQueue.clear()
         opInFlight = false
         readValues.clear()
@@ -773,6 +886,7 @@ class AndroidBleManager(
         private const val DISCOVER_DELAY_MS = 450L
         private const val CLOSE_DELAY_MS = 250L
         private const val OP_TIMEOUT_MS = 2_500L
+        private const val LIVE_CHECK_TIMEOUT_MS = 40_000L
 
         val REQUIRED_PERMISSIONS: Array<String>
             get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -43,6 +43,15 @@ No UUIDs, packet formats, commands, or sensor values in this document are guesse
 | Activity Day 0 (`0x43`) | TX | `43000000000000000000000000000043` | VERIFIED request |
 | Activity Day 0 (`0x43`) | RX | `43ff0000000000000000000000000042` | VERIFIED no-data / end marker (`0xFF`) |
 | Unsolicited Event (`0x73`) | RX | `73010000000000000000000000000074` | CAPTURED: valid checksum, exact event meaning pending |
+| Live Heart Rate Start (`0x69`) | TX | `6901010000000000000000000000006b` | VERIFIED request (`type=0x01`, `action=0x01`) |
+| Live Heart Rate Warmup (`0x69`) | RX | `690100000000d8020000000000000044` | VERIFIED: `byte[2]=0` (ok), `byte[3]=0` (still measuring; `bytes[6..7]` vary while sampling, ~25s to lock) |
+| Live Heart Rate Result (`0x69`) | RX | `690100650000160200000000000000e7` | VERIFIED: `byte[2]=0`, `byte[3]=0x65` (`101 bpm`) |
+| Live Heart Rate Stop (`0x6A`) | TX | `6a01000000000000000000000000006b` | VERIFIED stop request |
+| Live Heart Rate Stop ACK (`0x6A`) | RX | `6a0165000000000000000000000000d0` | VERIFIED stop ACK echoing final BPM in `byte[2]` (`0x65` = `101`) |
+| Live SpO2 Start (`0x69`) | TX | `6903010000000000000000000000006d` | VERIFIED request (`type=0x03`, `action=0x01`) |
+| Live SpO2 Result (`0x69`) | RX | `690300600100000000000000000000cd` | VERIFIED: `byte[2]=0`, `byte[3]=0x60` (`96%`), `byte[4]=0x01` (~26s to lock) |
+| Live SpO2 Stop (`0x6A`) | TX | `6a03000000000000000000000000006d` | VERIFIED stop request |
+| Live SpO2 Stop ACK (`0x6A`) | RX | `6a0360000000000000000000000000cd` | VERIFIED stop ACK echoing final SpO2% in `byte[2]` (`0x60` = `96`) |
 
 ## 5. Pending verification (NOT YET DECODED)
 - Non-empty `0x43` activity/step slot responses (requires band wearing/steps recorded).

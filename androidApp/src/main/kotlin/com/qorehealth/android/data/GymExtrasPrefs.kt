@@ -38,6 +38,20 @@ class GymExtrasPrefs(context: Context) {
     private val _fastingStartMs = MutableStateFlow(prefs.getLong(KEY_FASTING_START, 0L).takeIf { it > 0L })
     val fastingStartMs: StateFlow<Long?> = _fastingStartMs.asStateFlow()
 
+    private val _autoVitalsEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_VITALS, true))
+    val autoVitalsEnabled: StateFlow<Boolean> = _autoVitalsEnabled.asStateFlow()
+
+    fun setAutoVitalsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_VITALS, enabled).apply()
+        _autoVitalsEnabled.value = enabled
+    }
+
+    fun getLastAutoVitalsCheckEpochMs(): Long = prefs.getLong(KEY_LAST_AUTO_VITALS, 0L)
+
+    fun setLastAutoVitalsCheckEpochMs(epochMs: Long) {
+        prefs.edit().putLong(KEY_LAST_AUTO_VITALS, epochMs).apply()
+    }
+
     fun isAwardsSeeded(): Boolean = prefs.getBoolean(KEY_AWARDS_SEEDED, false)
 
     fun getSeenAwardIds(): Set<String> = prefs.getStringSet(KEY_SEEN_AWARDS, emptySet())?.toSet().orEmpty()
@@ -103,5 +117,7 @@ class GymExtrasPrefs(context: Context) {
         private const val KEY_FASTING_START = "fasting_start_ms"
         private const val KEY_AWARDS_SEEDED = "awards_seeded"
         private const val KEY_SEEN_AWARDS = "seen_award_ids"
+        private const val KEY_AUTO_VITALS = "auto_vitals_enabled"
+        private const val KEY_LAST_AUTO_VITALS = "last_auto_vitals_check_ms"
     }
 }

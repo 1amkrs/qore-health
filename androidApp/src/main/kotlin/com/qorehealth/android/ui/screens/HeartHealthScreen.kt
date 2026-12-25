@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +38,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.qorehealth.core.protocol.BleConnectionState
+import com.qorehealth.core.protocol.LiveSensorStatus
+import com.qorehealth.core.protocol.RealTimeReadingType
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,9 +77,13 @@ import kotlinx.datetime.plus
 @Composable
 fun HeartHealthScreen(
     state: QoreUiState,
+    liveSensor: LiveSensorStatus = LiveSensorStatus(),
     onBack: () -> Unit,
     onSelectRange: (TimeRange) -> Unit,
-    onSelectDate: (LocalDate) -> Unit = {}
+    onSelectDate: (LocalDate) -> Unit = {},
+    onCheckHeartRate: () -> Unit = {},
+    onCheckSpo2: () -> Unit = {},
+    onStopLiveCheck: () -> Unit = {}
 ) {
     val colors = QoreTheme.colors
     val vitals = state.selectedVitals
@@ -133,6 +141,83 @@ fun HeartHealthScreen(
 
         item {
             ExpressiveConnectedButtonGroup(selected = state.heartRange, onSelect = onSelectRange)
+        }
+
+        val bandConnected = state.bleConnectionState == BleConnectionState.CONNECTED
+        if (bandConnected || liveSensor.activeType != null) {
+            item {
+                val measuringHr = liveSensor.activeType == RealTimeReadingType.HEART_RATE
+                val measuringSpo2 = liveSensor.activeType == RealTimeReadingType.SPO2
+                QoreCard(
+                    containerColor = colors.card,
+                    shape = RoundedCornerShape(24.dp),
+                    contentPadding = 14.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = { if (measuringHr) onStopLiveCheck() else onCheckHeartRate() },
+                                shape = ExpressiveShapes.Pill,
+                                color = if (measuringHr) colors.heartAccent else colors.cardTintedRose,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (measuringHr) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                                    } else {
+                                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = colors.heartAccent, modifier = Modifier.size(16.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (measuringHr) "Stop HR" else "Check HR",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (measuringHr) Color.White else colors.onCardRose
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { if (measuringSpo2) onStopLiveCheck() else onCheckSpo2() },
+                                shape = ExpressiveShapes.Pill,
+                                color = if (measuringSpo2) colors.distanceAccent else colors.cardTintedSky,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (measuringSpo2) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                                    } else {
+                                        Icon(Icons.Rounded.Bloodtype, contentDescription = null, tint = colors.distanceAccent, modifier = Modifier.size(16.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (measuringSpo2) "Stop SpO₂" else "Check SpO₂",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (measuringSpo2) Color.White else colors.onCardSky
+                                    )
+                                }
+                            }
+                        }
+                        liveSensor.statusMessage?.let { msg ->
+                            Text(msg, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        Text(
+                            "Wellness readings only, not for medical diagnosis.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary.copy(alpha = 0.72f)
+                        )
+                    }
+                }
+            }
         }
 
         val weekWindow = HealthMath.vitalsCalendarWindow(state.vitalsSummaries, state.selectedDate, 7)

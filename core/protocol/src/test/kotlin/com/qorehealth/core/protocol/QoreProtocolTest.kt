@@ -62,4 +62,61 @@ class QoreProtocolTest {
         val corrupt = batteryRx.copyOf().also { it[15] = 0x00 }
         assertNull(QoreCommandFrames.parseBatteryResponse(corrupt))
     }
+
+    @Test
+    fun realTimeHeartRateAndSpo2FramesBuildAndParseSafely() {
+        val startHr = QoreCommandFrames.buildStartRealTime(RealTimeReadingType.HEART_RATE)
+        assertEquals("6901010000000000000000000000006b", BluetoothSigLabels.formatBytesHex(startHr))
+        val stopHr = QoreCommandFrames.buildStopRealTime(RealTimeReadingType.HEART_RATE)
+        assertEquals("6a01000000000000000000000000006b", BluetoothSigLabels.formatBytesHex(stopHr))
+
+        val startSpo2 = QoreCommandFrames.buildStartRealTime(RealTimeReadingType.SPO2)
+        assertEquals("6903010000000000000000000000006d", BluetoothSigLabels.formatBytesHex(startSpo2))
+
+        val validHrFrame = QoreCommandFrames.buildFrame16(
+            QoreCommandFrames.CMD_START_REAL_TIME,
+            byteArrayOf(0x01, 0x00, 72)
+        )
+        val parsedHr = QoreCommandFrames.parseRealTimeResponse(validHrFrame)
+        assertEquals(RealTimeReadingType.HEART_RATE, parsedHr?.type)
+        assertEquals(72, parsedHr?.value)
+        assertTrue(parsedHr?.isValidValue == true)
+
+        val validSpo2Frame = QoreCommandFrames.buildFrame16(
+            QoreCommandFrames.CMD_START_REAL_TIME,
+            byteArrayOf(0x03, 0x00, 98)
+        )
+        val parsedSpo2 = QoreCommandFrames.parseRealTimeResponse(validSpo2Frame)
+        assertEquals(RealTimeReadingType.SPO2, parsedSpo2?.type)
+        assertEquals(98, parsedSpo2?.value)
+        assertTrue(parsedSpo2?.isValidValue == true)
+
+        val warmingUp = QoreCommandFrames.buildFrame16(
+            QoreCommandFrames.CMD_START_REAL_TIME,
+            byteArrayOf(0x01, 0x00, 0)
+        )
+        assertEquals(false, QoreCommandFrames.parseRealTimeResponse(warmingUp)?.isValidValue)
+
+        val offWrist = QoreCommandFrames.buildFrame16(
+            QoreCommandFrames.CMD_START_REAL_TIME,
+            byteArrayOf(0x03, 0x02, 95)
+        )
+        assertEquals(false, QoreCommandFrames.parseRealTimeResponse(offWrist)?.isValidValue)
+
+        // Exact frames captured live from PBL Qore_4A07 (HS05PQA_2.00.00_260311)
+        val liveHrRx = QoreCommandFrames.hexToBytesOrNull("690100650000160200000000000000e7")!!
+        val liveHrParsed = QoreCommandFrames.parseRealTimeResponse(liveHrRx)
+        assertEquals(RealTimeReadingType.HEART_RATE, liveHrParsed?.type)
+        assertEquals(101, liveHrParsed?.value)
+        assertTrue(liveHrParsed?.isValidValue == true)
+
+        val liveSpo2Rx = QoreCommandFrames.hexToBytesOrNull("690300600100000000000000000000cd")!!
+        val liveSpo2Parsed = QoreCommandFrames.parseRealTimeResponse(liveSpo2Rx)
+        assertEquals(RealTimeReadingType.SPO2, liveSpo2Parsed?.type)
+        assertEquals(96, liveSpo2Parsed?.value)
+        assertTrue(liveSpo2Parsed?.isValidValue == true)
+
+        assertTrue(QoreCommandFrames.verifyFrame16(QoreCommandFrames.hexToBytesOrNull("6a0165000000000000000000000000d0")!!))
+        assertTrue(QoreCommandFrames.verifyFrame16(QoreCommandFrames.hexToBytesOrNull("6a0360000000000000000000000000cd")!!))
+    }
 }

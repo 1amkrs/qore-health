@@ -144,6 +144,8 @@ fun QoreAppRoot(
     val restSoundUri by viewModel.restSoundUri.collectAsStateWithLifecycle()
     val nutritionEnabled by viewModel.nutritionEnabled.collectAsStateWithLifecycle()
     val fastingStartMs by viewModel.fastingStartMs.collectAsStateWithLifecycle()
+    val liveSensorStatus by viewModel.liveSensorStatus.collectAsStateWithLifecycle()
+    val autoVitalsEnabled by viewModel.autoVitalsEnabled.collectAsStateWithLifecycle()
     val pendingCelebrationMedals by viewModel.pendingCelebrationMedals.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -472,9 +474,13 @@ fun QoreAppRoot(
                             composable(ROUTE_HEART_HEALTH) {
                                 HeartHealthScreen(
                                     state = state,
+                                    liveSensor = liveSensorStatus,
                                     onBack = { navController.popBackStack() },
                                     onSelectRange = viewModel::setHeartRange,
-                                    onSelectDate = viewModel::selectDate
+                                    onSelectDate = viewModel::selectDate,
+                                    onCheckHeartRate = viewModel::startManualHeartRateCheck,
+                                    onCheckSpo2 = viewModel::startManualSpo2Check,
+                                    onStopLiveCheck = viewModel::stopManualVitalCheck
                                 )
                             }
                             composable(QoreDestination.SLEEP.route) {
@@ -488,6 +494,8 @@ fun QoreAppRoot(
                             composable(QoreDestination.DEVICE.route) {
                                 DeviceScreen(
                                     state = state,
+                                    liveSensor = liveSensorStatus,
+                                    autoVitalsEnabled = autoVitalsEnabled,
                                     bottomContentPadding = tabBottomPadding,
                                     onStartScan = viewModel::startBleScan,
                                     onStopScan = viewModel::stopBleScan,
@@ -495,6 +503,10 @@ fun QoreAppRoot(
                                     onDisconnectDevice = viewModel::disconnectDevice,
                                     onUnpairDevice = viewModel::unpairDevice,
                                     onReadStandardInfo = viewModel::readStandardDeviceInfo,
+                                    onCheckHeartRate = viewModel::startManualHeartRateCheck,
+                                    onCheckSpo2 = viewModel::startManualSpo2Check,
+                                    onStopLiveCheck = viewModel::stopManualVitalCheck,
+                                    onToggleAutoVitals = viewModel::setAutoVitalsEnabled,
                                     onExportGattJson = viewModel::exportGattDumpJson,
                                     onClearBleError = viewModel::clearBleError,
                                     onShowError = viewModel::notifyError

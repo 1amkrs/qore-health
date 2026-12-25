@@ -79,13 +79,16 @@ import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleDeviceTransport
 import com.qorehealth.core.protocol.BleError
 import com.qorehealth.core.protocol.BleScanResult
+import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreProtocolDecoder
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
+import com.qorehealth.core.protocol.RealTimeReadingType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -238,6 +241,12 @@ class QoreViewModel(
     val activePlaceId: StateFlow<String?> = gymExtrasPrefs.activePlaceId
     val nutritionEnabled: StateFlow<Boolean> = gymExtrasPrefs.nutritionEnabled
     val fastingStartMs: StateFlow<Long?> = gymExtrasPrefs.fastingStartMs
+    val autoVitalsEnabled: StateFlow<Boolean> = gymExtrasPrefs.autoVitalsEnabled
+    val liveSensorStatus: StateFlow<LiveSensorStatus> = bleTransport.liveSensorStatus
+    private var lastPersistedHrEpochMs: Long = 0L
+    private var lastPersistedSpo2EpochMs: Long = 0L
+    private var lastAutoVitalsCheckEpochMs: Long = gymExtrasPrefs.getLastAutoVitalsCheckEpochMs()
+    private var autoVitalsInFlight: Boolean = false
 
     private val _todayDate = MutableStateFlow(
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
@@ -453,6 +462,8 @@ class QoreViewModel(
             refreshRecordCount()
             refreshHealthConnectOnResume(forceCheck = true)
         }
+        observeLiveSensorReadings()
+        startAutoVitalsLoop()
     }
 
     fun onAppResumed() {
@@ -466,6 +477,7 @@ class QoreViewModel(
             }
         }
         refreshBluetoothState()
+        maybeRunScheduledAutoVitals()
         viewModelScope.launch {
             refreshHealthConnectOnResume(forceCheck = false)
         }
@@ -638,6 +650,175 @@ class QoreViewModel(
     fun readStandardDeviceInfo() {
         bleTransport.readStandardInfoIfPresent()
         showToast("Syncing device info…", ToastTone.INFO)
+    }
+
+    fun startManualHeartRateCheck() {
+        if (bleTransport.connectionState.value != BleConnectionState.CONNECTED) {
+            showToast("Connect your band first.", ToastTone.ERROR)
+            return
+        }
+        bleTransport.startLiveCheck(RealTimeReadingType.HEART_RATE)
+    }
+
+    fun startManualSpo2Check() {
+        if (bleTransport.connectionState.value != BleConnectionState.CONNECTED) {
+            showToast("Connect your band first.", ToastTone.ERROR)
+            return
+        }
+        bleTransport.startLiveCheck(RealTimeReadingType.SPO2)
+    }
+
+    fun stopManualVitalCheck() {
+        bleTransport.stopLiveCheck()
+    }
+
+    fun setAutoVitalsEnabled(enabled: Boolean) {
+        gymExtrasPrefs.setAutoVitalsEnabled(enabled)
+        if (enabled && lastAutoVitalsCheckEpochMs == 0L) {
+            recordAutoVitalsCheckTimestamp(System.currentTimeMillis())
+        }
+    }
+
+    private fun recordAutoVitalsCheckTimestamp(epochMs: Long) {
+        lastAutoVitalsCheckEpochMs = epochMs
+        gymExtrasPrefs.setLastAutoVitalsCheckEpochMs(epochMs)
+    }
+
+    private fun observeLiveSensorReadings() {
+        viewModelScope.launch {
+            bleTransport.liveSensorStatus.collect { status ->
+                val tz = TimeZone.currentSystemDefault()
+                val deviceAddr = bleTransport.connectedDevice.value?.address ?: return@collect
+                val hrTs = status.lastHrEpochMs
+                val hrBpm = status.lastHrBpm
+                if (hrTs != null && hrBpm != null && hrTs > lastPersistedHrEpochMs) {
+                    lastPersistedHrEpochMs = hrTs
+                    val today = Clock.System.now().toLocalDateTime(tz).date
+                    healthRepo.upsertHeartRateSamples(
+                        listOf(
+                            HeartRateSample(
+                                id = "ble-hr-$hrTs",
+                                timestampEpochMs = hrTs,
+                                timeZoneId = tz.id,
+                                bpm = hrBpm,
+                                source = DataSource.DEVICE_BLE
+                            )
+                        )
+                    )
+                    val todaySamples = healthRepo.observeHeartRateSamples(today, includeDemo = false).first()
+                    val existing = healthRepo.observeVitalsForDate(today, includeDemo = false).first()
+                    val avg = todaySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.toInt() ?: hrBpm
+                    val min = todaySamples.minOfOrNull { it.bpm } ?: hrBpm
+                    val max = todaySamples.maxOfOrNull { it.bpm } ?: hrBpm
+                    healthRepo.upsertVitals(
+                        VitalsSummary(
+                            id = existing?.id ?: "ble-vitals-$today",
+                            timestampEpochMs = hrTs,
+                            timeZoneId = tz.id,
+                            date = today,
+                            avgHeartRateBpm = avg,
+                            restingHeartRateBpm = existing?.restingHeartRateBpm,
+                            minHeartRateBpm = min,
+                            maxHeartRateBpm = max,
+                            hrvMs = existing?.hrvMs,
+                            spo2Percent = existing?.spo2Percent,
+                            stressScore = existing?.stressScore,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
+                    healthRepo.saveSyncCheckpoint(
+                        SyncCheckpoint(
+                            deviceAddress = deviceAddr,
+                            lastSyncEpochMs = hrTs,
+                            lastSyncTimeZoneId = tz.id,
+                            recordsSynced = 1,
+                            statusMessage = "Heart rate $hrBpm bpm"
+                        )
+                    )
+                    refreshRecordCount()
+                    showToast("Heart rate: $hrBpm bpm", ToastTone.SUCCESS)
+                }
+
+                val spTs = status.lastSpo2EpochMs
+                val spVal = status.lastSpo2Percent
+                if (spTs != null && spVal != null && spTs > lastPersistedSpo2EpochMs) {
+                    lastPersistedSpo2EpochMs = spTs
+                    val today = Clock.System.now().toLocalDateTime(tz).date
+                    val existing = healthRepo.observeVitalsForDate(today, includeDemo = false).first()
+                    healthRepo.upsertVitals(
+                        VitalsSummary(
+                            id = existing?.id ?: "ble-vitals-$today",
+                            timestampEpochMs = spTs,
+                            timeZoneId = tz.id,
+                            date = today,
+                            avgHeartRateBpm = existing?.avgHeartRateBpm,
+                            restingHeartRateBpm = existing?.restingHeartRateBpm,
+                            minHeartRateBpm = existing?.minHeartRateBpm,
+                            maxHeartRateBpm = existing?.maxHeartRateBpm,
+                            hrvMs = existing?.hrvMs,
+                            spo2Percent = spVal,
+                            stressScore = existing?.stressScore,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
+                    healthRepo.saveSyncCheckpoint(
+                        SyncCheckpoint(
+                            deviceAddress = deviceAddr,
+                            lastSyncEpochMs = spTs,
+                            lastSyncTimeZoneId = tz.id,
+                            recordsSynced = 1,
+                            statusMessage = "SpO₂ $spVal%"
+                        )
+                    )
+                    refreshRecordCount()
+                    showToast("SpO₂: $spVal%", ToastTone.SUCCESS)
+                }
+            }
+        }
+    }
+
+    private fun maybeRunScheduledAutoVitals() {
+        if (autoVitalsInFlight) return
+        if (!gymExtrasPrefs.autoVitalsEnabled.value) return
+        if (bleTransport.connectionState.value != BleConnectionState.CONNECTED) return
+        if (bleTransport.liveSensorStatus.value.activeType != null) return
+        val now = System.currentTimeMillis()
+        if (lastAutoVitalsCheckEpochMs == 0L) {
+            recordAutoVitalsCheckTimestamp(now)
+            return
+        }
+        if (now - lastAutoVitalsCheckEpochMs < AUTO_VITALS_INTERVAL_MS) return
+        autoVitalsInFlight = true
+        recordAutoVitalsCheckTimestamp(now)
+        viewModelScope.launch {
+            try {
+                bleTransport.startLiveCheck(RealTimeReadingType.HEART_RATE)
+                var waitedMs = 0L
+                while (bleTransport.liveSensorStatus.value.activeType != null && waitedMs < 45_000L) {
+                    delay(500L)
+                    waitedMs += 500L
+                }
+                if (
+                    gymExtrasPrefs.autoVitalsEnabled.value &&
+                    bleTransport.connectionState.value == BleConnectionState.CONNECTED &&
+                    bleTransport.liveSensorStatus.value.activeType == null
+                ) {
+                    delay(800L)
+                    bleTransport.startLiveCheck(RealTimeReadingType.SPO2)
+                }
+            } finally {
+                autoVitalsInFlight = false
+            }
+        }
+    }
+
+    private fun startAutoVitalsLoop() {
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000L)
+                maybeRunScheduledAutoVitals()
+            }
+        }
     }
 
     fun onHealthConnectPermissionsResult(granted: Set<String>) {
@@ -1439,4 +1620,8 @@ class QoreViewModel(
         val hcSyncing: Boolean,
         val hcMeta: HcMetaBundle
     )
+
+    companion object {
+        private const val AUTO_VITALS_INTERVAL_MS = 30 * 60_000L
+    }
 }

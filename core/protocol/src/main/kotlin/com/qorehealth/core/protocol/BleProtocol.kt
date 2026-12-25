@@ -116,6 +116,7 @@ interface BleDeviceTransport {
     val packetLog: StateFlow<List<RawBlePacket>>
     val lastError: StateFlow<BleError?>
     val isBluetoothEnabled: StateFlow<Boolean>
+    val liveSensorStatus: StateFlow<LiveSensorStatus>
     val protocolStatus: ProtocolVerificationStatus
 
     fun refreshBluetoothState()
@@ -124,6 +125,8 @@ interface BleDeviceTransport {
     fun connect(device: BleScanResult)
     fun disconnect()
     fun readStandardInfoIfPresent()
+    fun startLiveCheck(type: RealTimeReadingType)
+    fun stopLiveCheck()
     fun clearError()
     fun exportLatestGattJson(): String?
 }
@@ -208,6 +211,36 @@ data class QoreBatteryReading(
     val isCharging: Boolean
 )
 
+@Serializable
+enum class RealTimeReadingType(val code: Int, val label: String) {
+    HEART_RATE(0x01, "Heart rate"),
+    SPO2(0x03, "SpO₂")
+}
+
+@Serializable
+data class RealTimeMeasurement(
+    val type: RealTimeReadingType,
+    val errorCode: Int,
+    val value: Int
+) {
+    val isValidValue: Boolean
+        get() = errorCode == 0 && when (type) {
+            RealTimeReadingType.HEART_RATE -> value in 30..240
+            RealTimeReadingType.SPO2 -> value in 70..100
+        }
+}
+
+@Serializable
+data class LiveSensorStatus(
+    val activeType: RealTimeReadingType? = null,
+    val lastHrBpm: Int? = null,
+    val lastHrEpochMs: Long? = null,
+    val lastSpo2Percent: Int? = null,
+    val lastSpo2EpochMs: Long? = null,
+    val lastErrorCode: Int? = null,
+    val statusMessage: String? = null
+)
+
 /**
  * Shared read-only frame builder and verified parsers for the Oudmon/QRing-family
  * 16-byte command channel (`6e40fff0-b5a3-f393-e0a9-e50e24dcca9e`), confirmed on
@@ -227,7 +260,30 @@ object QoreCommandFrames {
 
     const val CMD_BATTERY_OR_STATE: Int = 0x03
     const val CMD_ACTIVITY_DAY: Int = 0x43
+    const val CMD_START_REAL_TIME: Int = 0x69
+    const val CMD_STOP_REAL_TIME: Int = 0x6A
     const val CMD_DEVICE_EVENT: Int = 0x73
+
+    fun buildStartRealTime(type: RealTimeReadingType): ByteArray =
+        buildFrame16(CMD_START_REAL_TIME, byteArrayOf(type.code.toByte(), 0x01))
+
+    fun buildStopRealTime(type: RealTimeReadingType): ByteArray =
+        buildFrame16(CMD_STOP_REAL_TIME, byteArrayOf(type.code.toByte(), 0x00))
+
+    fun parseRealTimeResponse(frame: ByteArray): RealTimeMeasurement? {
+        if (!verifyFrame16(frame)) return null
+        if ((frame[0].toInt() and 0xFF) != CMD_START_REAL_TIME) return null
+        val type = when (frame[1].toInt() and 0xFF) {
+            RealTimeReadingType.HEART_RATE.code -> RealTimeReadingType.HEART_RATE
+            RealTimeReadingType.SPO2.code -> RealTimeReadingType.SPO2
+            else -> return null
+        }
+        return RealTimeMeasurement(
+            type = type,
+            errorCode = frame[2].toInt() and 0xFF,
+            value = frame[3].toInt() and 0xFF
+        )
+    }
 
     fun buildFrame16(commandId: Int, payload: ByteArray = ByteArray(0)): ByteArray {
         val frame = ByteArray(16)
