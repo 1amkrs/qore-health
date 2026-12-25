@@ -172,7 +172,10 @@ object BluetoothSigLabels {
         "0000180d-0000-1000-8000-00805f9b34fb" to "Heart Rate (SIG)",
         "0000180f-0000-1000-8000-00805f9b34fb" to "Battery Service (SIG)",
         "00001814-0000-1000-8000-00805f9b34fb" to "Running Speed & Cadence (SIG)",
-        "00001822-0000-1000-8000-00805f9b34fb" to "Pulse Oximeter (SIG)"
+        "00001822-0000-1000-8000-00805f9b34fb" to "Pulse Oximeter (SIG)",
+        "6e40fff0-b5a3-f393-e0a9-e50e24dcca9e" to "Command Channel (NUS-variant)",
+        "de5bf728-d711-4e47-af26-65e3012a5dc7" to "Bulk Data Channel",
+        "0000fee7-0000-1000-8000-00805f9b34fb" to "Companion Legacy Stub (0xFEE7)"
     )
 
     private val characteristicLabels = mapOf(
@@ -197,4 +200,81 @@ object BluetoothSigLabels {
         val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return null
         return if (text.all { it.code in 32..126 || it == '\n' || it == '\r' || it == '\t' }) text else null
     }
+}
+
+@Serializable
+data class QoreBatteryReading(
+    val percent: Int,
+    val isCharging: Boolean
+)
+
+/**
+ * Shared read-only frame builder and verified parsers for the Oudmon/QRing-family
+ * 16-byte command channel (`6e40fff0-b5a3-f393-e0a9-e50e24dcca9e`), confirmed on
+ * real Pebble Qore PFB94 hardware (`PBL Qore_4A07`, `HS05PQA_2.00.00_260311`).
+ *
+ * Checksum rule verified live on hardware: `sum(bytes[0..14]) and 0xFF`
+ * (proven by `43 ff 00..00 -> 42`, where `(0x43 + 0xFF) & 0xFF = 0x42`, not `0x43`).
+ */
+object QoreCommandFrames {
+    const val COMMAND_SERVICE_UUID = "6e40fff0-b5a3-f393-e0a9-e50e24dcca9e"
+    const val COMMAND_WRITE_CHAR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+    const val COMMAND_NOTIFY_CHAR_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+    const val BIG_DATA_SERVICE_UUID = "de5bf728-d711-4e47-af26-65e3012a5dc7"
+    const val BIG_DATA_WRITE_CHAR_UUID = "de5bf72a-d711-4e47-af26-65e3012a5dc7"
+    const val BIG_DATA_NOTIFY_CHAR_UUID = "de5bf729-d711-4e47-af26-65e3012a5dc7"
+    const val CCCD_UUID = "00002902-0000-1000-8000-00805f9b34fb"
+
+    const val CMD_BATTERY_OR_STATE: Int = 0x03
+    const val CMD_ACTIVITY_DAY: Int = 0x43
+    const val CMD_DEVICE_EVENT: Int = 0x73
+
+    fun buildFrame16(commandId: Int, payload: ByteArray = ByteArray(0)): ByteArray {
+        val frame = ByteArray(16)
+        frame[0] = (commandId and 0xFF).toByte()
+        val copyLen = payload.size.coerceAtMost(14)
+        for (i in 0 until copyLen) {
+            frame[1 + i] = payload[i]
+        }
+        frame[15] = computeChecksum(frame)
+        return frame
+    }
+
+    fun computeChecksum(frame16: ByteArray): Byte {
+        var sum = 0
+        val end = frame16.size.coerceAtMost(15)
+        for (i in 0 until end) {
+            sum += frame16[i].toInt() and 0xFF
+        }
+        return (sum and 0xFF).toByte()
+    }
+
+    fun verifyFrame16(frame: ByteArray): Boolean =
+        frame.size == 16 && computeChecksum(frame) == frame[15]
+
+    fun hexToBytesOrNull(hex: String): ByteArray? {
+        val clean = hex.trim().replace(" ", "")
+        if (clean.isEmpty() || clean.length % 2 != 0) return null
+        return runCatching {
+            ByteArray(clean.length / 2) { i ->
+                clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            }
+        }.getOrNull()
+    }
+
+    /** Verified against live `PBL Qore_4A07` response `03 64 00..00 67` (100%, not charging). */
+    fun parseBatteryResponse(frame: ByteArray): QoreBatteryReading? {
+        if (!verifyFrame16(frame)) return null
+        if ((frame[0].toInt() and 0xFF) != CMD_BATTERY_OR_STATE) return null
+        val pct = frame[1].toInt() and 0xFF
+        if (pct !in 0..100) return null
+        val charging = (frame[2].toInt() and 0xFF) != 0
+        return QoreBatteryReading(percent = pct, isCharging = charging)
+    }
+
+    /** Verified against live `PBL Qore_4A07` response `43 ff 00..00 42`. */
+    fun isActivityNoDataResponse(frame: ByteArray): Boolean =
+        verifyFrame16(frame) &&
+            (frame[0].toInt() and 0xFF) == CMD_ACTIVITY_DAY &&
+            (frame[1].toInt() and 0xFF) == 0xFF
 }

@@ -12,11 +12,15 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleDeviceTransport
@@ -28,6 +32,7 @@ import com.qorehealth.core.protocol.GattDescriptorInfo
 import com.qorehealth.core.protocol.GattServiceInfo
 import com.qorehealth.core.protocol.PacketDirection
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
+import com.qorehealth.core.protocol.QoreCommandFrames
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,17 +45,25 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Real Android Bluetooth Low Energy transport & GATT inspector.
+ * Real Android Bluetooth Low Energy transport & serialized GATT inspector.
  *
- * Strictly honest:
- * - Never fakes a connection or fabricates telemetry.
- * - Never writes guessed commands to unverified characteristics.
- * - Exposes raw discovered GATT tables as exportable JSON so the Pebble Qore
- *   PFB94 protocol can be verified against real hardware.
+ * Reliability & honesty principles:
+ * - Includes already-bonded & GATT-connected devices (bands stop advertising once paired).
+ * - Delays `discoverServices()` briefly after `STATE_CONNECTED` and defers `close()` after `disconnect()`.
+ * - Serializes all GATT reads, CCCD writes, and command writes through one FIFO queue with timeout guard.
+ * - Strictly read-only: only reads standard SIG info services and sends read-only queries (`0x03`, `0x43`)
+ *   when the verified `6e40fff0-...` command channel is actually discovered.
+ * - Never fabricates sensor values or writes OTA/settings/reset commands.
  */
 class AndroidBleManager(
     private val context: Context
 ) : BleDeviceTransport {
+
+    private sealed interface GattOp {
+        data class ReadChar(val characteristic: BluetoothGattCharacteristic) : GattOp
+        data class EnableNotify(val characteristic: BluetoothGattCharacteristic) : GattOp
+        data class WriteChar(val characteristic: BluetoothGattCharacteristic, val payload: ByteArray) : GattOp
+    }
 
     private val bluetoothManager: BluetoothManager? =
         context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -64,7 +77,9 @@ class AndroidBleManager(
     private var activeGatt: BluetoothGatt? = null
     @Volatile
     private var negotiatedMtu: Int? = null
-    private val readQueue = ArrayDeque<BluetoothGattCharacteristic>()
+    @Volatile
+    private var opInFlight = false
+    private val opQueue = ArrayDeque<GattOp>()
     private val readValues = ConcurrentHashMap<String, ByteArray>()
     private val readErrors = ConcurrentHashMap<String, String>()
 
@@ -89,9 +104,40 @@ class AndroidBleManager(
     private val _isBluetoothEnabled = MutableStateFlow(adapter?.isEnabled == true)
     override val isBluetoothEnabled: StateFlow<Boolean> = _isBluetoothEnabled.asStateFlow()
 
-    override val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.NOT_VERIFIED
+    override val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.PARTIALLY_VERIFIED
 
     private val scanTimeoutRunnable = Runnable { stopScan() }
+    private val opTimeoutRunnable = Runnable {
+        Log.w(TAG, "GATT op timed out; advancing queue")
+        opInFlight = false
+        activeGatt?.let { advanceQueue(it) }
+    }
+
+    private val btStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                _isBluetoothEnabled.value = (state == BluetoothAdapter.STATE_ON)
+                if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                    closeGatt()
+                    _connectedDevice.value = null
+                    _connectionState.value = BleConnectionState.DISCONNECTED
+                }
+            }
+        }
+    }
+
+    init {
+        runCatching {
+            val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(btStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(btStateReceiver, filter)
+            }
+        }
+        seedBondedAndConnectedDevices()
+    }
 
     private val scanCallback = object : ScanCallback() {
         @SuppressLint("MissingPermission")
@@ -132,6 +178,7 @@ class AndroidBleManager(
         }
 
         override fun onScanFailed(errorCode: Int) {
+            Log.e(TAG, "onScanFailed errorCode=$errorCode")
             _connectionState.value = BleConnectionState.ERROR
             _lastError.value = BleError(
                 code = "SCAN_FAILED_$errorCode",
@@ -143,13 +190,15 @@ class AndroidBleManager(
     private val gattCallback = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            if (gatt != activeGatt) return
+            Log.i(TAG, "onConnectionStateChange addr=${gatt.device.address} status=$status newState=$newState")
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 closeGatt()
                 _connectedDevice.value = null
                 _connectionState.value = BleConnectionState.ERROR
                 _lastError.value = BleError(
                     code = "GATT_STATUS_$status",
-                    message = "Couldn't connect. Keep it close, close its other app, and try again."
+                    message = "Couldn't connect (status $status). Keep it close, close its other app, and try again."
                 )
                 return
             }
@@ -157,13 +206,19 @@ class AndroidBleManager(
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     _connectionState.value = BleConnectionState.DISCOVERING_SERVICES
+                    opQueue.clear()
+                    opInFlight = false
                     readValues.clear()
                     readErrors.clear()
                     negotiatedMtu = null
-                    runCatching { gatt.discoverServices() }.onFailure { err ->
-                        _lastError.value = BleError("DISCOVER_FAILED", err.message ?: "Service discovery failed.")
-                        _connectionState.value = BleConnectionState.ERROR
-                    }
+                    mainHandler.postDelayed({
+                        if (gatt != activeGatt || !hasConnectPermission()) return@postDelayed
+                        runCatching { gatt.discoverServices() }.onFailure { err ->
+                            Log.e(TAG, "discoverServices failed", err)
+                            _lastError.value = BleError("DISCOVER_FAILED", err.message ?: "Service discovery failed.")
+                            _connectionState.value = BleConnectionState.ERROR
+                        }
+                    }, DISCOVER_DELAY_MS)
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     closeGatt()
@@ -175,6 +230,8 @@ class AndroidBleManager(
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (gatt != activeGatt) return
+            Log.i(TAG, "onServicesDiscovered status=$status count=${gatt.services.size}")
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 _connectionState.value = BleConnectionState.ERROR
                 _lastError.value = BleError(
@@ -184,10 +241,14 @@ class AndroidBleManager(
                 return
             }
             _connectionState.value = BleConnectionState.CONNECTED
+            logFullGattTable(gatt)
             snapshotGatt(gatt)
+            enqueueAutoReadsAndProbes(gatt)
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            if (gatt != activeGatt) return
+            Log.i(TAG, "onMtuChanged mtu=$mtu status=$status")
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 negotiatedMtu = mtu
                 snapshotGatt(gatt)
@@ -213,6 +274,30 @@ class AndroidBleManager(
             handleCharacteristicRead(gatt, characteristic, value, status)
         }
 
+        override fun onDescriptorWrite(
+            gatt: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int
+        ) {
+            if (gatt != activeGatt) return
+            mainHandler.removeCallbacks(opTimeoutRunnable)
+            opInFlight = false
+            Log.i(TAG, "onDescriptorWrite char=${descriptor.characteristic.uuid} desc=${descriptor.uuid} status=$status")
+            advanceQueue(gatt)
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            if (gatt != activeGatt) return
+            mainHandler.removeCallbacks(opTimeoutRunnable)
+            opInFlight = false
+            Log.i(TAG, "onCharacteristicWrite char=${characteristic.uuid} status=$status")
+            advanceQueue(gatt)
+        }
+
         @Deprecated("Deprecated in API 33, kept for minSdk 26 compatibility")
         override fun onCharacteristicChanged(
             gatt: BluetoothGatt,
@@ -231,43 +316,260 @@ class AndroidBleManager(
         }
     }
 
+    private fun logFullGattTable(gatt: BluetoothGatt) {
+        gatt.services.forEach { svc ->
+            Log.i(TAG, "SVC ${svc.uuid} (primary=${svc.type == android.bluetooth.BluetoothGattService.SERVICE_TYPE_PRIMARY})")
+            svc.characteristics.forEach { ch ->
+                Log.i(TAG, "  CHR ${ch.uuid} props=${decodeProperties(ch.properties).joinToString(",")}")
+                ch.descriptors.forEach { d ->
+                    Log.i(TAG, "    DSC ${d.uuid}")
+                }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun enqueueAutoReadsAndProbes(gatt: BluetoothGatt) {
+        opQueue.clear()
+        val sigReadableServices = setOf(
+            "00001800-0000-1000-8000-00805f9b34fb",
+            "0000180a-0000-1000-8000-00805f9b34fb",
+            "0000180f-0000-1000-8000-00805f9b34fb"
+        )
+        // 1. Auto-read standard Bluetooth SIG info & Battery (read-only)
+        gatt.services.filter { it.uuid.toString().lowercase() in sigReadableServices }.forEach { svc ->
+            svc.characteristics.forEach { ch ->
+                if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
+                    opQueue.addLast(GattOp.ReadChar(ch))
+                }
+            }
+        }
+        // 2. Subscribe to Standard SIG Battery / HR notifications if present
+        gatt.services.firstOrNull { it.uuid.toString().equals("0000180f-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
+            ?.characteristics?.firstOrNull { it.uuid.toString().equals("00002a19-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
+            ?.takeIf { (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 }
+            ?.let { opQueue.addLast(GattOp.EnableNotify(it)) }
+
+        gatt.services.firstOrNull { it.uuid.toString().equals("0000180d-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
+            ?.characteristics?.firstOrNull { it.uuid.toString().equals("00002a37-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
+            ?.takeIf { (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 }
+            ?.let { opQueue.addLast(GattOp.EnableNotify(it)) }
+
+        // 3. If the Oudmon/QRing-family command service (6e40fff0-...) is present, subscribe & send strictly read-only queries
+        val cmdSvc = gatt.services.firstOrNull {
+            it.uuid.toString().equals(QoreCommandFrames.COMMAND_SERVICE_UUID, ignoreCase = true)
+        }
+        if (cmdSvc != null) {
+            val notifyChar = cmdSvc.characteristics.firstOrNull {
+                (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+            }
+            val writeChar = cmdSvc.characteristics.firstOrNull {
+                (it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0
+            }
+            if (notifyChar != null) {
+                opQueue.addLast(GattOp.EnableNotify(notifyChar))
+            }
+            if (writeChar != null) {
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        writeChar,
+                        QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_BATTERY_OR_STATE)
+                    )
+                )
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        writeChar,
+                        QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_ACTIVITY_DAY, byteArrayOf(0))
+                    )
+                )
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        writeChar,
+                        QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_ACTIVITY_DAY, byteArrayOf(1))
+                    )
+                )
+            }
+        }
+
+        // 4. Subscribe (listen-only) on bulk data channel if present
+        val bigSvc = gatt.services.firstOrNull {
+            it.uuid.toString().equals(QoreCommandFrames.BIG_DATA_SERVICE_UUID, ignoreCase = true)
+        }
+        bigSvc?.characteristics?.firstOrNull {
+            (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+        }?.let { opQueue.addLast(GattOp.EnableNotify(it)) }
+
+        if (!opInFlight) {
+            advanceQueue(gatt)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun advanceQueue(gatt: BluetoothGatt) {
+        if (gatt != activeGatt || !hasConnectPermission()) return
+        if (opInFlight) return
+        while (opQueue.isNotEmpty()) {
+            when (val op = opQueue.removeFirst()) {
+                is GattOp.ReadChar -> {
+                    opInFlight = true
+                    mainHandler.postDelayed(opTimeoutRunnable, OP_TIMEOUT_MS)
+                    val ok = runCatching { gatt.readCharacteristic(op.characteristic) }.getOrDefault(false)
+                    if (ok) return
+                    mainHandler.removeCallbacks(opTimeoutRunnable)
+                    opInFlight = false
+                    readErrors["${op.characteristic.uuid}@${op.characteristic.instanceId}"] = "Read rejected"
+                }
+                is GattOp.EnableNotify -> {
+                    val ch = op.characteristic
+                    val localOk = runCatching { gatt.setCharacteristicNotification(ch, true) }.getOrDefault(false)
+                    val cccd = ch.getDescriptor(UUID.fromString(QoreCommandFrames.CCCD_UUID))
+                    if (!localOk || cccd == null) {
+                        Log.w(TAG, "EnableNotify skipped char=${ch.uuid} localOk=$localOk hasCccd=${cccd != null}")
+                        continue
+                    }
+                    opInFlight = true
+                    mainHandler.postDelayed(opTimeoutRunnable, OP_TIMEOUT_MS)
+                    val ok = runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            gatt.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                        } else {
+                            @Suppress("DEPRECATION")
+                            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                            @Suppress("DEPRECATION")
+                            gatt.writeDescriptor(cccd)
+                        }
+                    }.getOrDefault(false)
+                    if (ok) return
+                    mainHandler.removeCallbacks(opTimeoutRunnable)
+                    opInFlight = false
+                    Log.w(TAG, "writeDescriptor rejected char=${ch.uuid}")
+                }
+                is GattOp.WriteChar -> {
+                    val ch = op.characteristic
+                    val hex = BluetoothSigLabels.formatBytesHex(op.payload)
+                    Log.i(TAG, "TX char=${ch.uuid} hex=$hex")
+                    appendPacket(
+                        RawBlePacket(
+                            timestampEpochMs = System.currentTimeMillis(),
+                            characteristicUuid = ch.uuid.toString().lowercase(),
+                            direction = PacketDirection.WRITE,
+                            payloadHex = hex
+                        )
+                    )
+                    opInFlight = true
+                    mainHandler.postDelayed(opTimeoutRunnable, OP_TIMEOUT_MS)
+                    val writeType = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0) {
+                        BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    } else {
+                        BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    }
+                    val ok = runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            gatt.writeCharacteristic(ch, op.payload, writeType) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                        } else {
+                            ch.writeType = writeType
+                            @Suppress("DEPRECATION")
+                            ch.value = op.payload
+                            @Suppress("DEPRECATION")
+                            gatt.writeCharacteristic(ch)
+                        }
+                    }.getOrDefault(false)
+                    if (ok) return
+                    mainHandler.removeCallbacks(opTimeoutRunnable)
+                    opInFlight = false
+                    Log.w(TAG, "writeCharacteristic rejected char=${ch.uuid}")
+                }
+            }
+        }
+        snapshotGatt(gatt)
+    }
+
     private fun handleCharacteristicRead(
         gatt: BluetoothGatt,
         characteristic: BluetoothGattCharacteristic,
         value: ByteArray,
         status: Int
     ) {
+        if (gatt != activeGatt) return
+        mainHandler.removeCallbacks(opTimeoutRunnable)
+        opInFlight = false
         val key = "${characteristic.uuid}@${characteristic.instanceId}"
+        val hex = BluetoothSigLabels.formatBytesHex(value)
         if (status == BluetoothGatt.GATT_SUCCESS) {
             readValues[key] = value
+            val utf = BluetoothSigLabels.decodePrintableUtf8OrNull(value)
+            Log.i(TAG, "READ char=${characteristic.uuid} hex=$hex utf8=${utf ?: "-"}")
             appendPacket(
                 RawBlePacket(
                     timestampEpochMs = System.currentTimeMillis(),
-                    characteristicUuid = characteristic.uuid.toString(),
+                    characteristicUuid = characteristic.uuid.toString().lowercase(),
                     direction = PacketDirection.READ_RESPONSE,
-                    payloadHex = BluetoothSigLabels.formatBytesHex(value)
+                    payloadHex = hex
                 )
             )
         } else {
             readErrors[key] = "GATT read error status=$status"
+            Log.w(TAG, "READ FAILED char=${characteristic.uuid} status=$status")
         }
         snapshotGatt(gatt)
-        drainNextRead(gatt)
+        advanceQueue(gatt)
     }
 
     private fun recordNotification(uuid: String, value: ByteArray) {
+        val hex = BluetoothSigLabels.formatBytesHex(value)
+        Log.i(TAG, "RX NOTIFY char=$uuid len=${value.size} hex=$hex")
         appendPacket(
             RawBlePacket(
                 timestampEpochMs = System.currentTimeMillis(),
-                characteristicUuid = uuid,
+                characteristicUuid = uuid.lowercase(),
                 direction = PacketDirection.NOTIFICATION,
-                payloadHex = BluetoothSigLabels.formatBytesHex(value)
+                payloadHex = hex
             )
         )
     }
 
     private fun appendPacket(packet: RawBlePacket) {
         _packetLog.update { current -> (listOf(packet) + current).take(200) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun seedBondedAndConnectedDevices() {
+        val btAdapter = adapter ?: return
+        if (!hasConnectPermission()) return
+        val known = mutableMapOf<String, BleScanResult>()
+        _scanResults.value.forEach { known[it.address] = it }
+
+        runCatching {
+            btAdapter.bondedDevices.orEmpty().forEach { dev ->
+                if (dev.type != BluetoothDevice.DEVICE_TYPE_CLASSIC) {
+                    known.putIfAbsent(
+                        dev.address,
+                        BleScanResult(
+                            address = dev.address,
+                            name = runCatching { dev.name }.getOrNull(),
+                            rssi = 0,
+                            lastSeenEpochMs = System.currentTimeMillis(),
+                            isConnectable = true
+                        )
+                    )
+                }
+            }
+        }
+        runCatching {
+            bluetoothManager?.getConnectedDevices(BluetoothProfile.GATT).orEmpty().forEach { dev ->
+                known.putIfAbsent(
+                    dev.address,
+                    BleScanResult(
+                        address = dev.address,
+                        name = runCatching { dev.name }.getOrNull(),
+                        rssi = 0,
+                        lastSeenEpochMs = System.currentTimeMillis(),
+                        isConnectable = true
+                    )
+                )
+            }
+        }
+        _scanResults.value = known.values.toList()
     }
 
     @SuppressLint("MissingPermission")
@@ -300,6 +602,7 @@ class AndroidBleManager(
 
         _lastError.value = null
         _scanResults.value = emptyList()
+        seedBondedAndConnectedDevices()
         _connectionState.value = BleConnectionState.SCANNING
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
@@ -361,41 +664,11 @@ class AndroidBleManager(
         _connectionState.value = BleConnectionState.DISCONNECTED
     }
 
-    /**
-     * Reads ONLY standard Bluetooth SIG readable characteristics (e.g. Device Information
-     * `0x180A`, Battery Level `0x180F`, Generic Access `0x1800`) if present on the device.
-     * Never writes to or probes unknown vendor characteristics.
-     */
     @SuppressLint("MissingPermission")
     override fun readStandardInfoIfPresent() {
         val gatt = activeGatt ?: return
         if (!hasConnectPermission()) return
-        readQueue.clear()
-        val allowedServices = setOf(
-            "00001800-0000-1000-8000-00805f9b34fb",
-            "0000180a-0000-1000-8000-00805f9b34fb",
-            "0000180f-0000-1000-8000-00805f9b34fb"
-        )
-        gatt.services.filter { it.uuid.toString().lowercase() in allowedServices }.forEach { svc ->
-            svc.characteristics.forEach { ch ->
-                if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
-                    readQueue.addLast(ch)
-                }
-            }
-        }
-        drainNextRead(gatt)
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun drainNextRead(gatt: BluetoothGatt) {
-        while (readQueue.isNotEmpty()) {
-            val next = readQueue.removeFirstOrNull() ?: return
-            val started = runCatching { gatt.readCharacteristic(next) }.getOrDefault(false)
-            if (started) return
-            val key = "${next.uuid}@${next.instanceId}"
-            readErrors[key] = "Read request rejected"
-        }
-        snapshotGatt(gatt)
+        enqueueAutoReadsAndProbes(gatt)
     }
 
     @SuppressLint("MissingPermission")
@@ -437,7 +710,7 @@ class AndroidBleManager(
             bondState = bondStateLabel,
             mtu = negotiatedMtu,
             services = services,
-            protocolStatus = ProtocolVerificationStatus.NOT_VERIFIED
+            protocolStatus = ProtocolVerificationStatus.PARTIALLY_VERIFIED
         )
     }
 
@@ -452,7 +725,9 @@ class AndroidBleManager(
 
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
-        readQueue.clear()
+        mainHandler.removeCallbacks(opTimeoutRunnable)
+        opQueue.clear()
+        opInFlight = false
         readValues.clear()
         readErrors.clear()
         negotiatedMtu = null
@@ -462,7 +737,8 @@ class AndroidBleManager(
             if (hasConnectPermission()) {
                 runCatching { old.disconnect() }
             }
-            runCatching { old.close() }
+            // Defer close briefly so Android finishes tearing down the client link cleanly
+            mainHandler.postDelayed({ runCatching { old.close() } }, CLOSE_DELAY_MS)
         }
     }
 
@@ -492,7 +768,12 @@ class AndroidBleManager(
         }
 
     companion object {
+        private const val TAG = "QoreBle"
         private const val SCAN_DURATION_MS = 12_000L
+        private const val DISCOVER_DELAY_MS = 450L
+        private const val CLOSE_DELAY_MS = 250L
+        private const val OP_TIMEOUT_MS = 2_500L
+
         val REQUIRED_PERMISSIONS: Array<String>
             get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 arrayOf(

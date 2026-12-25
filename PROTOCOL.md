@@ -1,0 +1,51 @@
+# Pebble Qore PFB94 Bluetooth Protocol Findings
+
+Status: **PARTIALLY VERIFIED** against real hardware (`OnePlus A6013`, Android 17 / API 37, connected directly to `PBL Qore_4A07`).
+
+No UUIDs, packet formats, commands, or sensor values in this document are guessed or fabricated.
+
+## 1. Hardware identity (VERIFIED)
+- Advertising / GAP Name: `PBL Qore_4A07`
+- Address: `31:31:47:35:4A:07` (public LE, bonded with 16-byte LE encryption key)
+- Appearance (`0x2A01`): `0x410c`
+- Hardware Revision (`0x2A27`): `HS05PQA_V2.0`
+- Firmware / Software Revision (`0x2A26`): `HS05PQA_2.00.00_260311`
+- System ID (`0x2A23`): `0x074a350000473131`
+- Negotiated defaults: `MTU = 23`, `tx_octets: 27 -> 251`
+- Standard SIG Battery Service (`0x180F`): **NOT exposed**
+- Standard SIG Heart Rate Service (`0x180D`): **NOT exposed**
+
+## 2. Discovered GATT table (VERIFIED)
+
+| Service UUID | Label | Characteristics | Properties |
+| :--- | :--- | :--- | :--- |
+| `00001801-0000-1000-8000-00805f9b34fb` | Generic Attribute (SIG) | `00002a05-...` | `INDICATE` |
+| `00001800-0000-1000-8000-00805f9b34fb` | Generic Access (SIG) | `2a00`, `2a01`, `2a04`, `2aa6` | `READ` |
+| `0000180a-0000-1000-8000-00805f9b34fb` | Device Information (SIG) | `2a25`, `2a27`, `2a26`, `2a23` | `READ` |
+| `6e40fff0-b5a3-f393-e0a9-e50e24dcca9e` | Command Channel (NUS-variant) | `6e400002-b5a3-f393-e0a9-e50e24dcca9e` | `WRITE, WRITE_NO_RSP` |
+|  |  | `6e400003-b5a3-f393-e0a9-e50e24dcca9e` | `NOTIFY` (CCCD `0x2902`) |
+| `de5bf728-d711-4e47-af26-65e3012a5dc7` | Bulk Data Channel | `de5bf72a-d711-4e47-af26-65e3012a5dc7` | `WRITE, WRITE_NO_RSP` |
+|  |  | `de5bf729-d711-4e47-af26-65e3012a5dc7` | `NOTIFY` (CCCD `0x2902`) |
+| `0000fee7-0000-1000-8000-00805f9b34fb` | Legacy Stub | (3 chars, read/notify/indicate) | Legacy companion stub |
+
+## 3. Command channel framing & checksum (VERIFIED)
+- Fixed **16-byte frames** over `6e400002` (write) and `6e400003` (notify).
+- Byte `0`: command ID.
+- Bytes `1..14`: payload (zero-padded).
+- Byte `15`: **`sum(bytes[0..14]) and 0xFF`** (modulo 256, NOT 255). Proven by live response `43 ff 00..00 42` (`(0x43 + 0xFF) & 0xFF = 0x42`).
+
+## 4. Captured live frames (VERIFIED)
+
+| Feature | TX / RX | Hex (16 bytes) | Confidence & Meaning |
+| :--- | :--- | :--- | :--- |
+| Battery / State (`0x03`) | TX | `03000000000000000000000000000003` | VERIFIED request |
+| Battery / State (`0x03`) | RX | `03640000000000000000000000000067` | VERIFIED: `byte[1]=0x64` (`100%`), `byte[2]=0x00` (not charging) |
+| Activity Day 0 (`0x43`) | TX | `43000000000000000000000000000043` | VERIFIED request |
+| Activity Day 0 (`0x43`) | RX | `43ff0000000000000000000000000042` | VERIFIED no-data / end marker (`0xFF`) |
+| Unsolicited Event (`0x73`) | RX | `73010000000000000000000000000074` | CAPTURED: valid checksum, exact event meaning pending |
+
+## 5. Pending verification (NOT YET DECODED)
+- Non-empty `0x43` activity/step slot responses (requires band wearing/steps recorded).
+- `0x15` heart rate log request & response layout.
+- `de5bf728` Bulk Data (`0xBC`) sleep (`0x27`) and SpO2 (`0x2A`) historical frames.
+- Firmware / OTA writes are intentionally **never** attempted.

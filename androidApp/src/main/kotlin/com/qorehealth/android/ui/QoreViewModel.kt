@@ -374,7 +374,7 @@ class QoreViewModel(
         )
 
         val enrichedDevice = prefs.pairedDevice?.let { dev ->
-            enrichPairedDeviceFromGatt(dev, ble.gattCapture)
+            enrichPairedDeviceFromGatt(dev, ble.gattCapture, extra.packets)
         }
 
         QoreUiState(
@@ -777,26 +777,44 @@ class QoreViewModel(
 
     private fun enrichPairedDeviceFromGatt(
         base: PairedDeviceInfo,
-        capture: RawGattCapture?
+        capture: RawGattCapture?,
+        packets: List<RawBlePacket>
     ): PairedDeviceInfo {
-        if (capture == null || !capture.deviceAddress.equals(base.address, ignoreCase = true)) {
-            return base
-        }
         var battery = base.batteryPercent
         var firmware = base.firmwareVersion
-        capture.services.forEach { svc ->
-            svc.characteristics.forEach { ch ->
-                val shortUuid = ch.uuid.lowercase()
-                val hex = ch.readValueHex
-                if (shortUuid.startsWith("00002a19-") && hex != null) {
-                    val clean = hex.trim().replace(" ", "")
-                    val firstByte = if (clean.length >= 2) clean.substring(0, 2).toIntOrNull(16) else null
-                    if (firstByte != null && firstByte in 0..100) battery = firstByte
-                }
-                if (shortUuid.startsWith("00002a26-") && !ch.readValueUtf8.isNullOrBlank()) {
-                    firmware = ch.readValueUtf8
+        if (capture != null && capture.deviceAddress.equals(base.address, ignoreCase = true)) {
+            capture.services.forEach { svc ->
+                svc.characteristics.forEach { ch ->
+                    val shortUuid = ch.uuid.lowercase()
+                    val hex = ch.readValueHex
+                    if (shortUuid.startsWith("00002a19-") && hex != null) {
+                        val clean = hex.trim().replace(" ", "")
+                        val firstByte = if (clean.length >= 2) clean.substring(0, 2).toIntOrNull(16) else null
+                        if (firstByte != null && firstByte in 0..100) battery = firstByte
+                    }
+                    if (shortUuid.startsWith("00002a26-") && !ch.readValueUtf8.isNullOrBlank()) {
+                        firmware = ch.readValueUtf8
+                    }
                 }
             }
+        }
+        // Apply verified 0x03 battery response from the Oudmon/QRing-family command channel
+        val cmdBattery = packets
+            .firstOrNull { pkt ->
+                pkt.direction == com.qorehealth.core.protocol.PacketDirection.NOTIFICATION &&
+                    pkt.characteristicUuid.equals(
+                        com.qorehealth.core.protocol.QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID,
+                        ignoreCase = true
+                    ) &&
+                    com.qorehealth.core.protocol.QoreCommandFrames.hexToBytesOrNull(pkt.payloadHex)
+                        ?.let { com.qorehealth.core.protocol.QoreCommandFrames.parseBatteryResponse(it) } != null
+            }
+            ?.let { pkt ->
+                com.qorehealth.core.protocol.QoreCommandFrames.hexToBytesOrNull(pkt.payloadHex)
+                    ?.let { com.qorehealth.core.protocol.QoreCommandFrames.parseBatteryResponse(it) }
+            }
+        if (cmdBattery != null) {
+            battery = cmdBattery.percent
         }
         return base.copy(batteryPercent = battery, firmwareVersion = firmware)
     }

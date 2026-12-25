@@ -349,19 +349,22 @@ fun DeviceScreen(
             }
         }
 
-        // Nearby devices
-        if (state.bleScanResults.isNotEmpty()) {
-            item { SectionHeader(title = "Nearby Devices (${state.bleScanResults.size})") }
+        // Nearby / Paired devices (hide whichever device is already actively connected above)
+        val selectableDevices = state.bleScanResults.filterNot {
+            isConnected && it.address.equals(state.bleConnectedDevice?.address, ignoreCase = true)
+        }
+        if (selectableDevices.isNotEmpty()) {
+            item { SectionHeader(title = "Available Devices (${selectableDevices.size})") }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    state.bleScanResults.forEachIndexed { idx, dev ->
+                    selectableDevices.forEachIndexed { idx, dev ->
                         ExpressiveGroupRow(
                             icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                             title = dev.name ?: "Unnamed Device",
-                            subtitle = "${dev.address} · ${dev.rssi} dBm",
+                            subtitle = if (dev.rssi == 0) "${dev.address} · Paired" else "${dev.address} · ${dev.rssi} dBm",
                             trailingText = "Connect",
                             index = idx,
-                            totalCount = state.bleScanResults.size,
+                            totalCount = selectableDevices.size,
                             onClick = { onConnectDevice(dev) }
                         )
                     }
@@ -544,11 +547,26 @@ fun DeviceScreen(
                             Spacer(Modifier.height(6.dp))
                             svc.characteristics.forEach { ch ->
                                 Text(
-                                    "• ${ch.uuid.takeLast(12)} [${ch.properties.joinToString(",")}]" +
+                                    "• ${ch.uuid} [${ch.properties.joinToString(",")}]" +
                                         (ch.readValueUtf8?.let { " = \"$it\"" } ?: ch.readValueHex?.let { " = 0x$it" } ?: ""),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Normal),
                                     color = colors.textPrimary
                                 )
+                            }
+                        }
+                    }
+                    if (state.rawPackets.isNotEmpty()) {
+                        item {
+                            QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
+                                Text("Recent Packets (${state.rawPackets.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                                Spacer(Modifier.height(6.dp))
+                                state.rawPackets.take(12).forEach { pkt ->
+                                    Text(
+                                        "${pkt.direction.name}: ${pkt.payloadHex}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Normal),
+                                        color = colors.textSecondary
+                                    )
+                                }
                             }
                         }
                     }
