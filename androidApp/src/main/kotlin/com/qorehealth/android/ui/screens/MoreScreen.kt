@@ -17,6 +17,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -105,13 +107,15 @@ import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.components.expressiveEnter
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.protocol.BleConnectionState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MoreScreen(
     state: QoreUiState,
@@ -123,6 +127,8 @@ fun MoreScreen(
     onReplayOnboarding: () -> Unit,
     onSyncHealthConnect: () -> Unit,
     onHealthConnectPermissionsResult: (Set<String>) -> Unit,
+    onUpdateHealthConnectPrefs: (HealthConnectSyncPrefs, Boolean) -> Unit,
+    onOpenHealthConnectSettings: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (latestVersion: String, downloadUrl: String) -> Unit,
     onCancelUpdateDownload: () -> Unit,
@@ -141,6 +147,7 @@ fun MoreScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showUpdateSheet by remember { mutableStateOf(false) }
+    var showHealthSheet by remember { mutableStateOf(false) }
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
@@ -337,13 +344,7 @@ fun MoreScreen(
                     iconTint = colors.positiveGreen,
                     onClick = {
                         when (state.healthConnectAvailability) {
-                            HealthConnectAvailability.AVAILABLE -> {
-                                if (state.healthConnectHasAllPermissions) {
-                                    onSyncHealthConnect()
-                                } else {
-                                    healthPermissionLauncher.launch(state.healthConnectPermissions)
-                                }
-                            }
+                            HealthConnectAvailability.AVAILABLE -> showHealthSheet = true
                             HealthConnectAvailability.UPDATE_REQUIRED -> {
                                 val storeIntent = Intent(
                                     Intent.ACTION_VIEW,
@@ -378,8 +379,7 @@ fun MoreScreen(
                                     text = when {
                                         state.healthConnectAvailability == HealthConnectAvailability.UPDATE_REQUIRED -> "Update"
                                         state.healthConnectAvailability == HealthConnectAvailability.UNAVAILABLE -> "Unavailable"
-                                        state.healthConnectHasAllPermissions -> "Sync"
-                                        state.healthConnectGranted -> "Grant"
+                                        state.healthConnectGranted -> "Manage"
                                         else -> "Connect"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -651,6 +651,265 @@ fun MoreScreen(
                     shape = ExpressiveShapes.Pill
                 ) { Text("Save changes", style = MaterialTheme.typography.labelLarge) }
                 Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    if (showHealthSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showHealthSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surfaceLow
+        ) {
+            val hcPrefs = state.healthConnectPrefs
+            val grantedCount = state.healthConnectPermissionStatuses.count { it.granted }
+            val totalPerms = state.healthConnectPermissionStatuses.size
+            val lastSyncText = FormatUtils.relativeSyncTime(state.latestCheckpoint?.lastSyncEpochMs)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Health Connect", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                        Text(
+                            text = state.healthConnectSyncStage
+                                ?: if (state.healthConnectGranted) "Last sync: $lastSyncText" else "Connect to read local health data",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                    if (state.healthConnectSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.5.dp,
+                            color = colors.positiveGreen
+                        )
+                    }
+                }
+
+                // Primary sync / permission actions
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            if (state.healthConnectGranted) {
+                                onSyncHealthConnect()
+                            } else {
+                                healthPermissionLauncher.launch(state.healthConnectPermissions)
+                            }
+                        },
+                        enabled = !state.healthConnectSyncing,
+                        shape = ExpressiveShapes.Pill,
+                        modifier = Modifier.weight(1f).height(50.dp)
+                    ) {
+                        Text(
+                            if (state.healthConnectGranted) "Sync now" else "Connect",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    TextButton(
+                        onClick = onOpenHealthConnectSettings,
+                        modifier = Modifier.height(50.dp)
+                    ) {
+                        Text("System settings", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                // Source app selector & today's per-app breakdown
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SOURCE APP", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    QoreCard(
+                        containerColor = if (hcPrefs.preferredSourcePackage == null) colors.cardTintedMint else colors.card,
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = 12.dp,
+                        onClick = {
+                            onUpdateHealthConnectPrefs(hcPrefs.copy(preferredSourcePackage = null), true)
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("All apps (auto deduplicated)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                                Text("Uses Health Connect's merged totals", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            }
+                            if (hcPrefs.preferredSourcePackage == null) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.positiveGreen)
+                            }
+                        }
+                    }
+
+                    state.healthConnectSources.forEach { src ->
+                        val selected = hcPrefs.preferredSourcePackage == src.packageName
+                        QoreCard(
+                            containerColor = if (selected) colors.cardTintedMint else colors.card,
+                            shape = RoundedCornerShape(18.dp),
+                            contentPadding = 12.dp,
+                            onClick = {
+                                onUpdateHealthConnectPrefs(hcPrefs.copy(preferredSourcePackage = src.packageName), true)
+                            }
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(src.displayName, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                                    if (selected) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.positiveGreen)
+                                    }
+                                }
+                                val parts = buildList {
+                                    if (src.todaySteps > 0) add("${FormatUtils.steps(src.todaySteps)} steps")
+                                    if (src.todayDistanceMeters > 0) add(FormatUtils.distanceKm(src.todayDistanceMeters))
+                                    if (src.todaySleepMinutes > 0) add(FormatUtils.durationHoursMinutes(src.todaySleepMinutes))
+                                }
+                                Text(
+                                    text = if (parts.isNotEmpty()) "Today: ${parts.joinToString(" · ")}" else "No data recorded today",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary
+                                )
+                                src.warningNote?.let { note ->
+                                    Text(
+                                        text = note,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.heartAccent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Calorie mode picker
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "CALORIES METRIC (USING ${state.healthConnectResolvedCalorieMode.name})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            CalorieMode.AUTO to "Auto",
+                            CalorieMode.ACTIVE to "Active",
+                            CalorieMode.TOTAL to "Total"
+                        ).forEach { (mode, label) ->
+                            val selected = hcPrefs.calorieMode == mode
+                            Surface(
+                                shape = ExpressiveShapes.Pill,
+                                color = if (selected) colors.accentPrimary else colors.surfaceContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(ExpressiveShapes.Pill)
+                                    .clickable {
+                                        onUpdateHealthConnectPrefs(hcPrefs.copy(calorieMode = mode), true)
+                                    }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) colors.onAccentPrimary else colors.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Active shows movement and workouts only. Total includes resting burn.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                }
+
+                // History window picker
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SYNC WINDOW", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(7, 14, 30).forEach { d ->
+                            val selected = hcPrefs.syncWindowDays == d
+                            Surface(
+                                shape = ExpressiveShapes.Pill,
+                                color = if (selected) colors.accentPrimary else colors.surfaceContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(ExpressiveShapes.Pill)
+                                    .clickable {
+                                        onUpdateHealthConnectPrefs(hcPrefs.copy(syncWindowDays = d), true)
+                                    }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${d}d",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) colors.onAccentPrimary else colors.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Granular permissions chip list
+                if (state.healthConnectPermissionStatuses.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "PERMISSIONS ($grantedCount/$totalPerms)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                            if (grantedCount < totalPerms) {
+                                TextButton(
+                                    onClick = { healthPermissionLauncher.launch(state.healthConnectPermissions) }
+                                ) {
+                                    Text("Grant missing", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            state.healthConnectPermissionStatuses.forEach { perm ->
+                                Surface(
+                                    shape = ExpressiveShapes.Pill,
+                                    color = if (perm.granted) colors.cardTintedMint else colors.surfaceContainer
+                                ) {
+                                    Text(
+                                        text = perm.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (perm.granted) colors.onCardMint else colors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

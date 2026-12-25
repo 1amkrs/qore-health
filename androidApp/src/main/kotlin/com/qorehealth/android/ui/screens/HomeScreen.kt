@@ -386,13 +386,17 @@ fun HomeScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = activity?.let { "${FormatUtils.steps(it.caloriesKcal)} kcal" } ?: "–",
+                                    text = activity?.let { FormatUtils.steps(it.caloriesKcal) } ?: "–",
                                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
                                     color = colors.onCardAmber,
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "Calories",
+                                    text = if (state.healthConnectResolvedCalorieMode == com.qorehealth.core.domain.model.CalorieMode.TOTAL) {
+                                        "Total kcal"
+                                    } else {
+                                        "Active kcal"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onCardAmber.copy(alpha = 0.72f)
                                 )

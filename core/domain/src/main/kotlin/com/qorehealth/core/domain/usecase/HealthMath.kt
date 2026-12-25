@@ -1,8 +1,11 @@
 package com.qorehealth.core.domain.usecase
 
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
 import com.qorehealth.core.domain.model.SleepSession
+import com.qorehealth.core.domain.model.SleepStageSegment
 import com.qorehealth.core.domain.model.SleepStageType
 import com.qorehealth.core.domain.model.VitalsSummary
 import kotlinx.datetime.DatePeriod
@@ -192,5 +195,94 @@ object HealthMath {
         val ms = if (rawValue in 0.005..0.35) rawValue * 1_000.0 else rawValue
         val rounded = ms.roundToInt()
         return rounded.takeIf { it in 1..300 }
+    }
+
+    /**
+     * Resolves whether daily calories should display Active or Total energy based on
+     * user preference and actual recorded coverage.
+     */
+    fun resolveCalorieMode(
+        preferred: CalorieMode,
+        activeDays: Int,
+        totalDays: Int,
+        stepDays: Int
+    ): CalorieMode = when (preferred) {
+        CalorieMode.ACTIVE -> if (activeDays > 0 || totalDays == 0) CalorieMode.ACTIVE else CalorieMode.TOTAL
+        CalorieMode.TOTAL -> if (totalDays > 0 || activeDays == 0) CalorieMode.TOTAL else CalorieMode.ACTIVE
+        CalorieMode.AUTO -> if (shouldUseActiveCalories(activeDays, totalDays, stepDays)) {
+            CalorieMode.ACTIVE
+        } else {
+            CalorieMode.TOTAL
+        }
+    }
+
+    /**
+     * Merges overlapping or adjacent time intervals `[startMs, endMs)` and returns
+     * total non-overlapping duration in whole minutes.
+     */
+    fun mergedDurationMinutes(intervals: List<Pair<Long, Long>>): Int {
+        val valid = intervals.filter { it.second > it.first }.sortedBy { it.first }
+        if (valid.isEmpty()) return 0
+        var totalMs = 0L
+        var curStart = valid[0].first
+        var curEnd = valid[0].second
+        for (i in 1 until valid.size) {
+            val (s, e) = valid[i]
+            if (s <= curEnd) {
+                if (e > curEnd) curEnd = e
+            } else {
+                totalMs += curEnd - curStart
+                curStart = s
+                curEnd = e
+            }
+        }
+        totalMs += curEnd - curStart
+        return (totalMs / 60_000L).toInt()
+    }
+
+    /**
+     * Computes merged non-overlapping minutes for a specific [SleepStageType].
+     */
+    fun mergedStageMinutes(segments: List<SleepStageSegment>, stage: SleepStageType): Int? {
+        val matching = segments.filter { it.stage == stage }.map { it.startEpochMs to it.endEpochMs }
+        val mins = mergedDurationMinutes(matching)
+        return mins.takeIf { it > 0 }
+    }
+
+    /**
+     * Downsamples dense heart rate samples (e.g. 1 Hz streams) into crisp 1-minute averages
+     * ordered chronologically, preventing chart truncation while keeping accurate daily stats
+     * separately from Health Connect's aggregate min/avg/max.
+     */
+    fun downsampleHeartRateByMinute(samples: List<HeartRateSample>): List<HeartRateSample> {
+        if (samples.isEmpty()) return emptyList()
+        return samples
+            .groupBy { it.timestampEpochMs / 60_000L }
+            .entries
+            .sortedBy { it.key }
+            .map { (minuteBucket, group) ->
+                val rep = group.first()
+                val avgBpm = group.map { it.bpm }.average().roundToInt()
+                val bucketEpoch = minuteBucket * 60_000L
+                rep.copy(
+                    id = "hc-hr-$bucketEpoch",
+                    timestampEpochMs = bucketEpoch,
+                    bpm = avgBpm
+                )
+            }
+    }
+
+    /**
+     * Detects suspiciously off-scale raw energy values from a Health Connect source app
+     * so the UI can warn the user clearly.
+     */
+    fun detectEnergyUnitAnomaly(rawActiveKcal: Double, rawTotalKcal: Double, steps: Int): String? = when {
+        rawActiveKcal >= 20_000.0 || rawTotalKcal >= 20_000.0 ->
+            "Reports energy in small cal (1,000x high). Auto-corrected to kcal."
+        rawTotalKcal in 0.5..10.0 ->
+            "Reports total kcal as small decimal (1,000x low). Auto-corrected."
+        steps >= 500 && rawActiveKcal in 0.01..5.0 ->
+            "Reports active kcal as small decimal (1,000x low). Auto-corrected."
+        else -> null
     }
 }

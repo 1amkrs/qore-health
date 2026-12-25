@@ -279,7 +279,11 @@ fun ActivityScreen(
                     icon = Icons.Rounded.LocalFireDepartment,
                     iconTint = colors.calorieAccent,
                     value = FormatUtils.steps(totalKcal),
-                    label = "kcal",
+                    label = if (state.healthConnectResolvedCalorieMode == com.qorehealth.core.domain.model.CalorieMode.TOTAL) {
+                        "Total kcal"
+                    } else {
+                        "Active kcal"
+                    },
                     bg = colors.cardTintedAmber,
                     fg = colors.onCardAmber,
                     shape = RoundedCornerShape(16.dp),
@@ -289,7 +293,7 @@ fun ActivityScreen(
                     icon = Icons.Rounded.Timer,
                     iconTint = colors.accentPrimary,
                     value = FormatUtils.durationHoursMinutes(totalActive),
-                    label = "Active",
+                    label = "Active time",
                     bg = colors.cardTintedLavender,
                     fg = colors.onCardLavender,
                     shape = ExpressiveShapes.AsymmetricEnd,
@@ -370,7 +374,8 @@ fun ActivityScreen(
                             FormatUtils.shortDate(d)
                         }.getOrNull()
                         val dist = workout.distanceMeters?.let { " · ${FormatUtils.distanceKm(it)}" } ?: ""
-                        val subtitle = listOfNotNull(dateLabel, "${workout.durationMinutes} min").joinToString(" · ") + dist
+                        val hr = workout.avgHeartRateBpm?.let { " · $it bpm" } ?: ""
+                        val subtitle = listOfNotNull(dateLabel, "${workout.durationMinutes} min").joinToString(" · ") + dist + hr
                         ExpressiveGroupRow(
                             icon = if (workout.category.contains("Run", true)) {
                                 Icons.AutoMirrored.Rounded.DirectionsRun
@@ -379,7 +384,7 @@ fun ActivityScreen(
                             },
                             title = workout.title,
                             subtitle = subtitle,
-                            trailingText = workout.caloriesKcal?.let { "$it kcal" },
+                            trailingText = workout.caloriesKcal?.let { "${FormatUtils.steps(it)} kcal" },
                             index = idx,
                             totalCount = state.workouts.size,
                             iconBgColor = colors.cardTintedLavender,

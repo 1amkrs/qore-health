@@ -293,6 +293,106 @@ class SqlDelightHealthRepository(
         }
     }
 
+    override suspend fun replaceHealthConnectSnapshot(
+        activities: List<ActivityRecord>,
+        workouts: List<WorkoutSession>,
+        heartRateSamples: List<HeartRateSample>,
+        vitalsSummaries: List<VitalsSummary>,
+        sleepSessions: List<SleepSession>,
+        checkpoint: SyncCheckpoint
+    ) = withContext(ioDispatcher) {
+        q.transaction {
+            q.deleteHealthConnectActivities()
+            q.deleteHealthConnectWorkouts()
+            q.deleteHealthConnectHeartRates()
+            q.deleteHealthConnectVitals()
+            q.deleteHealthConnectSleep()
+
+            activities.forEach { rec ->
+                q.upsertActivity(
+                    id = rec.id,
+                    date_iso = rec.date.toString(),
+                    timestamp_epoch_ms = rec.timestampEpochMs,
+                    time_zone_id = rec.timeZoneId,
+                    steps = rec.steps.toLong(),
+                    distance_meters = rec.distanceMeters,
+                    calories_kcal = rec.caloriesKcal.toLong(),
+                    active_minutes = rec.activeMinutes.toLong(),
+                    hourly_steps_json = json.encodeToString(rec.hourlyBreakdown),
+                    source = rec.source.name
+                )
+            }
+            workouts.forEach { w ->
+                q.upsertWorkout(
+                    id = w.id,
+                    title = w.title,
+                    category = w.category,
+                    start_epoch_ms = w.startEpochMs,
+                    duration_minutes = w.durationMinutes.toLong(),
+                    distance_meters = w.distanceMeters,
+                    calories_kcal = w.caloriesKcal?.toLong(),
+                    avg_heart_rate_bpm = w.avgHeartRateBpm?.toLong(),
+                    time_zone_id = w.timeZoneId,
+                    source = w.source.name
+                )
+            }
+            heartRateSamples.forEach { sample ->
+                val dateIso = Instant.fromEpochMilliseconds(sample.timestampEpochMs)
+                    .toLocalDateTime(TimeZone.of(sample.timeZoneId))
+                    .date
+                    .toString()
+                q.upsertHeartRateSample(
+                    id = sample.id,
+                    date_iso = dateIso,
+                    timestamp_epoch_ms = sample.timestampEpochMs,
+                    time_zone_id = sample.timeZoneId,
+                    bpm = sample.bpm.toLong(),
+                    source = sample.source.name
+                )
+            }
+            vitalsSummaries.forEach { summary ->
+                q.upsertVitalsSummary(
+                    id = summary.id,
+                    date_iso = summary.date.toString(),
+                    timestamp_epoch_ms = summary.timestampEpochMs,
+                    time_zone_id = summary.timeZoneId,
+                    avg_hr_bpm = summary.avgHeartRateBpm?.toLong(),
+                    resting_hr_bpm = summary.restingHeartRateBpm?.toLong(),
+                    min_hr_bpm = summary.minHeartRateBpm?.toLong(),
+                    max_hr_bpm = summary.maxHeartRateBpm?.toLong(),
+                    hrv_ms = summary.hrvMs?.toLong(),
+                    spo2_percent = summary.spo2Percent?.toLong(),
+                    stress_score = summary.stressScore?.toLong(),
+                    source = summary.source.name
+                )
+            }
+            sleepSessions.forEach { session ->
+                q.upsertSleepSession(
+                    id = session.id,
+                    date_iso = session.date.toString(),
+                    start_epoch_ms = session.startEpochMs,
+                    end_epoch_ms = session.endEpochMs,
+                    time_zone_id = session.timeZoneId,
+                    total_duration_minutes = session.totalDurationMinutes.toLong(),
+                    deep_minutes = session.deepMinutes?.toLong(),
+                    light_minutes = session.lightMinutes?.toLong(),
+                    rem_minutes = session.remMinutes?.toLong(),
+                    awake_minutes = session.awakeMinutes?.toLong(),
+                    sleep_score = session.sleepScore?.toLong(),
+                    stages_json = json.encodeToString(session.stages),
+                    source = session.source.name
+                )
+            }
+            q.upsertSyncCheckpoint(
+                device_address = checkpoint.deviceAddress,
+                last_sync_epoch_ms = checkpoint.lastSyncEpochMs,
+                last_sync_time_zone_id = checkpoint.lastSyncTimeZoneId,
+                records_synced = checkpoint.recordsSynced.toLong(),
+                status_message = checkpoint.statusMessage
+            )
+        }
+    }
+
     override suspend fun deleteAllHealthData() = withContext(ioDispatcher) {
         q.transaction {
             q.deleteAllActivities()

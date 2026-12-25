@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (queued locally)
+
+### Google Health Connect Overhaul
+- **Serialized, atomic sync engine:** Added `Mutex` concurrency protection and a single-transaction `replaceHealthConnectSnapshot` DB swap so UI screens never flicker empty or land in a half-written state during sync.
+- **Health Connect Manager sheet:** Tap **Settings > Health Connect** to view last sync time, live stage progress (`Reading steps`, `Reading workouts`, `Comparing source apps`, etc.), granular permission status chips, **Grant missing**, and **System settings** shortcut.
+- **Preferred source app picker:** Discovers all contributing apps with real Android app labels, previews today's steps/distance/sleep per app, flags apps reporting 1,000x off-scale energy, and lets you switch between `All apps (auto deduplicated)` or pinning a single source across every metric.
+- **Explicit Calories Metric picker (`Auto` / `Active` / `Total`):** Persists user preference and labels Home and Activity clearly as **`Active kcal`** or **`Total kcal`**.
+- **Sync window selector (`7d` / `14d` / `30d`):** Lets users choose how much history to pull.
+- **Real workout metrics:** Aggregates per-session distance, calories, and average heart rate scoped to each workout's source app (newest 20 workouts) and shows avg HR in Activity.
+- **Merged sleep stage intervals & 1-min HR downsampling:** Properly merges overlapping sleep stage intervals before summing, ignores `< 20 min` glitch records when a real night exists, and buckets dense HR streams into 1-minute averages so recent curves never truncate.
+
 ## v0.2.7 (2026-12-25)
 
 ### Proactive Unit & Integrity Audit Fixes

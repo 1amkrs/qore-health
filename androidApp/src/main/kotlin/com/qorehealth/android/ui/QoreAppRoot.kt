@@ -252,6 +252,8 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                     onReplayOnboarding = viewModel::reopenOnboarding,
                                     onSyncHealthConnect = { viewModel.syncHealthConnect(showEmptyToast = true) },
                                     onHealthConnectPermissionsResult = viewModel::onHealthConnectPermissionsResult,
+                                    onUpdateHealthConnectPrefs = viewModel::updateHealthConnectPrefs,
+                                    onOpenHealthConnectSettings = viewModel::openHealthConnectSettings,
                                     onCheckForUpdates = viewModel::checkForUpdates,
                                     onDownloadUpdate = viewModel::downloadUpdate,
                                     onCancelUpdateDownload = viewModel::cancelUpdateDownload,

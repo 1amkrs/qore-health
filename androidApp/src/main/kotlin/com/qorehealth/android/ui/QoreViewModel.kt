@@ -9,6 +9,10 @@ import com.qorehealth.android.data.HealthConnectBridge
 import com.qorehealth.android.ui.components.QoreToastMessage
 import com.qorehealth.android.ui.components.ToastTone
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.HealthConnectMetricPermission
+import com.qorehealth.core.domain.model.HealthConnectSourceSummary
+import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.PairedDeviceInfo
@@ -84,7 +88,12 @@ data class QoreUiState(
     val healthConnectGranted: Boolean = false,
     val healthConnectHasAllPermissions: Boolean = false,
     val healthConnectSyncing: Boolean = false,
+    val healthConnectSyncStage: String? = null,
     val healthConnectPermissions: Set<String> = emptySet(),
+    val healthConnectPermissionStatuses: List<HealthConnectMetricPermission> = emptyList(),
+    val healthConnectPrefs: HealthConnectSyncPrefs = HealthConnectSyncPrefs(),
+    val healthConnectResolvedCalorieMode: CalorieMode = CalorieMode.ACTIVE,
+    val healthConnectSources: List<HealthConnectSourceSummary> = emptyList(),
     val updateState: AppUpdateState = AppUpdateState.Idle,
     val appRepoUrl: String = "https://github.com/1amkrs/qore-health",
     val recordCount: Int = 0,
@@ -114,6 +123,8 @@ class QoreViewModel(
     private val _hcGranted = MutableStateFlow(false)
     private val _hcAllGranted = MutableStateFlow(false)
     private val _hcSyncing = MutableStateFlow(false)
+    private val _hcSyncStage = MutableStateFlow<String?>(null)
+    private val _hcPermStatuses = MutableStateFlow<List<HealthConnectMetricPermission>>(emptyList())
     private var lastAutoSyncEpochMs = 0L
     private val healthConnectStatus = healthConnectBridge.checkAvailability()
     private var updateDownloadJob: Job? = null
@@ -178,6 +189,16 @@ class QoreViewModel(
         MetaBundle(cp, packets, btEnabled, dynamicColor, onboarded)
     }
 
+    private val hcMetaFlow = combine(
+        prefsRepo.healthConnectPrefs,
+        prefsRepo.healthConnectResolvedCalorieMode,
+        prefsRepo.healthConnectSources,
+        _hcSyncStage,
+        _hcPermStatuses
+    ) { hcPrefs, calMode, sources, stage, statuses ->
+        HcMetaBundle(hcPrefs, calMode, sources, stage, statuses)
+    }
+
     val uiState: StateFlow<QoreUiState> = combine(
         healthDataFlow,
         prefsFlow,
@@ -187,9 +208,10 @@ class QoreViewModel(
             metaFlow,
             _toast,
             _updateState,
-            combine(_hcGranted, _hcAllGranted, _hcSyncing) { g, all, s -> Triple(g, all, s) }
-        ) { meta, toast, upd, (hcGranted, hcAllGranted, hcSyncing) ->
-            ExtraUiBundle(meta, toast, upd, hcGranted, hcAllGranted, hcSyncing)
+            combine(_hcGranted, _hcAllGranted, _hcSyncing) { g, all, s -> Triple(g, all, s) },
+            hcMetaFlow
+        ) { meta, toast, upd, (hcGranted, hcAllGranted, hcSyncing), hcMeta ->
+            ExtraUiBundle(meta, toast, upd, hcGranted, hcAllGranted, hcSyncing, hcMeta)
         }
     ) { data, prefs, ble, controls, ex ->
         val extra = ex.meta
@@ -252,7 +274,12 @@ class QoreViewModel(
             healthConnectGranted = ex.hcGranted,
             healthConnectHasAllPermissions = ex.hcAllGranted,
             healthConnectSyncing = ex.hcSyncing,
+            healthConnectSyncStage = ex.hcMeta.syncStage,
             healthConnectPermissions = healthConnectBridge.readPermissions,
+            healthConnectPermissionStatuses = ex.hcMeta.permStatuses,
+            healthConnectPrefs = ex.hcMeta.prefs,
+            healthConnectResolvedCalorieMode = ex.hcMeta.resolvedCalorieMode,
+            healthConnectSources = ex.hcMeta.sources,
             updateState = ex.updateState,
             appRepoUrl = updateChecker.repoHtmlUrl,
             recordCount = controls.recordCount,
@@ -292,10 +319,12 @@ class QoreViewModel(
     }
 
     private suspend fun refreshHealthConnectOnResume(forceCheck: Boolean) {
-        val missing = healthConnectBridge.getMissingPermissions()
-        val granted = healthConnectBridge.readPermissions.size > missing.size
+        val statuses = healthConnectBridge.getPermissionStatuses()
+        _hcPermStatuses.value = statuses
+        val grantedCount = statuses.count { it.granted }
+        val granted = grantedCount > 0
         _hcGranted.value = granted
-        _hcAllGranted.value = granted && missing.isEmpty()
+        _hcAllGranted.value = granted && grantedCount == statuses.size
         val nowMs = System.currentTimeMillis()
         val stale = forceCheck || (nowMs - lastAutoSyncEpochMs > 5 * 60_000L)
         if (granted && stale && prefsRepo.backgroundSyncEnabled.first()) {
@@ -384,6 +413,9 @@ class QoreViewModel(
         val hasAll = healthConnectBridge.readPermissions.all { it in granted }
         _hcGranted.value = hasAny
         _hcAllGranted.value = hasAll
+        viewModelScope.launch {
+            _hcPermStatuses.value = healthConnectBridge.getPermissionStatuses()
+        }
         if (hasAny) {
             syncHealthConnect(showEmptyToast = true)
         } else {
@@ -391,16 +423,45 @@ class QoreViewModel(
         }
     }
 
+    fun updateHealthConnectPrefs(newPrefs: HealthConnectSyncPrefs, triggerSync: Boolean = true) {
+        viewModelScope.launch {
+            prefsRepo.updateHealthConnectPrefs(newPrefs)
+            if (triggerSync && _hcGranted.value) {
+                syncHealthConnect(showEmptyToast = true)
+            }
+        }
+    }
+
+    fun openHealthConnectSettings() {
+        if (!healthConnectBridge.openHealthConnectSettings()) {
+            showToast("Couldn't open Health Connect settings.", ToastTone.ERROR)
+        }
+    }
+
     fun syncHealthConnect(showEmptyToast: Boolean = true) {
         if (_hcSyncing.value) return
         viewModelScope.launch {
             _hcSyncing.value = true
+            _hcSyncStage.value = "Starting sync…"
             try {
-                val result = healthConnectBridge.syncLastDays(days = 30, healthRepo = healthRepo)
-                val missing = healthConnectBridge.getMissingPermissions()
-                _hcGranted.value = healthConnectBridge.readPermissions.size > missing.size
-                _hcAllGranted.value = _hcGranted.value && missing.isEmpty()
-                if (result.succeeded) lastAutoSyncEpochMs = System.currentTimeMillis()
+                val hcPrefs = prefsRepo.healthConnectPrefs.first()
+                val result = healthConnectBridge.sync(
+                    prefs = hcPrefs,
+                    healthRepo = healthRepo,
+                    onStage = { stage -> _hcSyncStage.value = stage }
+                )
+                val statuses = healthConnectBridge.getPermissionStatuses()
+                _hcPermStatuses.value = statuses
+                val grantedCount = statuses.count { it.granted }
+                _hcGranted.value = grantedCount > 0
+                _hcAllGranted.value = grantedCount == statuses.size && statuses.isNotEmpty()
+                if (result.succeeded) {
+                    lastAutoSyncEpochMs = System.currentTimeMillis()
+                    prefsRepo.saveHealthConnectSyncMeta(
+                        resolvedCalorieMode = result.resolvedCalorieMode,
+                        sources = result.sources
+                    )
+                }
                 refreshRecordCount()
                 if (showEmptyToast || result.recordsSynced > 0 || !result.succeeded) {
                     val tone = when {
@@ -412,6 +473,7 @@ class QoreViewModel(
                 }
             } finally {
                 _hcSyncing.value = false
+                _hcSyncStage.value = null
             }
         }
     }
@@ -581,12 +643,21 @@ class QoreViewModel(
         val onboardingCompleted: Boolean
     )
 
+    private data class HcMetaBundle(
+        val prefs: HealthConnectSyncPrefs,
+        val resolvedCalorieMode: CalorieMode,
+        val sources: List<HealthConnectSourceSummary>,
+        val syncStage: String?,
+        val permStatuses: List<HealthConnectMetricPermission>
+    )
+
     private data class ExtraUiBundle(
         val meta: MetaBundle,
         val toast: QoreToastMessage?,
         val updateState: AppUpdateState,
         val hcGranted: Boolean,
         val hcAllGranted: Boolean,
-        val hcSyncing: Boolean
+        val hcSyncing: Boolean,
+        val hcMeta: HcMetaBundle
     )
 }

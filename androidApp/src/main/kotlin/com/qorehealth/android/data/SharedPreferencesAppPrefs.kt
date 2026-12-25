@@ -1,6 +1,9 @@
 package com.qorehealth.android.data
 
 import android.content.Context
+import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.HealthConnectSourceSummary
+import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.PairedDeviceInfo
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.UserGoals
@@ -43,6 +46,19 @@ class SharedPreferencesAppPrefs(
     private val _onboardingCompleted = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     override val onboardingCompleted: Flow<Boolean> = _onboardingCompleted.asStateFlow()
 
+    private val _hcPrefs = MutableStateFlow(loadHcPrefs())
+    override val healthConnectPrefs: Flow<HealthConnectSyncPrefs> = _hcPrefs.asStateFlow()
+
+    private val _hcResolvedCalorieMode = MutableStateFlow(
+        runCatching {
+            CalorieMode.valueOf(prefs.getString(KEY_HC_CALORIE_MODE, CalorieMode.ACTIVE.name)!!)
+        }.getOrDefault(CalorieMode.ACTIVE)
+    )
+    override val healthConnectResolvedCalorieMode: Flow<CalorieMode> = _hcResolvedCalorieMode.asStateFlow()
+
+    private val _hcSources = MutableStateFlow(loadHcSources())
+    override val healthConnectSources: Flow<List<HealthConnectSourceSummary>> = _hcSources.asStateFlow()
+
     override suspend fun setDemoModeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DEMO_MODE, enabled).apply()
         _demoModeEnabled.value = enabled
@@ -82,6 +98,23 @@ class SharedPreferencesAppPrefs(
         _onboardingCompleted.value = completed
     }
 
+    override suspend fun updateHealthConnectPrefs(prefs: HealthConnectSyncPrefs) {
+        this.prefs.edit().putString(KEY_HC_PREFS, json.encodeToString(prefs)).apply()
+        _hcPrefs.value = prefs
+    }
+
+    override suspend fun saveHealthConnectSyncMeta(
+        resolvedCalorieMode: CalorieMode,
+        sources: List<HealthConnectSourceSummary>
+    ) {
+        prefs.edit()
+            .putString(KEY_HC_CALORIE_MODE, resolvedCalorieMode.name)
+            .putString(KEY_HC_SOURCES, json.encodeToString(sources))
+            .apply()
+        _hcResolvedCalorieMode.value = resolvedCalorieMode
+        _hcSources.value = sources
+    }
+
     override suspend fun clearAllPreferences() {
         prefs.edit().clear().apply()
         _demoModeEnabled.value = false
@@ -91,6 +124,21 @@ class SharedPreferencesAppPrefs(
         _pairedDevice.value = null
         _backgroundSyncEnabled.value = true
         _onboardingCompleted.value = false
+        _hcPrefs.value = HealthConnectSyncPrefs()
+        _hcResolvedCalorieMode.value = CalorieMode.ACTIVE
+        _hcSources.value = emptyList()
+    }
+
+    private fun loadHcPrefs(): HealthConnectSyncPrefs {
+        val raw = prefs.getString(KEY_HC_PREFS, null) ?: return HealthConnectSyncPrefs()
+        return runCatching { json.decodeFromString<HealthConnectSyncPrefs>(raw) }
+            .getOrDefault(HealthConnectSyncPrefs())
+    }
+
+    private fun loadHcSources(): List<HealthConnectSourceSummary> {
+        val raw = prefs.getString(KEY_HC_SOURCES, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<HealthConnectSourceSummary>>(raw) }
+            .getOrDefault(emptyList())
     }
 
     private fun loadGoals(): UserGoals {
@@ -112,5 +160,8 @@ class SharedPreferencesAppPrefs(
         private const val KEY_PAIRED_DEVICE = "paired_device_json"
         private const val KEY_BG_SYNC = "bg_sync_enabled"
         private const val KEY_ONBOARDING_DONE = "onboarding_completed"
+        private const val KEY_HC_PREFS = "hc_sync_prefs_json"
+        private const val KEY_HC_CALORIE_MODE = "hc_resolved_calorie_mode"
+        private const val KEY_HC_SOURCES = "hc_sources_json"
     }
 }

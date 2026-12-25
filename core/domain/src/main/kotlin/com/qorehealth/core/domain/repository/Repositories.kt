@@ -1,6 +1,8 @@
 package com.qorehealth.core.domain.repository
 
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.HealthConnectSourceSummary
+import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.HealthExportBundle
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.PairedDeviceInfo
@@ -34,6 +36,14 @@ interface HealthRepository {
     suspend fun seedDemoFixturesIfEmpty()
     suspend fun deleteDemoFixtures()
     suspend fun deleteHealthConnectData()
+    suspend fun replaceHealthConnectSnapshot(
+        activities: List<ActivityRecord>,
+        workouts: List<WorkoutSession>,
+        heartRateSamples: List<HeartRateSample>,
+        vitalsSummaries: List<VitalsSummary>,
+        sleepSessions: List<SleepSession>,
+        checkpoint: SyncCheckpoint
+    )
     suspend fun deleteAllHealthData()
 
     suspend fun buildExportBundle(includeDemo: Boolean): HealthExportBundle
@@ -50,6 +60,9 @@ interface AppPreferencesRepository {
     val pairedDevice: Flow<PairedDeviceInfo?>
     val backgroundSyncEnabled: Flow<Boolean>
     val onboardingCompleted: Flow<Boolean>
+    val healthConnectPrefs: Flow<HealthConnectSyncPrefs>
+    val healthConnectResolvedCalorieMode: Flow<com.qorehealth.core.domain.model.CalorieMode>
+    val healthConnectSources: Flow<List<HealthConnectSourceSummary>>
 
     suspend fun setDemoModeEnabled(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -58,5 +71,10 @@ interface AppPreferencesRepository {
     suspend fun setPairedDevice(device: PairedDeviceInfo?)
     suspend fun setBackgroundSyncEnabled(enabled: Boolean)
     suspend fun setOnboardingCompleted(completed: Boolean)
+    suspend fun updateHealthConnectPrefs(prefs: HealthConnectSyncPrefs)
+    suspend fun saveHealthConnectSyncMeta(
+        resolvedCalorieMode: com.qorehealth.core.domain.model.CalorieMode,
+        sources: List<HealthConnectSourceSummary>
+    )
     suspend fun clearAllPreferences()
 }

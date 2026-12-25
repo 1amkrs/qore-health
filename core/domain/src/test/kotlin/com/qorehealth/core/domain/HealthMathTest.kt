@@ -1,9 +1,13 @@
 package com.qorehealth.core.domain
 
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.DataSource
+import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
 import com.qorehealth.core.domain.model.SleepSession
+import com.qorehealth.core.domain.model.SleepStageSegment
+import com.qorehealth.core.domain.model.SleepStageType
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
 import com.qorehealth.core.domain.usecase.GenerateHealthInsightsUseCase
@@ -163,5 +167,45 @@ class HealthMathTest {
         assertEquals(45, HealthMath.normalizeHrvMillis(0.045))
         assertEquals(45, HealthMath.normalizeHrvMillis(45.0))
         assertEquals(null, HealthMath.normalizeHrvMillis(900.0))
+    }
+
+    @Test
+    fun mergedStageMinutesDeduplicatesOverlappingIntervals() {
+        val segments = listOf(
+            SleepStageSegment(SleepStageType.DEEP, startEpochMs = 0L, endEpochMs = 60 * 60_000L),
+            SleepStageSegment(SleepStageType.DEEP, startEpochMs = 30 * 60_000L, endEpochMs = 90 * 60_000L),
+            SleepStageSegment(SleepStageType.DEEP, startEpochMs = 120 * 60_000L, endEpochMs = 150 * 60_000L)
+        )
+        // [0,60] U [30,90] = 90 min, plus [120,150] = 30 min -> 120 min total (not 150)
+        assertEquals(120, HealthMath.mergedStageMinutes(segments, SleepStageType.DEEP))
+    }
+
+    @Test
+    fun downsampleHeartRateBucketsIntoOneMinuteAverages() {
+        val samples = listOf(
+            HeartRateSample("1", 60_000L, "UTC", 70, DataSource.HEALTH_CONNECT),
+            HeartRateSample("2", 65_000L, "UTC", 80, DataSource.HEALTH_CONNECT),
+            HeartRateSample("3", 120_000L, "UTC", 90, DataSource.HEALTH_CONNECT)
+        )
+        val out = HealthMath.downsampleHeartRateByMinute(samples)
+        assertEquals(2, out.size)
+        assertEquals(75, out[0].bpm)
+        assertEquals(90, out[1].bpm)
+    }
+
+    @Test
+    fun resolveCalorieModeHonorsPreferenceAndCoverage() {
+        assertEquals(CalorieMode.TOTAL, HealthMath.resolveCalorieMode(CalorieMode.AUTO, activeDays = 1, totalDays = 10, stepDays = 10))
+        assertEquals(CalorieMode.ACTIVE, HealthMath.resolveCalorieMode(CalorieMode.AUTO, activeDays = 8, totalDays = 10, stepDays = 10))
+        assertEquals(CalorieMode.ACTIVE, HealthMath.resolveCalorieMode(CalorieMode.ACTIVE, activeDays = 1, totalDays = 10, stepDays = 10))
+        assertEquals(CalorieMode.TOTAL, HealthMath.resolveCalorieMode(CalorieMode.TOTAL, activeDays = 8, totalDays = 10, stepDays = 10))
+    }
+
+    @Test
+    fun detectEnergyUnitAnomalyFlagsOffScaleSources() {
+        assertTrue(HealthMath.detectEnergyUnitAnomaly(350_000.0, 0.0, 5000) != null)
+        assertTrue(HealthMath.detectEnergyUnitAnomaly(0.35, 0.0, 5000) != null)
+        assertTrue(HealthMath.detectEnergyUnitAnomaly(0.0, 1.85, 100) != null)
+        assertEquals(null, HealthMath.detectEnergyUnitAnomaly(350.0, 2100.0, 5000))
     }
 }
