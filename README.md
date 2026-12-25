@@ -28,40 +28,61 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/home-dark.png" alt="Home dashboard (dark mode)" width="30%" />
+  <img src="docs/screenshots/onboarding-dark.png" alt="Onboarding screen" width="30%" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/home-light.png" alt="Home dashboard (light mode)" width="30%" />
+  <img src="docs/screenshots/home-dark.png" alt="Home dashboard with round nav pill" width="30%" />
   &nbsp;&nbsp;
-  <img src="docs/screenshots/activity-light.png" alt="Activity screen (light mode)" width="30%" />
+  <img src="docs/screenshots/nav-menu-dark.png" alt="Expandable right-side navigation pill menu" width="30%" />
 </p>
 
-<sub><em>Visual preview captures from earlier builds. Light Mode, expanded Roboto Flex titles, floating pill navbar, M3 Expressive toasts, and removal of sample banners reflect the latest release.</em></sub>
+<sub><em>Captured directly from the v0.4.0 Android build (dark theme). Stale demo-banner screenshots were removed; Light Mode, Activity, and live Workout Mode captures are coming next.</em></sub>
 
 ---
 
 ## Features
 
-- **Material 3 Expressive Design**: Dynamic wallpaper-matched colours (with luminance-guarded Light and Dark modes), layered tonal cards, scalloped hero badges, and 100% **Roboto Flex** variable typography with expanded display titles.
-- **Calm, Subtle Motion**: Smooth cross-fades, gently damped press feedback, and restrained animations that stay out of your way.
-- **Five Core Sections**:
-  - **Home**: Daily step centerpiece with wavy progress ring, heart rate, distance, calories, sleep summary, weekly bar chart, and wellness highlights.
-  - **Activity**: Day, week, and month views, hourly step breakdown, distance, calories, active time, daily goal progress, and workout history.
-  - **Sleep**: Total sleep duration, start and wake times, real stage breakdown (when reported by your device or Health Connect), and trends.
-  - **Device**: Real Android Bluetooth Low Energy (BLE) scanning, device pairing, battery and device details, and raw GATT inspection. Works with any supported health band, watch, or ring without hardcoding brand names before connecting.
-  - **Settings & Heart Health**: Heart rate range, resting HR, HRV, SpO2, stress summaries, profile & goal sliders, theme picker, backups, and updates.
-- **On-Device Health Connect Sync**: Optional local sync with Google Health Connect (no login or cloud account required) to pull steps, distance, calories, workouts, heart rate, resting HR, SpO2, HRV, and sleep from apps like Google Fit, Fitbit, and Samsung Health.
-- **Inbuilt In-App Updater**: Check GitHub Releases on demand, download the APK directly inside the app with live progress, and launch Android's native installer without leaving for an external browser.
-- **Material 3 Expressive Toasts**: Floating tonal pill notifications with scalloped tone badges, auto-dismiss, and tap-to-dismiss.
-- **4-Page Onboarding**: Friendly setup flow for privacy expectations, name, step goal, and sleep target.
+### Live Workout Mode (`v0.4.0`)
+- **Full-screen live tracker**: Expanded **Roboto Flex** titles, oversized tabular timer, optional 3-2-1 countdown (skippable), screen-lock toggle, manual laps, and morphing **Pause / Resume** plus **Hold to Finish** controls.
+- **Outdoor GPS route tracking (no map SDKs)**: Uses Android's built-in `LocationManager` with accuracy, drift, and teleport filtering, rolling and average pace, automatic 1 km splits, and a pure Compose `Canvas` route polyline preview on the summary and history detail sheets.
+- **Phone step counter & foreground service**: Optional hardware `TYPE_STEP_COUNTER` delta tracking (never double-counted with Health Connect), ongoing notification with **Pause / Resume** and **Finish** actions, and Android 14+ safe foreground permission handling.
+- **Crash-safe recovery & mini-pill**: Active drafts persist locally across process restarts. Minimizing a running workout reveals a compact floating mini-pill between bottom corner controls while you browse other tabs.
+- **Honest summary & history details**: Shows only metrics actually captured, leaves calories as optional manual input (zero guesses), guards against double-saves, stores splits and routes in SQLDelight `workout_detail`, and opens a detail sheet when tapping any workout row.
+
+### Navigation & Design System
+- **Expandable round pill navbar**: Compact bottom-right round trigger button showing the active section icon that expands smoothly into a floating stack listing **Home**, **Activity**, **Sleep**, **Device**, and **Settings** (dismisses on outside tap, Back, or selection).
+- **Material 3 Expressive**: Android 12+ wallpaper-matched Dynamic Colour (luminance-guarded Light and Dark modes), layered tonal containers, scalloped hero badges, wavy progress indicators, calm motion tokens, and 100% **Roboto Flex** typography with expanded titles.
+- **M3 Expressive toasts & onboarding**: Floating tonal pill notifications with scalloped badges, plus a 4-page onboarding flow covering privacy, name, step goal, and sleep target.
+
+### Health Tracking & Insights
+- **Home**: Daily step centerpiece with wavy progress ring, heart rate, distance, active/total calories, sleep summary, weekly bar chart, wellness highlights, and subtle streak badges.
+- **Activity & manual logging**: Day, week, and month views, fixed 2-hour buckets, range-aware distance/calories/active time, daily goal progress with personal best, workout history, and a bottom-left `+` FAB to start a live workout or log past workouts and steps (`DataSource.MANUAL`).
+- **Sleep**: Total sleep duration, start and wake times, merged real stage breakdowns (Deep, Light, REM, Awake) only when reported by your source, sleep score (when reported), and trends.
+- **Heart Health**: Heart rate curve, resting/min/avg/max HR, HRV, SpO2, and stress summaries (informational wellness tracking only, never medical diagnoses).
+- **Streaks & Personal Best**: Grace-day consecutive step and sleep goal streaks shown quietly as compact pills when `>= 2` days.
+
+### Widgets, Reminders & Updates
+- **Home Screen Widget**: Native 4x2 Material 3 Expressive widget displaying today's steps, progress bar, heart rate, and last night's sleep with Android 12+ dynamic light/dark colours.
+- **Daily Reminders**: Optional, off-by-default morning sleep check-in and evening step check-in scheduled via `WorkManager` with simple time presets and quiet Android 13+ notification permission handling.
+- **Inbuilt APK Updater**: Checks GitHub Releases on demand, downloads the APK directly inside the app with live progress, and launches Android's native installer without opening an external browser.
+
+### On-Device Google Health Connect Sync
+- **Serialized atomic sync**: `Mutex`-protected, single-transaction DB swaps keep screens flicker-free during sync.
+- **Health Connect Manager sheet**: Live sync stage readout, granular permission status chips, **Grant missing**, and system settings shortcut.
+- **Source app picker & unit safety**: Discovers contributing apps with real Android labels, lets you pin one source or auto-deduplicate across all apps, offers **Auto / Active / Total** calories mode and **7d / 14d / 30d** sync windows, and auto-corrects third-party `kcal`/`cal`, `km`/`m`, SpO2 fraction, and HRV second unit mistakes.
+- **Clean sleep & heart curves**: Ignores `< 20 min` glitch sleep fragments when a real night exists, merges overlapping stage intervals, and downsamples dense HR streams into 1-minute averages.
+
+### Universal Bluetooth LE Support
+- Real Android BLE scanning (`BluetoothLeScanner`) and GATT inspection (`BluetoothGatt`) with battery and device info reading (`0x2A19` / `0x2A26`).
+- Brand-neutral before connecting so it works with supported wearables without hardcoding vendor names.
 
 ---
 
 ## Privacy & Honesty Principles
 
-- **No account or cloud required**: All health records stay locally on your phone in an offline-first SQLDelight database. Android cloud backup is disabled (`allowBackup="false"`).
+- **No account or cloud required**: All records stay locally on your phone in an offline-first SQLDelight database. Android cloud backup is disabled (`allowBackup="false"`).
 - **No analytics or background pings**: Network access is used strictly when you tap **Check for updates**.
 - **Full data ownership**: Export your history as **JSON** or **CSV**, or delete everything permanently in one tap.
-- **No fake data or fake connections**: Empty states stay honest until real device or Health Connect data is synced. Readings are for everyday wellness only and never presented as medical diagnoses. Sleep scores and stage breakdowns appear only when reported by the source.
+- **No fake data or fake connections**: Empty states stay honest until real device, Health Connect, or manual workout data exists.
 
 ---
 
@@ -72,17 +93,19 @@ Qore Health is structured around clean, **KMP-ready pure-Kotlin core modules**:
 ```text
 qore-health/
 ├── core/
-│   ├── domain/       # Pure Kotlin models, repository contracts, insight & version logic + unit tests
+│   ├── domain/       # Pure Kotlin models, workout/health math, insight & version logic + unit tests
 │   ├── protocol/     # Pure Kotlin BLE transport interface, raw GATT capture & decoder + unit tests
-│   └── data/         # SQLDelight schema, offline-first repository, CSV/JSON export + unit tests
+│   └── data/         # SQLDelight schema (v2 migration), offline-first repo, CSV/JSON export + unit tests
 ├── androidApp/       # Jetpack Compose Material 3 Expressive Android app
 │   ├── ble/          # Real BluetoothLeScanner & BluetoothGatt inspector
-│   ├── data/         # Health Connect sync bridge, inbuilt APK updater, local prefs, share helper
+│   ├── data/         # Health Connect sync bridge, WorkManager reminders, inbuilt updater, prefs
 │   ├── di/           # Koin dependency injection
-│   └── ui/           # Theme (Roboto Flex), M3E components, motion tokens, ViewModel, screens
+│   ├── widget/       # Native 4x2 RemoteViews home screen widget
+│   ├── workout/      # LiveWorkoutController & WorkoutTrackingService foreground service
+│   └── ui/           # Roboto Flex theme, M3E components, motion tokens, ViewModel, screens
 ├── docs/
 │   ├── assets/       # README banner
-│   ├── screenshots/  # App screenshots
+│   ├── screenshots/  # Live app screenshots
 │   └── PROTOCOL_INVESTIGATION.md
 └── tools/ble_probe/  # Read-only Python BLE scanner & Android btsnoop_hci.log parser
 ```
@@ -93,9 +116,9 @@ qore-health/
 
 - **Kotlin** & **Jetpack Compose** (Material 3 Expressive)
 - **Roboto Flex** variable font (bundled offline, zero Play Services dependency)
-- **SQLDelight** local database + Kotlin Coroutines & Flow
-- **Koin** dependency injection
-- **Android BLE** (`BluetoothLeScanner` / `BluetoothGatt`)
+- **SQLDelight** local database (`v2` schema with migration) + Kotlin Coroutines & Flow
+- **Koin** dependency injection & **WorkManager**
+- **Android BLE** (`BluetoothLeScanner` / `BluetoothGatt`) & **LocationManager** / hardware step counter
 - **Android Health Connect** (`androidx.health.connect:connect-client:1.1.0`)
 - **Clean Architecture + MVVM**
 
@@ -110,7 +133,7 @@ qore-health/
 ### Build & Run Tests
 
 ```powershell
-# Run core unit tests and assemble debug APK
+# Run core unit tests (26 tests) and assemble debug APK
 .\gradlew.bat :core:domain:test :core:protocol:test :core:data:test :androidApp:assembleDebug
 ```
 
