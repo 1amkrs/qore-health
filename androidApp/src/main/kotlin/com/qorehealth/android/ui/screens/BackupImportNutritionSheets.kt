@@ -153,7 +153,10 @@ fun BackupImportModal(
                 preview?.let { p ->
                     Spacer(Modifier.height(10.dp))
                     Text("Detected: ${p.sourceFormat}", style = MaterialTheme.typography.labelLarge, color = colors.accentPrimary)
-                    Text("${p.sessionCount} sessions · ${p.exerciseCount} exercises · ${p.totalSets} sets", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    val sLabel = if (p.sessionCount == 1) "session" else "sessions"
+                    val eLabel = if (p.exerciseCount == 1) "exercise" else "exercises"
+                    val setLabel = if (p.totalSets == 1) "set" else "sets"
+                    Text("${p.sessionCount} $sLabel · ${p.exerciseCount} $eLabel · ${p.totalSets} $setLabel", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     p.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.heartAccent) }
                     if (p.sessions.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
@@ -164,7 +167,7 @@ fun BackupImportModal(
                             },
                             shape = ExpressiveShapes.Pill,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Import ${p.sessionCount} sessions") }
+                        ) { Text("Import ${p.sessionCount} ${if (p.sessionCount == 1) "session" else "sessions"}") }
                     }
                 }
             }

@@ -313,19 +313,20 @@ fun HeartHealthScreen(
                 TimeRange.DAY -> {
                     val samples = state.heartRateSamples
                     if (samples.size >= 3) {
-                        val first = samples.first()
+                        val firstLbl = FormatUtils.timeOfDay(samples.first().timestampEpochMs, samples.first().timeZoneId)
                         val mid = samples[samples.size / 2]
-                        val last = samples.last()
-                        listOf(
-                            FormatUtils.timeOfDay(first.timestampEpochMs, first.timeZoneId),
-                            FormatUtils.timeOfDay(mid.timestampEpochMs, mid.timeZoneId),
-                            FormatUtils.timeOfDay(last.timestampEpochMs, last.timeZoneId)
-                        )
+                        val midLbl = FormatUtils.timeOfDay(mid.timestampEpochMs, mid.timeZoneId)
+                        val lastLbl = FormatUtils.timeOfDay(samples.last().timestampEpochMs, samples.last().timeZoneId)
+                        if (midLbl == firstLbl || midLbl == lastLbl) {
+                            listOf(firstLbl, lastLbl).distinct()
+                        } else {
+                            listOf(firstLbl, midLbl, lastLbl)
+                        }
                     } else if (samples.size == 2) {
                         listOf(
                             FormatUtils.timeOfDay(samples.first().timestampEpochMs, samples.first().timeZoneId),
                             FormatUtils.timeOfDay(samples.last().timestampEpochMs, samples.last().timeZoneId)
-                        )
+                        ).distinct()
                     } else {
                         emptyList()
                     }

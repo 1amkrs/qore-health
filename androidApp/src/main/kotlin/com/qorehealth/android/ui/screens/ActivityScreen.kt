@@ -314,11 +314,7 @@ fun ActivityScreen(
                     icon = Icons.Rounded.LocalFireDepartment,
                     iconTint = colors.calorieAccent,
                     value = FormatUtils.steps(totalKcal),
-                    label = if (state.healthConnectResolvedCalorieMode == com.qorehealth.core.domain.model.CalorieMode.TOTAL) {
-                        "Total kcal"
-                    } else {
-                        "Active kcal"
-                    },
+                    label = "kcal",
                     bg = colors.cardTintedAmber,
                     fg = colors.onCardAmber,
                     shape = RoundedCornerShape(16.dp),

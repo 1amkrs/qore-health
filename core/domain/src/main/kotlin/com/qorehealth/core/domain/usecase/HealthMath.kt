@@ -1,7 +1,6 @@
 package com.qorehealth.core.domain.usecase
 
 import com.qorehealth.core.domain.model.ActivityRecord
-import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
 import com.qorehealth.core.domain.model.RoutePoint
@@ -141,88 +140,6 @@ object HealthMath {
     }
 
     /**
-     * Only switch the entire series to Active Calories when it covers at least half of
-     * recorded days; otherwise keep Total Calories so non-workout days aren't zeroed out.
-     */
-    fun shouldUseActiveCalories(activeDays: Int, totalDays: Int, stepDays: Int): Boolean {
-        if (activeDays <= 0) return false
-        if (totalDays <= 0) return true
-        val reference = maxOf(totalDays, stepDays)
-        return activeDays * 2 >= reference
-    }
-
-    /**
-     * Guards against third-party Health Connect writers confusing dietary kcal
-     * with small calories (1,000x off in either direction).
-     *
-     * - Values >= 20,000 kcal/day were almost certainly written as small calories
-     *   via Energy.kilocalories(...), so divide by 1,000.
-     * - Total calories in 0.5..10.0 kcal/day (or active calories in 0.01..5.0 kcal/day
-     *   when steps >= 500) were written as dietary kcal via Energy.calories(...),
-     *   so multiply by 1,000.
-     */
-    fun normalizeEnergyToKcal(
-        rawKcal: Double,
-        stepsForDay: Int,
-        isTotalCalories: Boolean
-    ): Double {
-        if (!rawKcal.isFinite() || rawKcal <= 0.0) return 0.0
-        if (rawKcal >= 20_000.0) return rawKcal / 1_000.0
-        if (isTotalCalories && rawKcal in 0.5..10.0) return rawKcal * 1_000.0
-        if (!isTotalCalories && stepsForDay >= 500 && rawKcal in 0.01..5.0) return rawKcal * 1_000.0
-        return rawKcal
-    }
-
-    /**
-     * Guards against third-party Health Connect writers confusing meters and kilometers (1,000x off).
-     */
-    fun normalizeDistanceMeters(rawMeters: Double, stepsForDay: Int): Double {
-        if (!rawMeters.isFinite() || rawMeters <= 0.0) return 0.0
-        if (rawMeters >= 200_000.0) return rawMeters / 1_000.0
-        if (stepsForDay >= 1_000 && rawMeters in 0.1..50.0) return rawMeters * 1_000.0
-        return rawMeters
-    }
-
-    /**
-     * Guards against SpO2 written as a 0.0..1.0 fraction instead of 0..100%.
-     */
-    fun normalizeSpo2Percent(rawValue: Double): Int? {
-        if (!rawValue.isFinite() || rawValue <= 0.0) return null
-        val pct = if (rawValue in 0.70..1.0) rawValue * 100.0 else rawValue
-        val rounded = pct.roundToInt()
-        return rounded.takeIf { it in 70..100 }
-    }
-
-    /**
-     * Guards against HRV RMSSD written in seconds (0.01..0.35) instead of milliseconds.
-     */
-    fun normalizeHrvMillis(rawValue: Double): Int? {
-        if (!rawValue.isFinite() || rawValue <= 0.0) return null
-        val ms = if (rawValue in 0.005..0.35) rawValue * 1_000.0 else rawValue
-        val rounded = ms.roundToInt()
-        return rounded.takeIf { it in 1..300 }
-    }
-
-    /**
-     * Resolves whether daily calories should display Active or Total energy based on
-     * user preference and actual recorded coverage.
-     */
-    fun resolveCalorieMode(
-        preferred: CalorieMode,
-        activeDays: Int,
-        totalDays: Int,
-        stepDays: Int
-    ): CalorieMode = when (preferred) {
-        CalorieMode.ACTIVE -> if (activeDays > 0 || totalDays == 0) CalorieMode.ACTIVE else CalorieMode.TOTAL
-        CalorieMode.TOTAL -> if (totalDays > 0 || activeDays == 0) CalorieMode.TOTAL else CalorieMode.ACTIVE
-        CalorieMode.AUTO -> if (shouldUseActiveCalories(activeDays, totalDays, stepDays)) {
-            CalorieMode.ACTIVE
-        } else {
-            CalorieMode.TOTAL
-        }
-    }
-
-    /**
      * Merges overlapping or adjacent time intervals `[startMs, endMs)` and returns
      * total non-overlapping duration in whole minutes.
      */
@@ -279,21 +196,7 @@ object HealthMath {
     }
 
     /**
-     * Detects suspiciously off-scale raw energy values from a Health Connect source app
-     * so the UI can warn the user clearly.
-     */
-    fun detectEnergyUnitAnomaly(rawActiveKcal: Double, rawTotalKcal: Double, steps: Int): String? = when {
-        rawActiveKcal >= 20_000.0 || rawTotalKcal >= 20_000.0 ->
-            "Reports energy in small cal (1,000x high). Auto-corrected to kcal."
-        rawTotalKcal in 0.5..10.0 ->
-            "Reports total kcal as small decimal (1,000x low). Auto-corrected."
-        steps >= 500 && rawActiveKcal in 0.01..5.0 ->
-            "Reports active kcal as small decimal (1,000x low). Auto-corrected."
-        else -> null
-    }
-
-    /**
-     * Merges multiple ActivityRecord entries for the same date (e.g. Health Connect + MANUAL quick log)
+     * Merges multiple ActivityRecord entries for the same date (e.g. device BLE + MANUAL quick log)
      * so manual entries add onto synced stats cleanly without losing either source.
      */
     fun mergeActivitiesByDate(records: List<ActivityRecord>): List<ActivityRecord> {

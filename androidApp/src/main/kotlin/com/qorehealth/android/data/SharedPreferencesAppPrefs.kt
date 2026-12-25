@@ -1,10 +1,7 @@
 package com.qorehealth.android.data
 
 import android.content.Context
-import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.EquipmentPlace
-import com.qorehealth.core.domain.model.HealthConnectSourceSummary
-import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.PairedDeviceInfo
 import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.ThemeMode
@@ -52,15 +49,8 @@ class SharedPreferencesAppPrefs(
     override val currentThemeMode: ThemeMode get() = _themeMode.value
     override val currentDynamicColorEnabled: Boolean get() = _dynamicColorEnabled.value
     override val currentOnboardingCompleted: Boolean get() = _onboardingCompleted.value
+    override val currentUserGoals: UserGoals get() = _userGoals.value
 
-    private val _hcPrefs = MutableStateFlow(loadHcPrefs())
-    override val healthConnectPrefs: Flow<HealthConnectSyncPrefs> = _hcPrefs.asStateFlow()
-
-    private val _hcResolvedCalorieMode = MutableStateFlow(
-        runCatching {
-            CalorieMode.valueOf(prefs.getString(KEY_HC_CALORIE_MODE, CalorieMode.ACTIVE.name)!!)
-        }.getOrDefault(CalorieMode.ACTIVE)
-    )
     private val _weightUnit = MutableStateFlow(
         runCatching {
             WeightUnit.valueOf(prefs.getString(KEY_WEIGHT_UNIT, WeightUnit.KG.name)!!)
@@ -81,10 +71,6 @@ class SharedPreferencesAppPrefs(
         }.getOrDefault(TrainingScheduleMode.FIXED_WEEK)
     )
     override val trainingScheduleMode: Flow<TrainingScheduleMode> = _scheduleMode.asStateFlow()
-    override val healthConnectResolvedCalorieMode: Flow<CalorieMode> = _hcResolvedCalorieMode.asStateFlow()
-
-    private val _hcSources = MutableStateFlow(loadHcSources())
-    override val healthConnectSources: Flow<List<HealthConnectSourceSummary>> = _hcSources.asStateFlow()
 
     private val _reminderPrefs = MutableStateFlow(loadReminderPrefs())
     override val reminderPrefs: Flow<ReminderPrefs> = _reminderPrefs.asStateFlow()
@@ -128,23 +114,6 @@ class SharedPreferencesAppPrefs(
         _onboardingCompleted.value = completed
     }
 
-    override suspend fun updateHealthConnectPrefs(prefs: HealthConnectSyncPrefs) {
-        this.prefs.edit().putString(KEY_HC_PREFS, json.encodeToString(prefs)).apply()
-        _hcPrefs.value = prefs
-    }
-
-    override suspend fun saveHealthConnectSyncMeta(
-        resolvedCalorieMode: CalorieMode,
-        sources: List<HealthConnectSourceSummary>
-    ) {
-        prefs.edit()
-            .putString(KEY_HC_CALORIE_MODE, resolvedCalorieMode.name)
-            .putString(KEY_HC_SOURCES, json.encodeToString(sources))
-            .apply()
-        _hcResolvedCalorieMode.value = resolvedCalorieMode
-        _hcSources.value = sources
-    }
-
     override suspend fun updateReminderPrefs(prefs: ReminderPrefs) {
         this.prefs.edit().putString(KEY_REMINDERS, json.encodeToString(prefs)).apply()
         _reminderPrefs.value = prefs
@@ -174,9 +143,6 @@ class SharedPreferencesAppPrefs(
         _pairedDevice.value = null
         _backgroundSyncEnabled.value = true
         _onboardingCompleted.value = false
-        _hcPrefs.value = HealthConnectSyncPrefs()
-        _hcResolvedCalorieMode.value = CalorieMode.ACTIVE
-        _hcSources.value = emptyList()
         _reminderPrefs.value = ReminderPrefs()
         _weightUnit.value = WeightUnit.KG
         _equipmentPlace.value = EquipmentPlace.ALL
@@ -187,18 +153,6 @@ class SharedPreferencesAppPrefs(
         val raw = prefs.getString(KEY_REMINDERS, null) ?: return ReminderPrefs()
         return runCatching { json.decodeFromString<ReminderPrefs>(raw) }
             .getOrDefault(ReminderPrefs())
-    }
-
-    private fun loadHcPrefs(): HealthConnectSyncPrefs {
-        val raw = prefs.getString(KEY_HC_PREFS, null) ?: return HealthConnectSyncPrefs()
-        return runCatching { json.decodeFromString<HealthConnectSyncPrefs>(raw) }
-            .getOrDefault(HealthConnectSyncPrefs())
-    }
-
-    private fun loadHcSources(): List<HealthConnectSourceSummary> {
-        val raw = prefs.getString(KEY_HC_SOURCES, null) ?: return emptyList()
-        return runCatching { json.decodeFromString<List<HealthConnectSourceSummary>>(raw) }
-            .getOrDefault(emptyList())
     }
 
     private fun loadGoals(): UserGoals {
@@ -220,9 +174,6 @@ class SharedPreferencesAppPrefs(
         private const val KEY_PAIRED_DEVICE = "paired_device_json"
         private const val KEY_BG_SYNC = "bg_sync_enabled"
         private const val KEY_ONBOARDING_DONE = "onboarding_completed"
-        private const val KEY_HC_PREFS = "hc_sync_prefs_json"
-        private const val KEY_HC_CALORIE_MODE = "hc_resolved_calorie_mode"
-        private const val KEY_HC_SOURCES = "hc_sources_json"
         private const val KEY_REMINDERS = "reminder_prefs_json"
         private const val KEY_WEIGHT_UNIT = "gym_weight_unit"
         private const val KEY_EQUIPMENT_PLACE = "gym_equipment_place"

@@ -13,8 +13,8 @@ android {
         applicationId = "com.qorehealth.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.6.1"
+        versionCode = 15
+        versionName = "0.7.0"
 
         // GitHub repository queried strictly on demand by "Check for updates"
         buildConfigField("String", "QORE_GITHUB_REPO", "\"1amkrs/qore-health\"")
@@ -66,7 +66,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.androidx.health.connect)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

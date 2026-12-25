@@ -94,7 +94,6 @@ import com.qorehealth.core.domain.model.CircuitStep
 import com.qorehealth.core.domain.model.CustomPlace
 import com.qorehealth.core.domain.model.EffortScale
 import com.qorehealth.core.domain.model.EquipmentType
-import com.qorehealth.core.domain.model.ProgramTemplate
 import com.qorehealth.core.domain.model.RecoveryProtocol
 import com.qorehealth.core.domain.model.RecoverySessionRecord
 import com.qorehealth.core.domain.model.WeightUnit
@@ -181,52 +180,6 @@ fun ToolsHubModal(
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ProgramTemplatesModal(
-    onImport: (ProgramTemplate) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = QoreTheme.colors
-    QoreModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surfaceLow
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("Program Templates (14)", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
-            GymProgramsCatalog.templates.forEach { tpl ->
-                QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${tpl.focus} · ${tpl.equipmentLabel}".uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.accentPrimary)
-                            Text(tpl.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                            Text("${tpl.daysPerWeek}d/wk · ${tpl.days.size} ${if (tpl.days.size == 1) "routine" else "routines"} · ${tpl.level}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                        }
-                        Surface(
-                            onClick = { onImport(tpl) },
-                            shape = ExpressiveShapes.Pill,
-                            color = colors.accentPrimary
-                        ) {
-                            Text("Add", style = MaterialTheme.typography.labelLarge, color = colors.onAccentPrimary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
-                        }
-                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -367,7 +320,7 @@ fun CalculatorsModal(
                     CalcField("Neck (cm)", neckStr) { neckStr = it }
                     if (!isMale) CalcField("Hip (cm)", hipStr) { hipStr = it }
                     val bf = GymCalculators.bodyFatNavy(isMale, h, waistStr.toDoubleOrNull() ?: 0.0, neckStr.toDoubleOrNull() ?: 0.0, hipStr.toDoubleOrNull() ?: 0.0)
-                    CalcResultCard("U.S. Navy Body Fat", bf?.let { String.format(Locale.US, "%.1f%%", it) } ?: "—", "Wellness estimate only", colors.cardTintedAmber, colors.onCardAmber)
+                    CalcResultCard("U.S. Navy Body Fat", bf?.let { String.format(Locale.US, "%.1f%%", it) } ?: "–", "Wellness estimate only", colors.cardTintedAmber, colors.onCardAmber)
                 }
                 6 -> { // TDEE
                     SexToggleRow(isMale) { isMale = it }

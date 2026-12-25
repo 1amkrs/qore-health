@@ -1,7 +1,6 @@
 package com.qorehealth.core.domain
 
 import com.qorehealth.core.domain.model.ActivityRecord
-import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.DataSource
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
@@ -126,50 +125,6 @@ class HealthMathTest {
     }
 
     @Test
-    fun activeCaloriesOnlyChosenWhenCoveringAtLeastHalfOfDays() {
-        assertFalse(HealthMath.shouldUseActiveCalories(activeDays = 1, totalDays = 10, stepDays = 10))
-        assertTrue(HealthMath.shouldUseActiveCalories(activeDays = 6, totalDays = 10, stepDays = 10))
-        assertTrue(HealthMath.shouldUseActiveCalories(activeDays = 1, totalDays = 0, stepDays = 5))
-    }
-
-    @Test
-    fun normalizeEnergyFixesThousandXWriterUnitMistakes() {
-        // Written as small cal inside Energy.kilocalories(...) -> 1000x too high
-        assertEquals(350.0, HealthMath.normalizeEnergyToKcal(350_000.0, stepsForDay = 6000, isTotalCalories = false), 0.01)
-        assertEquals(1850.0, HealthMath.normalizeEnergyToKcal(1_850_000.0, stepsForDay = 6000, isTotalCalories = true), 0.01)
-
-        // Written as dietary kcal inside Energy.calories(...) -> 1000x too low
-        assertEquals(350.0, HealthMath.normalizeEnergyToKcal(0.35, stepsForDay = 6000, isTotalCalories = false), 0.01)
-        assertEquals(1850.0, HealthMath.normalizeEnergyToKcal(1.85, stepsForDay = 6000, isTotalCalories = true), 0.01)
-
-        // Normal values remain untouched
-        assertEquals(350.0, HealthMath.normalizeEnergyToKcal(350.0, stepsForDay = 6000, isTotalCalories = false), 0.01)
-        assertEquals(1850.0, HealthMath.normalizeEnergyToKcal(1850.0, stepsForDay = 6000, isTotalCalories = true), 0.01)
-        assertEquals(12.0, HealthMath.normalizeEnergyToKcal(12.0, stepsForDay = 100, isTotalCalories = false), 0.01)
-        // Low active burn with few steps is not artificially scaled up
-        assertEquals(2.0, HealthMath.normalizeEnergyToKcal(2.0, stepsForDay = 50, isTotalCalories = false), 0.01)
-    }
-
-    @Test
-    fun normalizeDistanceSpo2AndHrvFixWriterUnitMistakes() {
-        // Distance km vs m
-        assertEquals(5200.0, HealthMath.normalizeDistanceMeters(5.2, stepsForDay = 6500), 0.01)
-        assertEquals(5200.0, HealthMath.normalizeDistanceMeters(5_200_000.0, stepsForDay = 6500), 0.01)
-        assertEquals(5200.0, HealthMath.normalizeDistanceMeters(5200.0, stepsForDay = 6500), 0.01)
-        assertEquals(20.0, HealthMath.normalizeDistanceMeters(20.0, stepsForDay = 30), 0.01)
-
-        // SpO2 fraction vs %
-        assertEquals(98, HealthMath.normalizeSpo2Percent(0.98))
-        assertEquals(98, HealthMath.normalizeSpo2Percent(98.0))
-        assertEquals(null, HealthMath.normalizeSpo2Percent(12.0))
-
-        // HRV seconds vs ms
-        assertEquals(45, HealthMath.normalizeHrvMillis(0.045))
-        assertEquals(45, HealthMath.normalizeHrvMillis(45.0))
-        assertEquals(null, HealthMath.normalizeHrvMillis(900.0))
-    }
-
-    @Test
     fun mergedStageMinutesDeduplicatesOverlappingIntervals() {
         val segments = listOf(
             SleepStageSegment(SleepStageType.DEEP, startEpochMs = 0L, endEpochMs = 60 * 60_000L),
@@ -191,22 +146,6 @@ class HealthMathTest {
         assertEquals(2, out.size)
         assertEquals(75, out[0].bpm)
         assertEquals(90, out[1].bpm)
-    }
-
-    @Test
-    fun resolveCalorieModeHonorsPreferenceAndCoverage() {
-        assertEquals(CalorieMode.TOTAL, HealthMath.resolveCalorieMode(CalorieMode.AUTO, activeDays = 1, totalDays = 10, stepDays = 10))
-        assertEquals(CalorieMode.ACTIVE, HealthMath.resolveCalorieMode(CalorieMode.AUTO, activeDays = 8, totalDays = 10, stepDays = 10))
-        assertEquals(CalorieMode.ACTIVE, HealthMath.resolveCalorieMode(CalorieMode.ACTIVE, activeDays = 1, totalDays = 10, stepDays = 10))
-        assertEquals(CalorieMode.TOTAL, HealthMath.resolveCalorieMode(CalorieMode.TOTAL, activeDays = 8, totalDays = 10, stepDays = 10))
-    }
-
-    @Test
-    fun detectEnergyUnitAnomalyFlagsOffScaleSources() {
-        assertTrue(HealthMath.detectEnergyUnitAnomaly(350_000.0, 0.0, 5000) != null)
-        assertTrue(HealthMath.detectEnergyUnitAnomaly(0.35, 0.0, 5000) != null)
-        assertTrue(HealthMath.detectEnergyUnitAnomaly(0.0, 1.85, 100) != null)
-        assertEquals(null, HealthMath.detectEnergyUnitAnomaly(350.0, 2100.0, 5000))
     }
 
     @Test

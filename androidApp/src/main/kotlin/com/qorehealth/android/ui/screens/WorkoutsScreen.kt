@@ -682,14 +682,14 @@ fun WorkoutsScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MiniStatTile(
                         label = "Best weight",
-                        value = stats.bestWeightKg?.let { GymMath.formatWeightWithUnit(it, weightUnit) } ?: "—",
+                        value = stats.bestWeightKg?.let { GymMath.formatWeightWithUnit(it, weightUnit) } ?: "–",
                         bg = colors.cardTintedLavender,
                         fg = colors.onCardLavender,
                         modifier = Modifier.weight(1f)
                     )
                     MiniStatTile(
                         label = "Est. 1RM",
-                        value = stats.bestEstimated1RmKg?.let { GymMath.formatWeightWithUnit(it, weightUnit) } ?: "—",
+                        value = stats.bestEstimated1RmKg?.let { GymMath.formatWeightWithUnit(it, weightUnit) } ?: "–",
                         bg = colors.cardTintedMint,
                         fg = colors.onCardMint,
                         modifier = Modifier.weight(1f)
@@ -705,7 +705,7 @@ fun WorkoutsScreen(
                     )
                     MiniStatTile(
                         label = "Total volume",
-                        value = if (stats.totalVolumeKg > 0) GymMath.formatVolumeShort(stats.totalVolumeKg, weightUnit) else "—",
+                        value = if (stats.totalVolumeKg > 0) GymMath.formatVolumeShort(stats.totalVolumeKg, weightUnit) else "–",
                         bg = colors.cardTintedAmber,
                         fg = colors.onCardAmber,
                         modifier = Modifier.weight(1f)
@@ -908,6 +908,7 @@ fun WorkoutsScreen(
 
     when (activeTool) {
         WorkoutToolDest.PROGRAMS -> ProgramTemplatesModal(
+            exercises = exercises,
             onImport = { tpl ->
                 onImportProgram(tpl)
                 activeTool = null
@@ -1455,12 +1456,12 @@ private fun ExercisesTabContent(
             Surface(
                 onClick = { onSelectPlace(place) },
                 shape = ExpressiveShapes.Pill,
-                color = if (selected) colors.cardTintedSky else colors.surfaceContainer
+                color = if (selected) colors.accentPrimary else colors.surfaceContainer
             ) {
                 Text(
                     place.label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) colors.onCardSky else colors.textPrimary,
+                    color = if (selected) colors.onAccentPrimary else colors.textPrimary,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                 )
             }
@@ -1795,7 +1796,7 @@ private fun RoutineEditorModal(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TargetChip("${target.targetSets} sets") {
+                            TargetChip("${target.targetSets} ${if (target.targetSets == 1) "set" else "sets"}") {
                                 val next = if (target.targetSets >= 6) 1 else target.targetSets + 1
                                 targets[idx] = target.copy(targetSets = next)
                             }

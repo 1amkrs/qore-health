@@ -409,11 +409,7 @@ fun HomeScreen(
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = if (state.healthConnectResolvedCalorieMode == com.qorehealth.core.domain.model.CalorieMode.TOTAL) {
-                                        "Total kcal"
-                                    } else {
-                                        "Active kcal"
-                                    },
+                                    text = "kcal",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onCardAmber.copy(alpha = 0.72f)
                                 )

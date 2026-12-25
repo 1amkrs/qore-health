@@ -92,7 +92,7 @@ import kotlin.math.sin
 
 /**
  * Signature Material 3 Expressive soft-scalloped "cookie" shape used for hero
- * badges (Sleep Score, trophy badge, Pebble Qore halo).
+ * badges (Sleep Score, trophy badge, connected device halo).
  */
 class ScallopCookieShape(
     private val lobes: Int = 9,
@@ -656,17 +656,46 @@ fun ExpressiveSparkline(
         val minV = values.minOrNull() ?: 0f
         val maxV = values.maxOrNull() ?: 1f
         val span = (maxV - minV).coerceAtLeast(1f)
-        val stepX = size.width / (values.size - 1)
-        val path = Path()
-        values.forEachIndexed { idx, v ->
-            val x = idx * stepX
-            val y = size.height - ((v - minV) / span) * (size.height - 6f) - 3f
-            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        val dotR = 4.dp.toPx()
+        val padY = 6.dp.toPx()
+        val usableW = (size.width - dotR * 2f).coerceAtLeast(1f)
+        val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+        val stepX = usableW / (values.size - 1)
+        val points = values.mapIndexed { idx, v ->
+            Offset(
+                x = dotR + idx * stepX,
+                y = size.height - padY - ((v - minV) / span) * usableH
+            )
         }
-        drawPath(path, color = color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-        val lastX = (values.size - 1) * stepX
-        val lastY = size.height - ((values.last() - minV) / span) * (size.height - 6f) - 3f
-        drawCircle(color = color, radius = 4.dp.toPx(), center = Offset(lastX, lastY))
+        val linePath = Path().apply {
+            moveTo(points.first().x, points.first().y)
+            for (i in 0 until points.lastIndex) {
+                val p0 = points[i]
+                val p1 = points[i + 1]
+                val midX = (p0.x + p1.x) / 2f
+                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            }
+        }
+        val fillPath = Path().apply {
+            addPath(linePath)
+            lineTo(points.last().x, size.height)
+            lineTo(points.first().x, size.height)
+            close()
+        }
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(color.copy(alpha = 0.24f), color.copy(alpha = 0f))
+            )
+        )
+        drawPath(
+            path = linePath,
+            color = color,
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        )
+        val last = points.last()
+        drawCircle(color = color.copy(alpha = 0.24f), radius = 7.dp.toPx(), center = last)
+        drawCircle(color = color, radius = dotR, center = last)
     }
 }
 

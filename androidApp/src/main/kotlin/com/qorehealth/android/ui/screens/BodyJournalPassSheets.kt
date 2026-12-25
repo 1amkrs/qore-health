@@ -607,8 +607,11 @@ fun AwardsRecapModal(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column {
                         Text(recap.monthLabel.uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.onCardMint.copy(alpha = 0.72f))
-                        Text("${recap.sessions} sessions · ${GymMath.formatVolumeShort(recap.totalVolumeKg, unit)}", style = MaterialTheme.typography.titleMedium, color = colors.onCardMint)
-                        Text("${recap.totalSets} sets · ${recap.prCount} PRs · Best ${recap.longestStreakDays}d streak", style = MaterialTheme.typography.bodySmall, color = colors.onCardMint.copy(alpha = 0.8f))
+                        val sLabel = if (recap.sessions == 1) "session" else "sessions"
+                        val setLabel = if (recap.totalSets == 1) "set" else "sets"
+                        val prLabel = if (recap.prCount == 1) "PR" else "PRs"
+                        Text("${recap.sessions} $sLabel · ${GymMath.formatVolumeShort(recap.totalVolumeKg, unit)}", style = MaterialTheme.typography.titleMedium, color = colors.onCardMint)
+                        Text("${recap.totalSets} $setLabel · ${recap.prCount} $prLabel · Best ${recap.longestStreakDays}d streak", style = MaterialTheme.typography.bodySmall, color = colors.onCardMint.copy(alpha = 0.8f))
                     }
                     IconButton(onClick = { shareRecapCardPng(context, recap.monthLabel, recap.sessions, GymMath.formatVolumeShort(recap.totalVolumeKg, unit), recap.totalSets, recap.prCount) }) {
                         Icon(Icons.Rounded.Share, contentDescription = "Share recap card", tint = colors.onCardMint)

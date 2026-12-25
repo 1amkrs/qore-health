@@ -69,7 +69,7 @@ fun Modifier.expressiveEnter(
     delayStepMs: Int = 22,
     offsetDp: Float = 8f
 ): Modifier = composed {
-    val alpha = remember { Animatable(0f) }
+    val alpha = remember { Animatable(0.86f) }
     val progress = remember { Animatable(0f) }
     val cappedDelay = (index.coerceAtMost(5) * delayStepMs).toLong()
 
