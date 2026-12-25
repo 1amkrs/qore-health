@@ -42,14 +42,12 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,6 +74,7 @@ import com.qorehealth.android.ui.components.ExpressiveConnectedButtonGroup
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -476,9 +475,8 @@ fun ActivityScreen(
         var kcalText by remember { mutableStateOf("") }
         var stepsText by remember { mutableStateOf("1000") }
 
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { showLogSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(

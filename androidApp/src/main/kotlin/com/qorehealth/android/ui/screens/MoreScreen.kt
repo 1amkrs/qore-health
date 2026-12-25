@@ -68,7 +68,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -78,7 +77,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,6 +105,7 @@ import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.components.expressiveEnter
@@ -642,9 +641,8 @@ fun MoreScreen(
         var calorieGoal by remember { mutableFloatStateOf(state.goals.dailyCaloriesKcal.toFloat().coerceIn(200f, 4_000f)) }
         var sleepHrs by remember { mutableIntStateOf((state.goals.dailySleepMinutes / 60).coerceIn(6, 9)) }
 
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { showGoalsSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
@@ -759,9 +757,8 @@ fun MoreScreen(
                 notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { showRemindersSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
@@ -875,9 +872,8 @@ fun MoreScreen(
     }
 
     if (showHealthSheet) {
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { showHealthSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             val hcPrefs = state.healthConnectPrefs
@@ -1134,9 +1130,8 @@ fun MoreScreen(
     }
 
     if (showPrivacySheet) {
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { showPrivacySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
@@ -1179,12 +1174,11 @@ fun MoreScreen(
     }
 
     if (showUpdateSheet) {
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = {
                 showUpdateSheet = false
                 onDismissUpdateSheet()
             },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(

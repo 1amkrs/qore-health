@@ -40,12 +40,10 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +64,7 @@ import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.ExpressiveGroupRow
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.ScreenlessBandHero
 import com.qorehealth.android.ui.components.SectionHeader
 import com.qorehealth.android.ui.components.expressiveEnter
@@ -490,9 +489,8 @@ fun DeviceScreen(
     }
 
     if (showHelpSheet) {
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { showHelpSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
@@ -518,9 +516,8 @@ fun DeviceScreen(
 
     if (showDetailsSheet && state.latestGattCapture != null) {
         val gatt = state.latestGattCapture
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { showDetailsSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
