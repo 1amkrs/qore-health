@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.6.0 (2026-12-25)
+
+### Workouts Power Upgrade
+- **897 Offline Exercises (Public Domain):** Bundled `yuhonas/free-exercise-db` (Unlicense) locally inside `assets/exercises.json` with full multi-step instructions, muscle mappings, equipment types, difficulty levels (`Beginner`, `Intermediate`, `Expert`), and zero runtime network calls. Preserves starter routine IDs and enriches cues. See `CREDITS.md`.
+- **Direct Tap-to-Type Entry + `kg` / `lb` Switch + Plate Calculator:** Internal storage stays canonical `kg`, header switches between `KG` and `LB` cleanly, tapping reps or weight opens direct numeric input, and Barbell sessions include a visual **Plate Calculator** showing exact plates per side.
+- **Deeper Set Logging & Supersets:** Added `Rest-Pause` and `Cluster` set types (6 total), optional **RPE** cycling chip (`6`..`10`), and **Superset pairing** that links consecutive exercises and auto-advances between them.
+- **True Background Rest Timer (`AlarmManager`):** Schedules `setAndAllowWhileIdle` alarms via `RestTimerReceiver` with sound and vibration alerts so locked or Dozing phones never miss rest completion, plus exact elapsed recomputation on resume.
+- **Full Routine Editor & Rotation Mode:** Create or edit routines, reorder exercises up/down, customize sets/reps/rest seconds per exercise, and toggle between **Fixed week** (`Mon`..`Sun`) and automatic **Rotation** cycle.
+- **Progression Hints, Strength Curve & Recovery Map:** Added deterministic **Next Target** progression cards, pure-Compose **Est. 1RM Strength Curve** chart + full session history in Exercise Detail, **Equipment Places** filter (`All kit`, `Gym`, `Home DB`, `Bodyweight`), and a **`Trained (7d)` recovery heat mode** on the Muscle Map.
+- **Full Gym Export:** JSON and CSV exports now include complete `gymSessions` and `gym_set` rows with weight, reps, set type, RPE, and PR flags.
+
 ## v0.5.0 (2026-12-25)
 
 ### Standalone Workouts Hub (M3 Expressive)

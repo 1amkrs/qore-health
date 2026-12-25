@@ -238,7 +238,9 @@ class LiveGymController(
         setIndex: Int,
         reps: Int? = null,
         weightKg: Double? = null,
-        type: SetType? = null
+        type: SetType? = null,
+        rpe: Float? = null,
+        clearRpe: Boolean = false
     ) {
         val cur = _state.value
         val entry = cur.entries.getOrNull(exerciseIndex) ?: return
@@ -246,7 +248,8 @@ class LiveGymController(
         val updatedSet = old.copy(
             reps = (reps ?: old.reps).coerceIn(0, 999),
             weightKg = (weightKg ?: old.weightKg).coerceIn(0.0, 999.0),
-            type = type ?: old.type
+            type = type ?: old.type,
+            rpe = if (clearRpe) null else (rpe ?: old.rpe)
         )
         val updatedSets = entry.sets.toMutableList().apply { set(setIndex, updatedSet) }
         val updatedEntries = cur.entries.toMutableList().apply {
@@ -254,6 +257,37 @@ class LiveGymController(
         }
         _state.value = cur.copy(entries = updatedEntries)
         persistDraft()
+    }
+
+    fun toggleSupersetWithPrevious(exerciseIndex: Int) {
+        val cur = _state.value
+        if (exerciseIndex <= 0 || exerciseIndex !in cur.entries.indices) return
+        val prev = cur.entries[exerciseIndex - 1]
+        val entry = cur.entries[exerciseIndex]
+        val updated = cur.entries.toMutableList()
+        if (entry.supersetGroupId != null && entry.supersetGroupId == prev.supersetGroupId) {
+            updated[exerciseIndex] = entry.copy(supersetGroupId = null)
+        } else {
+            val groupId = prev.supersetGroupId ?: ((cur.entries.mapNotNull { it.supersetGroupId }.maxOrNull() ?: 0) + 1)
+            updated[exerciseIndex - 1] = prev.copy(supersetGroupId = groupId)
+            updated[exerciseIndex] = entry.copy(supersetGroupId = groupId)
+        }
+        _state.value = cur.copy(entries = updated)
+        persistDraft()
+    }
+
+    fun refreshOnResume() {
+        val cur = _state.value
+        if (!cur.isActive) return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, cur.pausedAtElapsedMs, nowElapsed)
+        val endMs = cur.restEndsAtElapsedMs
+        if (cur.restRunning && endMs != null) {
+            val rem = ((endMs - nowElapsed + 999L) / 1_000L).toInt().coerceAtLeast(0)
+            _state.value = cur.copy(elapsedMs = elapsed, restRemainingSeconds = rem, restRunning = rem > 0, restEndsAtElapsedMs = if (rem > 0) endMs else null)
+        } else {
+            _state.value = cur.copy(elapsedMs = elapsed)
+        }
     }
 
     fun toggleSetCompleted(
@@ -274,30 +308,48 @@ class LiveGymController(
         }
         _state.value = cur.copy(entries = updatedEntries)
         if (nextDone) {
-            startRestTimer(entry.restSeconds.coerceAtLeast(15))
+            // If this exercise is part of a superset pair, advance to the paired exercise first
+            val ssId = entry.supersetGroupId
+            val nextPartnerIdx = if (ssId != null) {
+                cur.entries.indices.firstOrNull { it != exerciseIndex && cur.entries[it].supersetGroupId == ssId }
+            } else null
+            if (nextPartnerIdx != null && nextPartnerIdx > exerciseIndex) {
+                _state.value = _state.value.copy(activeExerciseIndex = nextPartnerIdx)
+            } else {
+                startRestTimer(entry.restSeconds.coerceAtLeast(15))
+            }
         }
         persistDraft()
     }
 
     fun startRestTimer(seconds: Int) {
         val dur = seconds.coerceIn(15, 600)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val endElapsed = nowElapsed + dur * 1_000L
+        val endWall = System.currentTimeMillis() + dur * 1_000L
+        val exName = _state.value.entries.getOrNull(_state.value.activeExerciseIndex)?.exerciseName ?: "next set"
         restJob?.cancel()
+        RestTimerReceiver.schedule(context, endWall, exName)
         _state.value = _state.value.copy(
             defaultRestSeconds = dur,
             restTotalSeconds = dur,
             restRemainingSeconds = dur,
+            restEndsAtElapsedMs = endElapsed,
             restRunning = true
         )
         restJob = scope.launch {
-            while (_state.value.restRunning && _state.value.restRemainingSeconds > 0) {
-                delay(1_000L)
-                val next = (_state.value.restRemainingSeconds - 1).coerceAtLeast(0)
+            while (_state.value.restRunning) {
+                delay(500L)
+                val end = _state.value.restEndsAtElapsedMs ?: break
+                val next = ((end - SystemClock.elapsedRealtime() + 999L) / 1_000L).toInt().coerceAtLeast(0)
                 _state.value = _state.value.copy(
                     restRemainingSeconds = next,
-                    restRunning = next > 0
+                    restRunning = next > 0,
+                    restEndsAtElapsedMs = if (next > 0) end else null
                 )
                 if (next == 0) {
-                    vibrateRestFinished()
+                    // AlarmManager receiver also handles locked devices; cancel duplicate alert if still in foreground
+                    break
                 }
             }
         }
@@ -307,20 +359,14 @@ class LiveGymController(
         val cur = _state.value
         val base = if (cur.restRunning) cur.restRemainingSeconds else cur.defaultRestSeconds
         val updated = (base + deltaSeconds).coerceIn(15, 600)
-        if (cur.restRunning) {
-            _state.value = cur.copy(
-                restRemainingSeconds = updated,
-                restTotalSeconds = maxOf(cur.restTotalSeconds, updated)
-            )
-        } else {
-            startRestTimer(updated)
-        }
+        startRestTimer(updated)
     }
 
     fun skipRest() {
         restJob?.cancel()
         restJob = null
-        _state.value = _state.value.copy(restRunning = false, restRemainingSeconds = 0)
+        RestTimerReceiver.cancel(context)
+        _state.value = _state.value.copy(restRunning = false, restRemainingSeconds = 0, restEndsAtElapsedMs = null)
     }
 
     suspend fun finishSession(notes: String = ""): GymSessionRecord? {
@@ -345,6 +391,7 @@ class LiveGymController(
             notes = notes.trim()
         )
         gymRepo.saveGymSession(record)
+        RestTimerReceiver.cancel(context)
         stopTimers()
         clearDraft()
         _state.value = LiveGymSessionState()
@@ -353,6 +400,7 @@ class LiveGymController(
     }
 
     fun discardSession() {
+        RestTimerReceiver.cancel(context)
         stopTimers()
         clearDraft()
         _state.value = LiveGymSessionState()

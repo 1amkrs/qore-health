@@ -113,5 +113,9 @@
             android:exported="false"
             android:foregroundServiceType="location|health" />
 
+        <receiver
+            android:name=".workout.RestTimerReceiver"
+            android:exported="false" />
+
     </application>
 </manifest>

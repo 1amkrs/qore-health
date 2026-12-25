@@ -8,12 +8,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import com.qorehealth.android.ui.QoreAppRoot
 import com.qorehealth.android.ui.QoreViewModel
+import com.qorehealth.android.workout.RestTimerReceiver
 import com.qorehealth.android.workout.WorkoutTrackingService
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class MainActivity : ComponentActivity() {
     private val viewModel: QoreViewModel by viewModel()
     private val openWorkoutSignal = mutableIntStateOf(0)
+    private val openGymSignal = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,7 +24,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             QoreAppRoot(
                 viewModel = viewModel,
-                openWorkoutSignal = openWorkoutSignal.intValue
+                openWorkoutSignal = openWorkoutSignal.intValue,
+                openGymSignal = openGymSignal.intValue
             )
         }
     }
@@ -35,6 +38,9 @@ class MainActivity : ComponentActivity() {
     private fun handleWorkoutIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(WorkoutTrackingService.EXTRA_OPEN_WORKOUT, false) == true) {
             openWorkoutSignal.intValue += 1
+        }
+        if (intent?.getBooleanExtra(RestTimerReceiver.EXTRA_OPEN_GYM, false) == true) {
+            openGymSignal.intValue += 1
         }
     }
 }

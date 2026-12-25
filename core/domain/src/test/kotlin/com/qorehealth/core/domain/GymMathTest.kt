@@ -3,7 +3,9 @@ package com.qorehealth.core.domain
 import com.qorehealth.core.domain.model.ExerciseLogEntry
 import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.MuscleGroup
+import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.SetType
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.model.WorkoutSetLog
 import com.qorehealth.core.domain.usecase.GymCatalog
 import com.qorehealth.core.domain.usecase.GymMath
@@ -86,5 +88,45 @@ class GymMathTest {
         assertEquals(1, progress.weeklySessions)
         assertEquals(1, progress.streakDays)
         assertEquals(1, progress.totalPrs)
+    }
+
+    @Test
+    fun platesConversionProgressionAndRotationWorkCorrectly() {
+        val kgPlates = GymMath.computePlatesPerSide(targetWeight = 100.0, barWeight = 20.0, unit = WeightUnit.KG)
+        assertEquals(listOf(25.0, 15.0), kgPlates)
+        val lbPlates = GymMath.computePlatesPerSide(targetWeight = 135.0, barWeight = 45.0, unit = WeightUnit.LB)
+        assertEquals(listOf(45.0), lbPlates)
+        assertEquals(100.0, GymMath.displayToKg(GymMath.kgToDisplay(100.0, WeightUnit.LB), WeightUnit.LB), 0.01)
+
+        val s1 = GymSessionRecord(
+            workoutId = "g1",
+            title = "Push",
+            startedAtEpochMs = 1_766_534_400_000L,
+            durationMinutes = 40,
+            entries = listOf(
+                ExerciseLogEntry(
+                    "ex-bench-barbell",
+                    "Barbell Bench Press",
+                    MuscleGroup.CHEST,
+                    listOf(
+                        WorkoutSetLog(1, SetType.WORKING, reps = 8, weightKg = 80.0, completed = true),
+                        WorkoutSetLog(2, SetType.WORKING, reps = 8, weightKg = 80.0, completed = true)
+                    )
+                )
+            ),
+            totalVolumeKg = 1280.0,
+            totalSets = 2,
+            prCount = 0
+        )
+        val suggestion = GymMath.suggestNextProgression("ex-bench-barbell", listOf(s1), WeightUnit.KG)
+        assertEquals(82.5, suggestion!!.suggestedWeightKg!!, 0.01)
+        assertEquals(1, GymMath.computeExerciseHistoryPoints("ex-bench-barbell", listOf(s1)).size)
+
+        val load = GymMath.computeMuscleSetLoadLast7Days(listOf(s1), LocalDate(2025, 12, 25), TimeZone.UTC)
+        assertEquals(2, load[MuscleGroup.CHEST])
+
+        val push = RoutineDef("r1", "Push", "PPL", emptyList())
+        val pull = RoutineDef("r2", "Pull", "PPL", emptyList())
+        assertEquals("Pull", GymMath.resolveNextRotationRoutine(listOf(push, pull), listOf(s1))?.name)
     }
 }

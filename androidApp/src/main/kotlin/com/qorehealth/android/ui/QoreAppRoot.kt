@@ -107,7 +107,8 @@ private const val ROUTE_GYM_SESSION = "gym_session"
 @Composable
 fun QoreAppRoot(
     viewModel: QoreViewModel,
-    openWorkoutSignal: Int = 0
+    openWorkoutSignal: Int = 0,
+    openGymSignal: Int = 0
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val liveWorkout by viewModel.liveWorkout.collectAsStateWithLifecycle()
@@ -118,6 +119,9 @@ fun QoreAppRoot(
     val routines by viewModel.routines.collectAsStateWithLifecycle()
     val weeklyPlan by viewModel.weeklyPlan.collectAsStateWithLifecycle()
     val gymSessions by viewModel.gymSessions.collectAsStateWithLifecycle()
+    val weightUnit by viewModel.weightUnit.collectAsStateWithLifecycle()
+    val equipmentPlace by viewModel.equipmentPlace.collectAsStateWithLifecycle()
+    val scheduleMode by viewModel.trainingScheduleMode.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -156,6 +160,12 @@ fun QoreAppRoot(
                 liveWorkout.isActive -> navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
                 liveWorkout.phase == LiveWorkoutPhase.SUMMARY -> navController.navigate(ROUTE_WORKOUT_SUMMARY) { launchSingleTop = true }
             }
+        }
+    }
+
+    LaunchedEffect(state.onboardingCompleted, openGymSignal) {
+        if (state.onboardingCompleted && openGymSignal > 0 && liveGym.isActive) {
+            navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
         }
     }
 
@@ -279,6 +289,9 @@ fun QoreAppRoot(
                             composable(QoreDestination.WORKOUTS.route) {
                                 WorkoutsScreen(
                                     todayDate = state.todayDate,
+                                    weightUnit = weightUnit,
+                                    equipmentPlace = equipmentPlace,
+                                    scheduleMode = scheduleMode,
                                     exercises = allExercises,
                                     favouriteIds = favouriteIds,
                                     routines = routines,
@@ -289,6 +302,9 @@ fun QoreAppRoot(
                                     hasStepSensor = viewModel.hasStepSensor(),
                                     hasLocationPermission = viewModel.hasLocationPermission(),
                                     hasActivityPermission = viewModel.hasActivityRecognitionPermission(),
+                                    onSetWeightUnit = viewModel::setWeightUnit,
+                                    onSetEquipmentPlace = viewModel::setEquipmentPlace,
+                                    onSetScheduleMode = viewModel::setScheduleMode,
                                     onStartRoutine = { routine ->
                                         viewModel.startRoutineSession(routine)
                                         navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
@@ -316,6 +332,7 @@ fun QoreAppRoot(
                             composable(ROUTE_GYM_SESSION) {
                                 GymSessionScreen(
                                     state = liveGym,
+                                    weightUnit = weightUnit,
                                     allExercises = allExercises,
                                     history = gymSessions,
                                     onMinimize = { navController.popBackStack() },
@@ -324,6 +341,7 @@ fun QoreAppRoot(
                                     onAddExercise = viewModel::addGymExercise,
                                     onSwapExercise = viewModel::swapGymExercise,
                                     onRemoveExercise = viewModel::removeGymExercise,
+                                    onToggleSuperset = viewModel::toggleGymSuperset,
                                     onAddSet = viewModel::addGymSet,
                                     onRemoveSet = viewModel::removeGymSet,
                                     onUpdateSet = viewModel::updateGymSet,

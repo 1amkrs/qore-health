@@ -5,6 +5,46 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class WeightUnit(val label: String, val barDefault: Double, val step: Double) {
+    KG("kg", barDefault = 20.0, step = 2.5),
+    LB("lb", barDefault = 45.0, step = 5.0)
+}
+
+@Serializable
+enum class TrainingScheduleMode(val label: String) {
+    FIXED_WEEK("Fixed week"),
+    ROTATION("Rotation")
+}
+
+@Serializable
+enum class EquipmentPlace(
+    val label: String,
+    val allowed: Set<EquipmentType>
+) {
+    ALL("All kit", EquipmentType.entries.toSet()),
+    COMMERCIAL_GYM(
+        "Gym",
+        setOf(
+            EquipmentType.BARBELL,
+            EquipmentType.DUMBBELL,
+            EquipmentType.MACHINE,
+            EquipmentType.CABLE,
+            EquipmentType.BODYWEIGHT,
+            EquipmentType.KETTLEBELL,
+            EquipmentType.BAND
+        )
+    ),
+    HOME_DUMBBELLS(
+        "Home DB",
+        setOf(EquipmentType.DUMBBELL, EquipmentType.BODYWEIGHT, EquipmentType.BAND, EquipmentType.KETTLEBELL)
+    ),
+    BODYWEIGHT(
+        "Bodyweight",
+        setOf(EquipmentType.BODYWEIGHT, EquipmentType.BAND)
+    )
+}
+
+@Serializable
 enum class MuscleGroup(
     val displayName: String,
     val isFront: Boolean,
@@ -39,7 +79,9 @@ enum class SetType(val shortLabel: String, val displayName: String) {
     WORKING("W", "Working"),
     WARMUP("WU", "Warm-up"),
     DROP("D", "Drop"),
-    FAILURE("F", "Failure")
+    FAILURE("F", "Failure"),
+    REST_PAUSE("RP", "Rest-Pause"),
+    CLUSTER("CL", "Cluster")
 }
 
 @Serializable
@@ -50,6 +92,9 @@ data class ExerciseDef(
     val secondaryMuscles: List<MuscleGroup> = emptyList(),
     val equipment: EquipmentType,
     val cue: String = "",
+    val level: String = "",
+    val category: String = "Strength",
+    val instructions: List<String> = emptyList(),
     val isCustom: Boolean = false
 )
 
@@ -60,7 +105,8 @@ data class WorkoutSetLog(
     val reps: Int = 8,
     val weightKg: Double = 0.0,
     val completed: Boolean = false,
-    val isPr: Boolean = false
+    val isPr: Boolean = false,
+    val rpe: Float? = null
 )
 
 @Serializable
@@ -69,7 +115,8 @@ data class ExerciseLogEntry(
     val exerciseName: String,
     val primaryMuscle: MuscleGroup,
     val sets: List<WorkoutSetLog> = emptyList(),
-    val restSeconds: Int = 90
+    val restSeconds: Int = 90,
+    val supersetGroupId: Int? = null
 )
 
 @Serializable
@@ -124,7 +171,25 @@ data class LiveGymSessionState(
     val defaultRestSeconds: Int = 90,
     val restRemainingSeconds: Int = 0,
     val restTotalSeconds: Int = 90,
+    val restEndsAtElapsedMs: Long? = null,
     val restRunning: Boolean = false
+)
+
+@Serializable
+data class ExerciseHistoryPoint(
+    val epochMs: Long,
+    val bestWeightKg: Double,
+    val bestEstimated1RmKg: Double,
+    val volumeKg: Double,
+    val summary: String
+)
+
+@Serializable
+data class ProgressionSuggestion(
+    val headline: String,
+    val detail: String,
+    val suggestedWeightKg: Double? = null,
+    val suggestedReps: Int? = null
 )
 
 @Serializable

@@ -32,12 +32,14 @@ import com.qorehealth.core.domain.model.MuscleGroup
 fun MuscleMapCanvas(
     selectedMuscles: Set<MuscleGroup>,
     onToggleMuscle: (MuscleGroup) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    heatLoad: Map<MuscleGroup, Int>? = null
 ) {
     val colors = QoreTheme.colors
     val baseFill = colors.surfaceHighest
     val activeFill = colors.accentPrimary
     val headFill = colors.textSecondary.copy(alpha = 0.25f)
+    val isHeatMode = heatLoad != null
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -63,7 +65,8 @@ fun MuscleMapCanvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(248.dp)
-                    .pointerInput(selectedMuscles) {
+                    .pointerInput(selectedMuscles, isHeatMode) {
+                        if (isHeatMode) return@pointerInput
                         detectTapGestures { offset ->
                             val w = size.width.toFloat()
                             val h = size.height.toFloat()
@@ -91,7 +94,8 @@ fun MuscleMapCanvas(
                     selected = selectedMuscles,
                     baseFill = baseFill,
                     activeFill = activeFill,
-                    headFill = headFill
+                    headFill = headFill,
+                    heatLoad = heatLoad
                 )
 
                 // Back figure (right half)
@@ -103,12 +107,17 @@ fun MuscleMapCanvas(
                     selected = selectedMuscles,
                     baseFill = baseFill,
                     activeFill = activeFill,
-                    headFill = headFill
+                    headFill = headFill,
+                    heatLoad = heatLoad
                 )
             }
 
             Text(
-                text = "Tap any muscle group to build a balanced session",
+                text = if (isHeatMode) {
+                    "Intensity reflects completed working sets from the last 7 days"
+                } else {
+                    "Tap any muscle group to build a balanced session"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary
             )
@@ -124,9 +133,21 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFigure(
     selected: Set<MuscleGroup>,
     baseFill: Color,
     activeFill: Color,
-    headFill: Color
+    headFill: Color,
+    heatLoad: Map<MuscleGroup, Int>?
 ) {
-    fun colorFor(m: MuscleGroup) = if (m in selected) activeFill else baseFill
+    fun colorFor(m: MuscleGroup): Color {
+        if (heatLoad != null) {
+            val sets = heatLoad[m] ?: 0
+            return when {
+                sets >= 10 -> activeFill
+                sets >= 5 -> activeFill.copy(alpha = 0.65f)
+                sets >= 1 -> activeFill.copy(alpha = 0.34f)
+                else -> baseFill
+            }
+        }
+        return if (m in selected) activeFill else baseFill
+    }
 
     fun zoneRect(
         nx: Float,

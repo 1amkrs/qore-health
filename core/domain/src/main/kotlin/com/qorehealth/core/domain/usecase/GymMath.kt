@@ -1,12 +1,17 @@
 package com.qorehealth.core.domain.usecase
 
+import com.qorehealth.core.domain.model.EquipmentType
 import com.qorehealth.core.domain.model.ExerciseDef
+import com.qorehealth.core.domain.model.ExerciseHistoryPoint
 import com.qorehealth.core.domain.model.ExerciseLogEntry
 import com.qorehealth.core.domain.model.ExerciseStats
 import com.qorehealth.core.domain.model.GymProgressStats
 import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.MuscleGroup
+import com.qorehealth.core.domain.model.ProgressionSuggestion
+import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.SetType
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.model.WorkoutSetLog
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
@@ -15,13 +20,71 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Pure, deterministic strength-training calculations for Qore Health's Workouts tab.
- * All PR, 1RM, volume, and consistency stats derive strictly from real saved sessions.
+ * Pure, deterministic strength-training calculations for Qore Health's Workouts hub.
+ * All PR, 1RM, volume, progression, and consistency stats derive strictly from real saved sessions.
  */
 object GymMath {
+
+    private const val KG_TO_LB = 2.2046226218
+
+    private val KG_PLATES = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+    private val LB_PLATES = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
+
+    fun kgToDisplay(weightKg: Double, unit: WeightUnit): Double =
+        if (unit == WeightUnit.KG) weightKg else weightKg * KG_TO_LB
+
+    fun displayToKg(displayWeight: Double, unit: WeightUnit): Double =
+        if (unit == WeightUnit.KG) displayWeight else displayWeight / KG_TO_LB
+
+    fun formatWeight(weightKg: Double): String {
+        val rounded = (weightKg * 10.0).roundToInt() / 10.0
+        return if (rounded % 1.0 == 0.0) "${rounded.toInt()}" else "$rounded"
+    }
+
+    fun formatWeightWithUnit(weightKg: Double, unit: WeightUnit): String {
+        val value = kgToDisplay(weightKg, unit)
+        val rounded = if (unit == WeightUnit.LB) {
+            (value * 2.0).roundToInt() / 2.0
+        } else {
+            (value * 10.0).roundToInt() / 10.0
+        }
+        val numStr = if (rounded % 1.0 == 0.0) "${rounded.toInt()}" else "$rounded"
+        return "$numStr ${unit.label}"
+    }
+
+    fun formatVolumeShort(volumeKg: Double, unit: WeightUnit = WeightUnit.KG): String {
+        val converted = kgToDisplay(volumeKg, unit)
+        return when {
+            unit == WeightUnit.KG && converted >= 1_000.0 -> {
+                val tons = (converted / 100.0).roundToInt() / 10.0
+                "$tons t"
+            }
+            unit == WeightUnit.LB && converted >= 10_000.0 -> {
+                val k = (converted / 100.0).roundToInt() / 10.0
+                "${k}k lb"
+            }
+            else -> "${converted.roundToInt()} ${unit.label}"
+        }
+    }
+
+    /** Exact greedy plate loading per side for a standard barbell. */
+    fun computePlatesPerSide(targetWeight: Double, barWeight: Double, unit: WeightUnit): List<Double> {
+        if (!targetWeight.isFinite() || !barWeight.isFinite() || targetWeight <= barWeight) return emptyList()
+        var perSide = (targetWeight - barWeight) / 2.0
+        val plates = if (unit == WeightUnit.KG) KG_PLATES else LB_PLATES
+        val result = mutableListOf<Double>()
+        for (plate in plates) {
+            while (perSide + 0.01 >= plate) {
+                result.add(plate)
+                perSide -= plate
+            }
+        }
+        return result
+    }
 
     /** Epley estimated 1RM in kg; returns weight itself when reps == 1. */
     fun estimate1RmKg(weightKg: Double, reps: Int): Double {
@@ -45,28 +108,14 @@ object GymMath {
         }
 
     /**
-     * Checks whether [candidate] beats the user's prior best weight or estimated 1RM
-     * for an exercise (only returns true when there is real prior history to beat!).
+     * Checks whether [candidate] beats the user's prior best estimated 1RM
+     * for an exercise (only returns true when real prior history exists).
      */
     fun isNewPersonalRecord(candidate: WorkoutSetLog, priorBest1RmKg: Double?): Boolean {
         if (priorBest1RmKg == null || priorBest1RmKg <= 0.0) return false
         if (!candidate.completed || candidate.type == SetType.WARMUP) return false
         val est = estimate1RmKg(candidate.weightKg, candidate.reps)
         return est > priorBest1RmKg + 0.05
-    }
-
-    fun formatVolumeShort(volumeKg: Double): String = when {
-        volumeKg >= 1_000.0 -> {
-            val tons = volumeKg / 1_000.0
-            val rounded = (tons * 10.0).roundToInt() / 10.0
-            "$rounded t"
-        }
-        else -> "${volumeKg.roundToInt()} kg"
-    }
-
-    fun formatWeight(weightKg: Double): String {
-        val rounded = (weightKg * 10.0).roundToInt() / 10.0
-        return if (rounded % 1.0 == 0.0) "${rounded.toInt()}" else "$rounded"
     }
 
     fun computeExerciseStats(
@@ -109,6 +158,108 @@ object GymMath {
         )
     }
 
+    /** Chronological (oldest -> newest) progression points for the Exercise Detail strength curve. */
+    fun computeExerciseHistoryPoints(
+        exerciseId: String,
+        sessions: List<GymSessionRecord>
+    ): List<ExerciseHistoryPoint> = sessions
+        .sortedBy { it.startedAtEpochMs }
+        .mapNotNull { s ->
+            val entry = s.entries.firstOrNull { it.exerciseId == exerciseId } ?: return@mapNotNull null
+            val working = entry.sets.filter { it.completed && it.type != SetType.WARMUP }
+            if (working.isEmpty()) return@mapNotNull null
+            val bestW = working.maxOfOrNull { it.weightKg } ?: 0.0
+            val best1Rm = working.maxOfOrNull { estimate1RmKg(it.weightKg, it.reps) } ?: 0.0
+            val vol = working.sumOf { it.weightKg * it.reps }
+            val summary = working.take(4).joinToString(" · ") { set ->
+                if (set.weightKg > 0.0) "${formatWeight(set.weightKg)}×${set.reps}" else "${set.reps} reps"
+            }
+            ExerciseHistoryPoint(
+                epochMs = s.startedAtEpochMs,
+                bestWeightKg = bestW,
+                bestEstimated1RmKg = best1Rm,
+                volumeKg = vol,
+                summary = summary
+            )
+        }
+
+    /**
+     * Honest deterministic next-session progression suggestion based purely on the user's
+     * last completed working sets for this exercise.
+     */
+    fun suggestNextProgression(
+        exerciseId: String,
+        sessions: List<GymSessionRecord>,
+        unit: WeightUnit
+    ): ProgressionSuggestion? {
+        val recent = sessions
+            .sortedByDescending { it.startedAtEpochMs }
+            .mapNotNull { s -> s.entries.firstOrNull { it.exerciseId == exerciseId } }
+            .firstOrNull { e -> e.sets.any { it.completed && it.type != SetType.WARMUP } }
+            ?: return null
+        val working = recent.sets.filter { it.completed && it.type != SetType.WARMUP }
+        if (working.isEmpty()) return null
+        val topWeightKg = working.maxOf { it.weightKg }
+        val minReps = working.minOf { it.reps }
+        val maxReps = working.maxOf { it.reps }
+
+        return when {
+            topWeightKg <= 0.0 -> ProgressionSuggestion(
+                headline = "Try ${maxReps + 1} reps",
+                detail = "Last session hit ${working.size} sets up to $maxReps reps.",
+                suggestedReps = maxReps + 1
+            )
+            working.size >= 2 && minReps == maxReps && working.all { abs(it.weightKg - topWeightKg) < 0.05 } -> {
+                val bumpDisplay = unit.step
+                val nextKg = topWeightKg + displayToKg(bumpDisplay, unit)
+                ProgressionSuggestion(
+                    headline = "Try ${formatWeightWithUnit(nextKg, unit)} × $maxReps",
+                    detail = "All ${working.size} working sets hit $maxReps reps cleanly.",
+                    suggestedWeightKg = nextKg,
+                    suggestedReps = maxReps
+                )
+            }
+            else -> ProgressionSuggestion(
+                headline = "Hold ${formatWeightWithUnit(topWeightKg, unit)} × ${minReps + 1}",
+                detail = "Aim to match your top rep count across every working set.",
+                suggestedWeightKg = topWeightKg,
+                suggestedReps = minReps + 1
+            )
+        }
+    }
+
+    /** Completed non-warmup sets per muscle group over the trailing 7 days for the Muscle Map recovery view. */
+    fun computeMuscleSetLoadLast7Days(
+        sessions: List<GymSessionRecord>,
+        today: LocalDate,
+        timeZone: TimeZone = TimeZone.currentSystemDefault()
+    ): Map<MuscleGroup, Int> {
+        val cutoff = today.minus(DatePeriod(days = 6))
+        val counts = mutableMapOf<MuscleGroup, Int>()
+        for (s in sessions) {
+            val d = Instant.fromEpochMilliseconds(s.startedAtEpochMs).toLocalDateTime(timeZone).date
+            if (d < cutoff || d > today) continue
+            for (entry in s.entries) {
+                val completed = entry.sets.count { it.completed && it.type != SetType.WARMUP }
+                if (completed > 0) {
+                    counts[entry.primaryMuscle] = (counts[entry.primaryMuscle] ?: 0) + completed
+                }
+            }
+        }
+        return counts
+    }
+
+    /** Returns the next routine in rotation order after the most recently completed routine session. */
+    fun resolveNextRotationRoutine(
+        routines: List<RoutineDef>,
+        sessions: List<GymSessionRecord>
+    ): RoutineDef? {
+        if (routines.isEmpty()) return null
+        val lastTitle = sessions.maxByOrNull { it.startedAtEpochMs }?.title ?: return routines.first()
+        val lastIdx = routines.indexOfFirst { it.name.equals(lastTitle, ignoreCase = true) }
+        return if (lastIdx < 0) routines.first() else routines[(lastIdx + 1) % routines.size]
+    }
+
     /** Computes overall + current-week progress and a daily heatmap intensity map (1..3). */
     fun computeGymProgressStats(
         sessions: List<GymSessionRecord>,
@@ -130,7 +281,7 @@ object GymMath {
                 dailyIntensityMap = emptyMap()
             )
         }
-        val daysSinceMonday = today.dayOfWeek.ordinal // Monday=0 .. Sunday=6
+        val daysSinceMonday = today.dayOfWeek.ordinal
         val weekStart = today.minus(DatePeriod(days = daysSinceMonday))
 
         val dated = sessions.map { s ->
@@ -171,23 +322,24 @@ object GymMath {
         )
     }
 
-    /** Picks a balanced workout list for selected muscle groups (max 6 exercises total). */
+    /** Picks a balanced workout list for selected muscle groups respecting optional equipment filter. */
     fun buildMuscleFocusExercises(
         selectedMuscles: Set<MuscleGroup>,
         catalog: List<ExerciseDef>,
-        maxExercises: Int = 6
+        maxExercises: Int = 6,
+        allowedEquipment: Set<EquipmentType>? = null
     ): List<ExerciseDef> {
         if (selectedMuscles.isEmpty()) return emptyList()
+        val eligible = if (allowedEquipment == null) catalog else catalog.filter { it.equipment in allowedEquipment }
+        val pool = if (eligible.isNotEmpty()) eligible else catalog
         val picked = mutableListOf<ExerciseDef>()
         val muscles = selectedMuscles.toList()
-        // Round-robin across selected muscles so Push/Pull pairs stay balanced
         var round = 0
         while (picked.size < maxExercises) {
             var addedThisRound = false
             for (muscle in muscles) {
                 if (picked.size >= maxExercises) break
-                val candidates = catalog.filter { it.primaryMuscle == muscle && it !in picked }
-                val next = candidates.firstOrNull()
+                val next = pool.firstOrNull { it.primaryMuscle == muscle && it !in picked }
                 if (next != null) {
                     picked.add(next)
                     addedThisRound = true
@@ -199,7 +351,6 @@ object GymMath {
         return picked
     }
 
-    /** Returns the ordered 7-day Monday..Sunday list. */
     val orderedWeekDays: List<DayOfWeek> = listOf(
         DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY,

@@ -32,9 +32,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -53,7 +56,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,17 +77,21 @@ import com.qorehealth.android.ui.components.MuscleMapCanvas
 import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.components.StrengthCurveCanvas
 import com.qorehealth.android.ui.components.WorkoutDetailSheet
 import com.qorehealth.android.ui.components.workoutCategoryIconByName
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.EquipmentType
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.MuscleGroup
 import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.RoutineExerciseTarget
+import com.qorehealth.core.domain.model.TrainingScheduleMode
 import com.qorehealth.core.domain.model.WeeklyPlanDay
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutGoal
@@ -104,6 +110,9 @@ import kotlinx.datetime.toLocalDateTime
 @Composable
 fun WorkoutsScreen(
     todayDate: LocalDate,
+    weightUnit: WeightUnit,
+    equipmentPlace: EquipmentPlace,
+    scheduleMode: TrainingScheduleMode,
     exercises: List<ExerciseDef>,
     favouriteIds: Set<String>,
     routines: List<RoutineDef>,
@@ -114,6 +123,9 @@ fun WorkoutsScreen(
     hasStepSensor: Boolean,
     hasLocationPermission: Boolean,
     hasActivityPermission: Boolean,
+    onSetWeightUnit: (WeightUnit) -> Unit,
+    onSetEquipmentPlace: (EquipmentPlace) -> Unit,
+    onSetScheduleMode: (TrainingScheduleMode) -> Unit,
     onStartRoutine: (RoutineDef) -> Unit,
     onStartMuscleFocus: (Set<MuscleGroup>) -> Unit,
     onStartEmptyStrength: () -> Unit,
@@ -134,7 +146,9 @@ fun WorkoutsScreen(
     val colors = QoreTheme.colors
     var selectedTab by remember { mutableIntStateOf(0) } // 0 Train, 1 Routines, 2 Exercises, 3 History
     var selectedMuscles by remember { mutableStateOf(emptySet<MuscleGroup>()) }
+    var showHeatMap by remember { mutableStateOf(false) }
     var showCardioSheet by remember { mutableStateOf(false) }
+    var editingRoutine by remember { mutableStateOf<RoutineDef?>(null) }
     var showNewRoutineSheet by remember { mutableStateOf(false) }
     var showCustomExerciseSheet by remember { mutableStateOf(false) }
     var planDayPicker by remember { mutableStateOf<DayOfWeek?>(null) }
@@ -145,10 +159,17 @@ fun WorkoutsScreen(
     val progress = remember(gymSessions, todayDate) {
         GymMath.computeGymProgressStats(gymSessions, todayDate)
     }
+    val muscleLoad7d = remember(gymSessions, todayDate) {
+        GymMath.computeMuscleSetLoadLast7Days(gymSessions, todayDate)
+    }
     val planMap = remember(weeklyPlan) { weeklyPlan.associateBy { it.dayOfWeek } }
-    val todayRoutineId = planMap[todayDate.dayOfWeek]?.routineId
-    val todayRoutine = remember(todayRoutineId, routines) {
-        routines.firstOrNull { it.id == todayRoutineId }
+    val todayRoutine = remember(scheduleMode, planMap, todayDate, routines, gymSessions) {
+        if (scheduleMode == TrainingScheduleMode.ROTATION) {
+            GymMath.resolveNextRotationRoutine(routines, gymSessions)
+        } else {
+            val id = planMap[todayDate.dayOfWeek]?.routineId
+            routines.firstOrNull { it.id == id }
+        }
     }
 
     LazyColumn(
@@ -158,7 +179,7 @@ fun WorkoutsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header + Streak badge
+        // Header + kg/lb toggle + streak chip
         item {
             Row(
                 modifier = Modifier
@@ -168,16 +189,32 @@ fun WorkoutsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Workouts", style = MaterialTheme.typography.headlineLarge, color = colors.textPrimary)
-                if (progress.streakDays >= 2) {
-                    Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedMint) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = colors.onCardMint, modifier = Modifier.size(15.dp))
-                            Text("${progress.streakDays}d streak", style = MaterialTheme.typography.labelMedium, color = colors.onCardMint)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (progress.streakDays >= 2) {
+                        Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedMint) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = colors.onCardMint, modifier = Modifier.size(14.dp))
+                                Text("${progress.streakDays}d", style = MaterialTheme.typography.labelMedium, color = colors.onCardMint)
+                            }
                         }
+                    }
+                    Surface(
+                        onClick = {
+                            onSetWeightUnit(if (weightUnit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG)
+                        },
+                        shape = ExpressiveShapes.Pill,
+                        color = colors.surfaceContainer
+                    ) {
+                        Text(
+                            text = weightUnit.label.uppercase(),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.accentPrimary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -225,10 +262,17 @@ fun WorkoutsScreen(
                     when (tab) {
                         0 -> TrainTabContent(
                             todayDate = todayDate,
+                            weightUnit = weightUnit,
+                            equipmentPlace = equipmentPlace,
+                            scheduleMode = scheduleMode,
                             todayRoutine = todayRoutine,
                             progress = progress,
                             planMap = planMap,
+                            muscleLoad7d = muscleLoad7d,
+                            showHeatMap = showHeatMap,
                             selectedMuscles = selectedMuscles,
+                            onSelectPlace = onSetEquipmentPlace,
+                            onToggleHeatMap = { showHeatMap = it },
                             onToggleMuscle = { m ->
                                 selectedMuscles = if (m in selectedMuscles) selectedMuscles - m else selectedMuscles + m
                             },
@@ -243,20 +287,26 @@ fun WorkoutsScreen(
                         1 -> RoutinesTabContent(
                             routines = routines,
                             planMap = planMap,
+                            scheduleMode = scheduleMode,
+                            onSetScheduleMode = onSetScheduleMode,
                             onTapDay = { planDayPicker = it },
                             onStartRoutine = onStartRoutine,
+                            onEditRoutine = { editingRoutine = it },
                             onDeleteRoutine = onDeleteRoutine,
                             onNewRoutine = { showNewRoutineSheet = true }
                         )
                         2 -> ExercisesTabContent(
                             exercises = exercises,
+                            equipmentPlace = equipmentPlace,
                             favouriteIds = favouriteIds,
+                            onSelectPlace = onSetEquipmentPlace,
                             onToggleFavourite = onToggleFavourite,
                             onInspect = { inspectedExercise = it },
                             onAddCustom = { showCustomExerciseSheet = true }
                         )
                         else -> HistoryTabContent(
                             todayDate = todayDate,
+                            weightUnit = weightUnit,
                             progress = progress,
                             gymSessions = gymSessions,
                             allWorkouts = allWorkouts,
@@ -286,14 +336,19 @@ fun WorkoutsScreen(
         )
     }
 
-    if (showNewRoutineSheet) {
-        NewRoutineModal(
+    if (showNewRoutineSheet || editingRoutine != null) {
+        RoutineEditorModal(
+            existing = editingRoutine,
             exercises = exercises,
             onSave = { routine ->
                 onSaveRoutine(routine)
                 showNewRoutineSheet = false
+                editingRoutine = null
             },
-            onDismiss = { showNewRoutineSheet = false }
+            onDismiss = {
+                showNewRoutineSheet = false
+                editingRoutine = null
+            }
         )
     }
 
@@ -367,6 +422,8 @@ fun WorkoutsScreen(
 
     inspectedExercise?.let { ex ->
         val stats = remember(ex.id, gymSessions) { GymMath.computeExerciseStats(ex.id, gymSessions) }
+        val points = remember(ex.id, gymSessions) { GymMath.computeExerciseHistoryPoints(ex.id, gymSessions) }
+        val nextHint = remember(ex.id, gymSessions, weightUnit) { GymMath.suggestNextProgression(ex.id, gymSessions, weightUnit) }
         val isFav = ex.id in favouriteIds
         ModalBottomSheet(
             onDismissRequest = { inspectedExercise = null },
@@ -388,7 +445,11 @@ fun WorkoutsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(ex.name, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
                         Text(
-                            "${ex.primaryMuscle.displayName} · ${ex.equipment.displayName}",
+                            listOfNotNull(
+                                ex.primaryMuscle.displayName,
+                                ex.equipment.displayName,
+                                ex.level.takeIf { it.isNotBlank() }
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.accentPrimary
                         )
@@ -401,24 +462,28 @@ fun WorkoutsScreen(
                         )
                     }
                 }
-                if (ex.cue.isNotBlank()) {
-                    QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
-                        Text("Form cue", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(ex.cue, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+
+                nextHint?.let { hint ->
+                    Surface(shape = RoundedCornerShape(18.dp), color = colors.cardTintedMint, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("NEXT TARGET", style = MaterialTheme.typography.labelSmall, color = colors.onCardMint.copy(alpha = 0.72f))
+                            Text(hint.headline, style = MaterialTheme.typography.titleMedium, color = colors.onCardMint)
+                            Text(hint.detail, style = MaterialTheme.typography.bodySmall, color = colors.onCardMint.copy(alpha = 0.85f))
+                        }
                     }
                 }
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MiniStatTile(
                         label = "Best weight",
-                        value = stats.bestWeightKg?.let { "${GymMath.formatWeight(it)} kg" } ?: "—",
+                        value = stats.bestWeightKg?.let { GymMath.formatWeightWithUnit(it, weightUnit) } ?: "—",
                         bg = colors.cardTintedLavender,
                         fg = colors.onCardLavender,
                         modifier = Modifier.weight(1f)
                     )
                     MiniStatTile(
                         label = "Est. 1RM",
-                        value = stats.bestEstimated1RmKg?.let { "${GymMath.formatWeight(it)} kg" } ?: "—",
+                        value = stats.bestEstimated1RmKg?.let { GymMath.formatWeightWithUnit(it, weightUnit) } ?: "—",
                         bg = colors.cardTintedMint,
                         fg = colors.onCardMint,
                         modifier = Modifier.weight(1f)
@@ -434,14 +499,56 @@ fun WorkoutsScreen(
                     )
                     MiniStatTile(
                         label = "Total volume",
-                        value = if (stats.totalVolumeKg > 0) GymMath.formatVolumeShort(stats.totalVolumeKg) else "—",
+                        value = if (stats.totalVolumeKg > 0) GymMath.formatVolumeShort(stats.totalVolumeKg, weightUnit) else "—",
                         bg = colors.cardTintedAmber,
                         fg = colors.onCardAmber,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                stats.lastPerformedSummary?.let {
-                    Text("Last logged: $it", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+
+                if (points.size >= 2) {
+                    StrengthCurveCanvas(points = points, unit = weightUnit)
+                }
+
+                val stepsList = if (ex.instructions.isNotEmpty()) ex.instructions else listOfNotNull(ex.cue.takeIf { it.isNotBlank() })
+                if (stepsList.isNotEmpty()) {
+                    QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                        Text("How to perform", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                        Spacer(Modifier.height(6.dp))
+                        stepsList.forEachIndexed { idx, step ->
+                            Text(
+                                text = if (stepsList.size > 1) "${idx + 1}. $step" else step,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (points.isNotEmpty()) {
+                    Text("History", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    points.reversed().take(12).forEach { pt ->
+                        val date = Instant.fromEpochMilliseconds(pt.epochMs)
+                            .toLocalDateTime(TimeZone.currentSystemDefault()).date
+                        Surface(shape = RoundedCornerShape(16.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(FormatUtils.shortDate(date), style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                                    Text(pt.summary, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                }
+                                Text(
+                                    GymMath.formatVolumeShort(pt.volumeKg, weightUnit),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = colors.accentPrimary
+                                )
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
             }
@@ -463,7 +570,7 @@ fun WorkoutsScreen(
             ) {
                 Text(rec.title, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
                 Text(
-                    "${rec.durationMinutes} min · ${rec.totalSets} sets · ${GymMath.formatVolumeShort(rec.totalVolumeKg)}",
+                    "${rec.durationMinutes} min · ${rec.totalSets} sets · ${GymMath.formatVolumeShort(rec.totalVolumeKg, weightUnit)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accentPrimary
                 )
@@ -477,12 +584,12 @@ fun WorkoutsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    "Set ${set.setNumber} (${set.type.shortLabel})",
+                                    "Set ${set.setNumber} (${set.type.shortLabel})" + (set.rpe?.let { " · RPE $it" } ?: ""),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary
                                 )
                                 Text(
-                                    "${GymMath.formatWeight(set.weightKg)} kg × ${set.reps}" + if (set.isPr) " · PR" else "",
+                                    "${GymMath.formatWeightWithUnit(set.weightKg, weightUnit)} × ${set.reps}" + if (set.isPr) " · PR" else "",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     color = if (set.isPr) colors.accentPrimary else colors.textPrimary
                                 )
@@ -511,10 +618,17 @@ fun WorkoutsScreen(
 @Composable
 private fun TrainTabContent(
     todayDate: LocalDate,
+    weightUnit: WeightUnit,
+    equipmentPlace: EquipmentPlace,
+    scheduleMode: TrainingScheduleMode,
     todayRoutine: RoutineDef?,
     progress: com.qorehealth.core.domain.model.GymProgressStats,
     planMap: Map<DayOfWeek, WeeklyPlanDay>,
+    muscleLoad7d: Map<MuscleGroup, Int>,
+    showHeatMap: Boolean,
     selectedMuscles: Set<MuscleGroup>,
+    onSelectPlace: (EquipmentPlace) -> Unit,
+    onToggleHeatMap: (Boolean) -> Unit,
     onToggleMuscle: (MuscleGroup) -> Unit,
     onStartRoutine: (RoutineDef) -> Unit,
     onStartMuscleFocus: () -> Unit,
@@ -523,6 +637,27 @@ private fun TrainTabContent(
     onOpenCardio: () -> Unit
 ) {
     val colors = QoreTheme.colors
+
+    // Equipment place selector ("Places" filter!)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(EquipmentPlace.entries) { place ->
+            val selected = equipmentPlace == place
+            Surface(
+                onClick = { onSelectPlace(place) },
+                shape = ExpressiveShapes.Pill,
+                color = if (selected) colors.cardTintedLavender else colors.surfaceContainer
+            ) {
+                Text(
+                    place.label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = if (selected) colors.onCardLavender else colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+        }
+    }
 
     // Today's Routine hero card
     QoreCard(
@@ -537,7 +672,11 @@ private fun TrainTabContent(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = if (todayRoutine != null) "TODAY'S PLAN" else "READY TO TRAIN",
+                    text = when {
+                        todayRoutine != null && scheduleMode == TrainingScheduleMode.ROTATION -> "NEXT IN ROTATION"
+                        todayRoutine != null -> "TODAY'S PLAN"
+                        else -> "READY TO TRAIN"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.heroCardSubtle
                 )
@@ -583,15 +722,9 @@ private fun TrainTabContent(
     }
 
     // Weekly training dots strip (M..S)
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = colors.card,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Surface(shape = RoundedCornerShape(24.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             GymMath.orderedWeekDays.forEach { day ->
@@ -601,9 +734,7 @@ private fun TrainTabContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = day.name.take(1),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium
-                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium),
                         color = if (isToday) colors.accentPrimary else colors.textSecondary
                     )
                     Box(
@@ -619,26 +750,38 @@ private fun TrainTabContent(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (done) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        }
+                        if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                 }
             }
         }
     }
 
-    // Interactive muscle map
+    // Muscle Map mode toggle (Select vs Trained 7d recovery heat view)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(false to "Select focus", true to "Trained (7d)").forEach { (isHeat, label) ->
+            val selected = showHeatMap == isHeat
+            Surface(
+                onClick = { onToggleHeatMap(isHeat) },
+                shape = ExpressiveShapes.Pill,
+                color = if (selected) colors.cardTintedLavender else colors.surfaceContainer,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) colors.onCardLavender else colors.textSecondary)
+                }
+            }
+        }
+    }
+
     MuscleMapCanvas(
         selectedMuscles = selectedMuscles,
-        onToggleMuscle = onToggleMuscle
+        onToggleMuscle = onToggleMuscle,
+        heatLoad = if (showHeatMap) muscleLoad7d else null
     )
 
-    if (selectedMuscles.isNotEmpty()) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+    if (!showHeatMap && selectedMuscles.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             selectedMuscles.forEach { muscle ->
                 Surface(
                     onClick = { onToggleMuscle(muscle) },
@@ -662,11 +805,11 @@ private fun TrainTabContent(
             colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
             modifier = Modifier.fillMaxWidth().height(50.dp)
         ) {
-            Text("Start focus session (${selectedMuscles.size} groups)", style = MaterialTheme.typography.titleSmall)
+            Text("Start focus (${equipmentPlace.label} · ${selectedMuscles.size} groups)", style = MaterialTheme.typography.titleSmall)
         }
     }
 
-    // Quick start pair: Warm-up & Cardio / GPS
+    // Quick start pair
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
             onClick = onStartWarmup,
@@ -694,16 +837,12 @@ private fun TrainTabContent(
         }
     }
 
-    // This week summary (strictly real logged numbers)
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = colors.card,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    // This week summary
+    Surface(shape = RoundedCornerShape(26.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("This week", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                WeekStat(label = "Volume", value = GymMath.formatVolumeShort(progress.weeklyVolumeKg))
+                WeekStat(label = "Volume", value = GymMath.formatVolumeShort(progress.weeklyVolumeKg, weightUnit))
                 WeekStat(label = "Sets", value = progress.weeklySets.toString())
                 WeekStat(label = "Sessions", value = progress.weeklySessions.toString())
                 WeekStat(label = "PRs", value = progress.weeklyPrs.toString())
@@ -716,54 +855,85 @@ private fun TrainTabContent(
 private fun RoutinesTabContent(
     routines: List<RoutineDef>,
     planMap: Map<DayOfWeek, WeeklyPlanDay>,
+    scheduleMode: TrainingScheduleMode,
+    onSetScheduleMode: (TrainingScheduleMode) -> Unit,
     onTapDay: (DayOfWeek) -> Unit,
     onStartRoutine: (RoutineDef) -> Unit,
+    onEditRoutine: (RoutineDef) -> Unit,
     onDeleteRoutine: (String) -> Unit,
     onNewRoutine: () -> Unit
 ) {
     val colors = QoreTheme.colors
 
-    // Weekly Plan
-    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(28.dp), contentPadding = 16.dp) {
-        Text("Weekly plan", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Spacer(Modifier.height(8.dp))
-        GymMath.orderedWeekDays.forEach { day ->
-            val routineName = planMap[day]?.routineId?.let { id -> routines.firstOrNull { it.id == id }?.name } ?: "Rest day"
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onTapDay(day) }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    // Fixed week vs Rotation mode toggle
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        TrainingScheduleMode.entries.forEach { mode ->
+            val selected = scheduleMode == mode
+            Surface(
+                onClick = { onSetScheduleMode(mode) },
+                shape = ExpressiveShapes.Pill,
+                color = if (selected) colors.accentPrimary else colors.surfaceContainer,
+                modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    day.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary
-                )
-                Text(
-                    routineName,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (routineName == "Rest day") colors.textSecondary else colors.accentPrimary
-                )
+                Box(modifier = Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        mode.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) colors.onAccentPrimary else colors.textPrimary
+                    )
+                }
             }
         }
     }
 
-    // Saved Routines
+    if (scheduleMode == TrainingScheduleMode.FIXED_WEEK) {
+        QoreCard(containerColor = colors.card, shape = RoundedCornerShape(28.dp), contentPadding = 16.dp) {
+            Text("Weekly plan", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            Spacer(Modifier.height(8.dp))
+            GymMath.orderedWeekDays.forEach { day ->
+                val routineName = planMap[day]?.routineId?.let { id -> routines.firstOrNull { it.id == id }?.name } ?: "Rest day"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onTapDay(day) }
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        day.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        routineName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (routineName == "Rest day") colors.textSecondary else colors.accentPrimary
+                    )
+                }
+            }
+        }
+    } else {
+        QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
+            Text("Rotation cycle", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (routines.isEmpty()) "Add routines below to rotate automatically."
+                else routines.joinToString(" -> ") { it.name },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+            )
+        }
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("Your routines", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Surface(
-            onClick = onNewRoutine,
-            shape = ExpressiveShapes.Pill,
-            color = colors.cardTintedLavender
-        ) {
+        Surface(onClick = onNewRoutine, shape = ExpressiveShapes.Pill, color = colors.cardTintedLavender) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -794,20 +964,19 @@ private fun RoutinesTabContent(
                         Text(routine.name, style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
                         Text("${routine.exercises.size} exercises", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = { onEditRoutine(routine) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit routine", tint = colors.textSecondary)
+                        }
                         IconButton(onClick = { onDeleteRoutine(routine.id) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete routine", tint = colors.textSecondary)
                         }
-                        Surface(
-                            onClick = { onStartRoutine(routine) },
-                            shape = ExpressiveShapes.Pill,
-                            color = colors.accentPrimary
-                        ) {
+                        Surface(onClick = { onStartRoutine(routine) }, shape = ExpressiveShapes.Pill, color = colors.accentPrimary) {
                             Text(
                                 "Start",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.onAccentPrimary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                             )
                         }
                     }
@@ -820,7 +989,9 @@ private fun RoutinesTabContent(
 @Composable
 private fun ExercisesTabContent(
     exercises: List<ExerciseDef>,
+    equipmentPlace: EquipmentPlace,
     favouriteIds: Set<String>,
+    onSelectPlace: (EquipmentPlace) -> Unit,
     onToggleFavourite: (String, Boolean) -> Unit,
     onInspect: (ExerciseDef) -> Unit,
     onAddCustom: () -> Unit
@@ -828,12 +999,15 @@ private fun ExercisesTabContent(
     val colors = QoreTheme.colors
     var query by remember { mutableStateOf("") }
     var filterMuscle by remember { mutableStateOf<MuscleGroup?>(null) }
+    var filterLevel by remember { mutableStateOf<String?>(null) }
     var onlyFavs by remember { mutableStateOf(false) }
 
-    val filtered = remember(exercises, query, filterMuscle, onlyFavs, favouriteIds) {
+    val filtered = remember(exercises, query, filterMuscle, filterLevel, equipmentPlace, onlyFavs, favouriteIds) {
         val q = query.trim().lowercase()
         exercises.filter { ex ->
-            (filterMuscle == null || ex.primaryMuscle == filterMuscle) &&
+            (ex.equipment in equipmentPlace.allowed) &&
+                (filterMuscle == null || ex.primaryMuscle == filterMuscle) &&
+                (filterLevel == null || ex.level.equals(filterLevel, ignoreCase = true)) &&
                 (!onlyFavs || ex.id in favouriteIds) &&
                 (q.isEmpty() || ex.name.lowercase().contains(q) || ex.equipment.displayName.lowercase().contains(q))
         }
@@ -854,18 +1028,14 @@ private fun ExercisesTabContent(
             ),
             modifier = Modifier.weight(1f)
         )
-        Surface(
-            onClick = onAddCustom,
-            shape = CircleShape,
-            color = colors.accentPrimary,
-            modifier = Modifier.size(50.dp)
-        ) {
+        Surface(onClick = onAddCustom, shape = CircleShape, color = colors.accentPrimary, modifier = Modifier.size(50.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add custom exercise", tint = colors.onAccentPrimary)
             }
         }
     }
 
+    // Place + Level + Fav filter rows
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Surface(
@@ -874,13 +1044,46 @@ private fun ExercisesTabContent(
                 color = if (onlyFavs) colors.cardTintedAmber else colors.surfaceContainer
             ) {
                 Text(
-                    "Favourites (${favouriteIds.size})",
+                    "Favs (${favouriteIds.size})",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (onlyFavs) colors.onCardAmber else colors.textPrimary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                 )
             }
         }
+        items(EquipmentPlace.entries) { place ->
+            val selected = equipmentPlace == place
+            Surface(
+                onClick = { onSelectPlace(place) },
+                shape = ExpressiveShapes.Pill,
+                color = if (selected) colors.cardTintedSky else colors.surfaceContainer
+            ) {
+                Text(
+                    place.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) colors.onCardSky else colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+        }
+        items(listOf("Beginner", "Intermediate", "Expert")) { lvl ->
+            val selected = filterLevel == lvl
+            Surface(
+                onClick = { filterLevel = if (selected) null else lvl },
+                shape = ExpressiveShapes.Pill,
+                color = if (selected) colors.cardTintedMint else colors.surfaceContainer
+            ) {
+                Text(
+                    lvl,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) colors.onCardMint else colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+        }
+    }
+
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(MuscleGroup.entries) { muscle ->
             val selected = filterMuscle == muscle
             Surface(
@@ -892,21 +1095,22 @@ private fun ExercisesTabContent(
                     muscle.displayName,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selected) colors.onAccentPrimary else colors.textPrimary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                 )
             }
         }
     }
 
+    Text(
+        text = "Showing ${minOf(filtered.size, 80)} of ${filtered.size} exercises",
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.textSecondary
+    )
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        filtered.forEach { ex ->
+        filtered.take(80).forEach { ex ->
             val isFav = ex.id in favouriteIds
-            Surface(
-                onClick = { onInspect(ex) },
-                shape = RoundedCornerShape(20.dp),
-                color = colors.card,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Surface(onClick = { onInspect(ex) }, shape = RoundedCornerShape(20.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -915,7 +1119,11 @@ private fun ExercisesTabContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(ex.name, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
                         Text(
-                            "${ex.primaryMuscle.displayName} · ${ex.equipment.displayName}",
+                            listOfNotNull(
+                                ex.primaryMuscle.displayName,
+                                ex.equipment.displayName,
+                                ex.level.takeIf { it.isNotBlank() }
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -937,6 +1145,7 @@ private fun ExercisesTabContent(
 @Composable
 private fun HistoryTabContent(
     todayDate: LocalDate,
+    weightUnit: WeightUnit,
     progress: com.qorehealth.core.domain.model.GymProgressStats,
     gymSessions: List<GymSessionRecord>,
     allWorkouts: List<WorkoutSession>,
@@ -946,7 +1155,7 @@ private fun HistoryTabContent(
     val colors = QoreTheme.colors
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MiniStatTile("Total volume", GymMath.formatVolumeShort(progress.totalVolumeKg), colors.cardTintedLavender, colors.onCardLavender, Modifier.weight(1f))
+        MiniStatTile("Total volume", GymMath.formatVolumeShort(progress.totalVolumeKg, weightUnit), colors.cardTintedLavender, colors.onCardLavender, Modifier.weight(1f))
         MiniStatTile("Sessions", progress.totalSessions.toString(), colors.cardTintedSky, colors.onCardSky, Modifier.weight(1f))
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -954,7 +1163,6 @@ private fun HistoryTabContent(
         MiniStatTile("PRs hit", progress.totalPrs.toString(), colors.cardTintedAmber, colors.onCardAmber, Modifier.weight(1f))
     }
 
-    // 10-week Consistency Heatmap
     QoreCard(containerColor = colors.card, shape = RoundedCornerShape(26.dp), contentPadding = 16.dp) {
         Text("Consistency (10 weeks)", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
         Spacer(Modifier.height(10.dp))
@@ -1000,12 +1208,7 @@ private fun HistoryTabContent(
         gymSessions.forEach { rec ->
             val date = Instant.fromEpochMilliseconds(rec.startedAtEpochMs)
                 .toLocalDateTime(TimeZone.currentSystemDefault()).date
-            Surface(
-                onClick = { onInspectGym(rec) },
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Surface(onClick = { onInspectGym(rec) }, shape = RoundedCornerShape(22.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1020,7 +1223,7 @@ private fun HistoryTabContent(
                         )
                     }
                     Text(
-                        GymMath.formatVolumeShort(rec.totalVolumeKg),
+                        GymMath.formatVolumeShort(rec.totalVolumeKg, weightUnit),
                         style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                         color = colors.accentPrimary
                     )
@@ -1031,12 +1234,7 @@ private fun HistoryTabContent(
             val date = runCatching {
                 Instant.fromEpochMilliseconds(w.startEpochMs).toLocalDateTime(TimeZone.of(w.timeZoneId)).date
             }.getOrNull()
-            Surface(
-                onClick = { onInspectCardio(w) },
-                shape = RoundedCornerShape(22.dp),
-                color = colors.card,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Surface(onClick = { onInspectCardio(w) }, shape = RoundedCornerShape(22.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1082,15 +1280,22 @@ private fun MiniStatTile(label: String, value: String, bg: Color, fg: Color, mod
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewRoutineModal(
+private fun RoutineEditorModal(
+    existing: RoutineDef?,
     exercises: List<ExerciseDef>,
     onSave: (RoutineDef) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = QoreTheme.colors
-    var name by remember { mutableStateOf("") }
-    var folder by remember { mutableStateOf("Custom") }
-    val selectedIds = remember { mutableStateListOf<String>() }
+    val byId = remember(exercises) { exercises.associateBy { it.id } }
+    var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
+    var folder by remember(existing) { mutableStateOf(existing?.folder ?: "Custom") }
+    val targets = remember(existing) {
+        mutableStateListOf<RoutineExerciseTarget>().apply {
+            if (existing != null) addAll(existing.exercises)
+        }
+    }
+    var showPicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1100,11 +1305,12 @@ private fun NewRoutineModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("New routine", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+            Text(if (existing != null) "Edit routine" else "New routine", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -1122,53 +1328,124 @@ private fun NewRoutineModal(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Pick exercises (${selectedIds.size} selected)", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().height(260.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(exercises) { ex ->
-                    val chosen = ex.id in selectedIds
-                    Surface(
-                        onClick = { if (chosen) selectedIds.remove(ex.id) else selectedIds.add(ex.id) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (chosen) colors.cardTintedLavender else colors.card,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                Text("Exercises (${targets.size})", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Surface(onClick = { showPicker = true }, shape = ExpressiveShapes.Pill, color = colors.cardTintedLavender) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.onCardLavender, modifier = Modifier.size(16.dp))
+                        Text("Add", style = MaterialTheme.typography.labelMedium, color = colors.onCardLavender)
+                    }
+                }
+            }
+
+            targets.forEachIndexed { idx, target ->
+                val exName = byId[target.exerciseId]?.name ?: target.exerciseId
+                Surface(shape = RoundedCornerShape(18.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(ex.name, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                            if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentPrimary)
+                            Text("${idx + 1}. $exName", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                            Row {
+                                IconButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val item = targets.removeAt(idx)
+                                            targets.add(idx - 1, item)
+                                        }
+                                    },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(30.dp)
+                                ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp)) }
+                                IconButton(
+                                    onClick = {
+                                        if (idx < targets.lastIndex) {
+                                            val item = targets.removeAt(idx)
+                                            targets.add(idx + 1, item)
+                                        }
+                                    },
+                                    enabled = idx < targets.lastIndex,
+                                    modifier = Modifier.size(30.dp)
+                                ) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp)) }
+                                IconButton(onClick = { targets.removeAt(idx) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = colors.heartAccent, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TargetChip("${target.targetSets} sets") {
+                                val next = if (target.targetSets >= 6) 1 else target.targetSets + 1
+                                targets[idx] = target.copy(targetSets = next)
+                            }
+                            TargetChip("${target.targetReps} reps") {
+                                val next = if (target.targetReps >= 20) 5 else target.targetReps + 1
+                                targets[idx] = target.copy(targetReps = next)
+                            }
+                            TargetChip("${target.restSeconds}s rest") {
+                                val presets = listOf(45, 60, 90, 120, 180)
+                                val next = presets[(presets.indexOf(target.restSeconds) + 1) % presets.size]
+                                targets[idx] = target.copy(restSeconds = next)
+                            }
                         }
                     }
                 }
             }
+
             Button(
                 onClick = {
                     val trimmed = name.trim()
-                    if (trimmed.isNotEmpty() && selectedIds.isNotEmpty()) {
+                    if (trimmed.isNotEmpty() && targets.isNotEmpty()) {
                         onSave(
                             RoutineDef(
-                                id = "routine-custom-${System.currentTimeMillis()}",
+                                id = existing?.id ?: "routine-custom-${System.currentTimeMillis()}",
                                 name = trimmed,
                                 folder = folder.trim().ifBlank { "Custom" },
-                                exercises = selectedIds.map { RoutineExerciseTarget(it, 3, 10, 90) },
-                                isStarter = false
+                                exercises = targets.toList(),
+                                isStarter = existing?.isStarter ?: false
                             )
                         )
                     }
                 },
-                enabled = name.isNotBlank() && selectedIds.isNotEmpty(),
+                enabled = name.isNotBlank() && targets.isNotEmpty(),
                 shape = ExpressiveShapes.Pill,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
-                Text("Save routine")
+                Text(if (existing != null) "Save changes" else "Save routine")
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+
+    if (showPicker) {
+        ExercisePickerModal(
+            title = "Add to routine",
+            exercises = exercises,
+            onPick = { ex ->
+                targets.add(RoutineExerciseTarget(ex.id, targetSets = 3, targetReps = 10, restSeconds = 90))
+                showPicker = false
+            },
+            onDismiss = { showPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun TargetChip(label: String, onClick: () -> Unit) {
+    val colors = QoreTheme.colors
+    Surface(onClick = onClick, shape = ExpressiveShapes.Pill, color = colors.surfaceContainer) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textPrimary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -1209,11 +1486,7 @@ private fun NewCustomExerciseModal(
             Text("Primary muscle", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MuscleGroup.entries.forEach { m ->
-                    Surface(
-                        onClick = { muscle = m },
-                        shape = ExpressiveShapes.Pill,
-                        color = if (muscle == m) colors.accentPrimary else colors.surfaceContainer
-                    ) {
+                    Surface(onClick = { muscle = m }, shape = ExpressiveShapes.Pill, color = if (muscle == m) colors.accentPrimary else colors.surfaceContainer) {
                         Text(
                             m.displayName,
                             style = MaterialTheme.typography.labelSmall,
@@ -1226,11 +1499,7 @@ private fun NewCustomExerciseModal(
             Text("Equipment", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EquipmentType.entries.forEach { eq ->
-                    Surface(
-                        onClick = { equipment = eq },
-                        shape = ExpressiveShapes.Pill,
-                        color = if (equipment == eq) colors.cardTintedLavender else colors.surfaceContainer
-                    ) {
+                    Surface(onClick = { equipment = eq }, shape = ExpressiveShapes.Pill, color = if (equipment == eq) colors.cardTintedLavender else colors.surfaceContainer) {
                         Text(
                             eq.displayName,
                             style = MaterialTheme.typography.labelSmall,

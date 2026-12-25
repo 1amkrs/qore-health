@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.qorehealth.core.data.db.Activity_record
+import com.qorehealth.core.data.db.Gym_session_detail
 import com.qorehealth.core.data.db.Heart_rate_sample
 import com.qorehealth.core.data.db.QoreDatabase
 import com.qorehealth.core.data.db.Sleep_session
@@ -13,6 +14,8 @@ import com.qorehealth.core.data.db.Workout_detail
 import com.qorehealth.core.data.db.Workout_session
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.DataSource
+import com.qorehealth.core.domain.model.ExerciseLogEntry
+import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.HealthExportBundle
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
@@ -440,7 +443,8 @@ class SqlDelightHealthRepository(
                 heartRateSamples = q.selectAllHeartRateSamples(flag).executeAsList().map { it.toDomain() },
                 vitalsSummaries = q.selectVitalsSummaries(flag).executeAsList().map { it.toDomain() },
                 sleepSessions = q.selectSleepSessions(flag).executeAsList().map { it.toDomain() },
-                syncCheckpoints = q.selectAllSyncCheckpoints().executeAsList().map { it.toDomain() }
+                syncCheckpoints = q.selectAllSyncCheckpoints().executeAsList().map { it.toDomain() },
+                gymSessions = q.selectGymSessions().executeAsList().map { it.toDomain() }
             )
         }
 
@@ -475,6 +479,18 @@ class SqlDelightHealthRepository(
                 "workout,,${w.startEpochMs},${w.timeZoneId},${w.source}," +
                     "${csvEscape(w.title)},${w.durationMinutes} min,${csvEscape(w.category)}"
             )
+        }
+        bundle.gymSessions.forEach { g ->
+            g.entries.forEach { entry ->
+                entry.sets.filter { it.completed }.forEach { s ->
+                    val rpe = s.rpe?.let { " rpe=$it" } ?: ""
+                    val pr = if (s.isPr) " PR" else ""
+                    sb.appendLine(
+                        "gym_set,,${g.startedAtEpochMs},,,${csvEscape(entry.exerciseName)}," +
+                            "${s.weightKg} kg x ${s.reps},${s.type.shortLabel}$rpe$pr"
+                    )
+                }
+            }
         }
         return sb.toString()
     }
@@ -567,6 +583,19 @@ class SqlDelightHealthRepository(
             .getOrDefault(emptyList()),
         routePoints = runCatching { json.decodeFromString<List<RoutePoint>>(route_json) }
             .getOrDefault(emptyList())
+    )
+
+    private fun Gym_session_detail.toDomain() = GymSessionRecord(
+        workoutId = workout_id,
+        title = title,
+        startedAtEpochMs = started_at_epoch_ms,
+        durationMinutes = duration_minutes.toInt(),
+        entries = runCatching { json.decodeFromString<List<ExerciseLogEntry>>(entries_json) }
+            .getOrDefault(emptyList()),
+        totalVolumeKg = total_volume_kg,
+        totalSets = total_sets.toInt(),
+        prCount = pr_count.toInt(),
+        notes = notes
     )
 
     private fun Sync_checkpoint.toDomain() = SyncCheckpoint(

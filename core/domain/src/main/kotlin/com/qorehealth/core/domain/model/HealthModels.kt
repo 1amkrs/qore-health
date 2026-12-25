@@ -190,5 +190,6 @@ data class HealthExportBundle(
     val heartRateSamples: List<HeartRateSample>,
     val vitalsSummaries: List<VitalsSummary>,
     val sleepSessions: List<SleepSession>,
-    val syncCheckpoints: List<SyncCheckpoint>
+    val syncCheckpoints: List<SyncCheckpoint>,
+    val gymSessions: List<GymSessionRecord> = emptyList()
 )

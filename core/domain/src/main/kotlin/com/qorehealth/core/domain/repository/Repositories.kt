@@ -1,6 +1,7 @@
 package com.qorehealth.core.domain.repository
 
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.HealthConnectSourceSummary
@@ -13,9 +14,11 @@ import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
+import com.qorehealth.core.domain.model.TrainingScheduleMode
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
 import com.qorehealth.core.domain.model.WeeklyPlanDay
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutSession
 import kotlinx.datetime.DayOfWeek
@@ -74,6 +77,9 @@ interface AppPreferencesRepository {
     val healthConnectResolvedCalorieMode: Flow<com.qorehealth.core.domain.model.CalorieMode>
     val healthConnectSources: Flow<List<HealthConnectSourceSummary>>
     val reminderPrefs: Flow<ReminderPrefs>
+    val weightUnit: Flow<WeightUnit>
+    val equipmentPlace: Flow<EquipmentPlace>
+    val trainingScheduleMode: Flow<TrainingScheduleMode>
 
     suspend fun setDemoModeEnabled(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -88,6 +94,9 @@ interface AppPreferencesRepository {
         sources: List<HealthConnectSourceSummary>
     )
     suspend fun updateReminderPrefs(prefs: ReminderPrefs)
+    suspend fun setWeightUnit(unit: WeightUnit)
+    suspend fun setEquipmentPlace(place: EquipmentPlace)
+    suspend fun setTrainingScheduleMode(mode: TrainingScheduleMode)
     suspend fun clearAllPreferences()
 }
 

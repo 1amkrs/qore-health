@@ -20,6 +20,8 @@ import com.qorehealth.core.domain.usecase.GymCatalog
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.DayOfWeek
@@ -34,6 +36,27 @@ class SqlDelightGymRepository(
 ) : GymRepository {
 
     private val q = database.qoreDatabaseQueries
+    private val bundledExercisesFlow = MutableStateFlow<List<ExerciseDef>>(GymCatalog.starterExercises)
+
+    fun setBundledLibrary(loaded: List<ExerciseDef>) {
+        if (loaded.isEmpty()) return
+        // Preserve starter IDs (used by starter routines) while enriching cues/instructions from the 897-exercise library
+        val byLowerName = loaded.associateBy { it.name.trim().lowercase() }
+        val starterNames = GymCatalog.starterExercises.map { it.name.trim().lowercase() }.toSet()
+        val enrichedStarters = GymCatalog.starterExercises.map { starter ->
+            val match = byLowerName[starter.name.trim().lowercase()]
+            if (match != null) {
+                starter.copy(
+                    level = match.level.ifBlank { starter.level },
+                    category = match.category.ifBlank { starter.category },
+                    instructions = match.instructions.ifEmpty { starter.instructions },
+                    cue = starter.cue.ifBlank { match.cue }
+                )
+            } else starter
+        }
+        val extras = loaded.filter { it.name.trim().lowercase() !in starterNames }
+        bundledExercisesFlow.value = (enrichedStarters + extras).sortedBy { it.name.lowercase() }
+    }
 
     suspend fun ensureStarterRoutinesSeeded() = withContext(ioDispatcher) {
         val seeded = q.selectGymMeta(META_STARTERS_SEEDED).executeAsOneOrNull()
@@ -53,13 +76,12 @@ class SqlDelightGymRepository(
     }
 
     override fun observeAllExercises(): Flow<List<ExerciseDef>> =
-        q.selectCustomExercises()
-            .asFlow()
-            .mapToList(ioDispatcher)
-            .map { customRows ->
-                (GymCatalog.starterExercises + customRows.map { it.toDomain() })
-                    .sortedBy { it.name.lowercase() }
-            }
+        combine(
+            bundledExercisesFlow,
+            q.selectCustomExercises().asFlow().mapToList(ioDispatcher)
+        ) { bundled, customRows ->
+            (bundled + customRows.map { it.toDomain() }).sortedBy { it.name.lowercase() }
+        }
 
     override fun observeFavouriteExerciseIds(): Flow<Set<String>> =
         q.selectFavouriteExercises()

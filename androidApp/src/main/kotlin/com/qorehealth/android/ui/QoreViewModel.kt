@@ -11,12 +11,14 @@ import com.qorehealth.android.data.ReminderScheduler
 import com.qorehealth.android.ui.components.QoreToastMessage
 import com.qorehealth.android.ui.components.ToastTone
 import com.qorehealth.android.widget.QoreWidgetProvider
+import com.qorehealth.android.workout.ExerciseAssetLoader
 import com.qorehealth.android.workout.LiveGymController
 import com.qorehealth.android.workout.LiveWorkoutController
 import com.qorehealth.core.data.SqlDelightGymRepository
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.DataSource
+import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.EquipmentType
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.GymSessionRecord
@@ -36,9 +38,11 @@ import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.TimeRange
+import com.qorehealth.core.domain.model.TrainingScheduleMode
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
 import com.qorehealth.core.domain.model.WeeklyPlanDay
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutGoal
@@ -166,6 +170,15 @@ class QoreViewModel(
 
     val gymSessions: StateFlow<List<GymSessionRecord>> = gymRepo.observeGymSessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val weightUnit: StateFlow<WeightUnit> = prefsRepo.weightUnit
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), WeightUnit.KG)
+
+    val equipmentPlace: StateFlow<EquipmentPlace> = prefsRepo.equipmentPlace
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), EquipmentPlace.ALL)
+
+    val trainingScheduleMode: StateFlow<TrainingScheduleMode> = prefsRepo.trainingScheduleMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TrainingScheduleMode.FIXED_WEEK)
 
     private val _todayDate = MutableStateFlow(
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
@@ -362,12 +375,14 @@ class QoreViewModel(
             healthRepo.deleteDemoFixtures()
             prefsRepo.setDemoModeEnabled(false)
             gymRepo.ensureStarterRoutinesSeeded()
+            gymRepo.setBundledLibrary(ExerciseAssetLoader.loadBundledExercises(appContext))
             refreshRecordCount()
             refreshHealthConnectOnResume(forceCheck = true)
         }
     }
 
     fun onAppResumed() {
+        liveGymController.refreshOnResume()
         val nowDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
         if (nowDate != _todayDate.value) {
             val prevToday = _todayDate.value
@@ -821,11 +836,27 @@ class QoreViewModel(
         viewModelScope.launch {
             val catalog = gymRepo.observeAllExercises().first()
             val history = gymRepo.observeGymSessions().first()
-            val picked = GymMath.buildMuscleFocusExercises(muscles, catalog)
+            val place = prefsRepo.equipmentPlace.first()
+            val allowed = if (place == EquipmentPlace.ALL) null else place.allowed
+            val picked = GymMath.buildMuscleFocusExercises(muscles, catalog, allowedEquipment = allowed)
             val title = muscles.take(2).joinToString(" & ") { it.displayName }.ifBlank { "Strength session" }
             liveGymController.startFromExercises(title = title, exercises = picked, history = history)
         }
     }
+
+    fun setWeightUnit(unit: WeightUnit) {
+        viewModelScope.launch { prefsRepo.setWeightUnit(unit) }
+    }
+
+    fun setEquipmentPlace(place: EquipmentPlace) {
+        viewModelScope.launch { prefsRepo.setEquipmentPlace(place) }
+    }
+
+    fun setScheduleMode(mode: TrainingScheduleMode) {
+        viewModelScope.launch { prefsRepo.setTrainingScheduleMode(mode) }
+    }
+
+    fun toggleGymSuperset(exerciseIndex: Int) = liveGymController.toggleSupersetWithPrevious(exerciseIndex)
 
     fun startEmptyStrengthSession() = liveGymController.startEmpty()
     fun toggleGymPause() = liveGymController.togglePause()
@@ -848,8 +879,15 @@ class QoreViewModel(
     fun removeGymExercise(index: Int) = liveGymController.removeExercise(index)
     fun addGymSet(exerciseIndex: Int) = liveGymController.addSet(exerciseIndex)
     fun removeGymSet(exerciseIndex: Int, setIndex: Int) = liveGymController.removeSet(exerciseIndex, setIndex)
-    fun updateGymSet(exerciseIndex: Int, setIndex: Int, reps: Int?, weightKg: Double?, type: SetType?) =
-        liveGymController.updateSet(exerciseIndex, setIndex, reps, weightKg, type)
+    fun updateGymSet(
+        exerciseIndex: Int,
+        setIndex: Int,
+        reps: Int?,
+        weightKg: Double?,
+        type: SetType?,
+        rpe: Float?,
+        clearRpe: Boolean
+    ) = liveGymController.updateSet(exerciseIndex, setIndex, reps, weightKg, type, rpe, clearRpe)
 
     fun toggleGymSetComplete(exerciseIndex: Int, setIndex: Int, priorBest1RmKg: Double?) =
         liveGymController.toggleSetCompleted(exerciseIndex, setIndex, priorBest1RmKg)

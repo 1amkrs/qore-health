@@ -2,12 +2,15 @@ package com.qorehealth.android.data
 
 import android.content.Context
 import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.HealthConnectSourceSummary
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.PairedDeviceInfo
 import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.ThemeMode
+import com.qorehealth.core.domain.model.TrainingScheduleMode
 import com.qorehealth.core.domain.model.UserGoals
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +58,26 @@ class SharedPreferencesAppPrefs(
             CalorieMode.valueOf(prefs.getString(KEY_HC_CALORIE_MODE, CalorieMode.ACTIVE.name)!!)
         }.getOrDefault(CalorieMode.ACTIVE)
     )
+    private val _weightUnit = MutableStateFlow(
+        runCatching {
+            WeightUnit.valueOf(prefs.getString(KEY_WEIGHT_UNIT, WeightUnit.KG.name)!!)
+        }.getOrDefault(WeightUnit.KG)
+    )
+    override val weightUnit: Flow<WeightUnit> = _weightUnit.asStateFlow()
+
+    private val _equipmentPlace = MutableStateFlow(
+        runCatching {
+            EquipmentPlace.valueOf(prefs.getString(KEY_EQUIPMENT_PLACE, EquipmentPlace.ALL.name)!!)
+        }.getOrDefault(EquipmentPlace.ALL)
+    )
+    override val equipmentPlace: Flow<EquipmentPlace> = _equipmentPlace.asStateFlow()
+
+    private val _scheduleMode = MutableStateFlow(
+        runCatching {
+            TrainingScheduleMode.valueOf(prefs.getString(KEY_SCHEDULE_MODE, TrainingScheduleMode.FIXED_WEEK.name)!!)
+        }.getOrDefault(TrainingScheduleMode.FIXED_WEEK)
+    )
+    override val trainingScheduleMode: Flow<TrainingScheduleMode> = _scheduleMode.asStateFlow()
     override val healthConnectResolvedCalorieMode: Flow<CalorieMode> = _hcResolvedCalorieMode.asStateFlow()
 
     private val _hcSources = MutableStateFlow(loadHcSources())
@@ -124,6 +147,21 @@ class SharedPreferencesAppPrefs(
         _reminderPrefs.value = prefs
     }
 
+    override suspend fun setWeightUnit(unit: WeightUnit) {
+        prefs.edit().putString(KEY_WEIGHT_UNIT, unit.name).apply()
+        _weightUnit.value = unit
+    }
+
+    override suspend fun setEquipmentPlace(place: EquipmentPlace) {
+        prefs.edit().putString(KEY_EQUIPMENT_PLACE, place.name).apply()
+        _equipmentPlace.value = place
+    }
+
+    override suspend fun setTrainingScheduleMode(mode: TrainingScheduleMode) {
+        prefs.edit().putString(KEY_SCHEDULE_MODE, mode.name).apply()
+        _scheduleMode.value = mode
+    }
+
     override suspend fun clearAllPreferences() {
         prefs.edit().clear().apply()
         _demoModeEnabled.value = false
@@ -137,6 +175,9 @@ class SharedPreferencesAppPrefs(
         _hcResolvedCalorieMode.value = CalorieMode.ACTIVE
         _hcSources.value = emptyList()
         _reminderPrefs.value = ReminderPrefs()
+        _weightUnit.value = WeightUnit.KG
+        _equipmentPlace.value = EquipmentPlace.ALL
+        _scheduleMode.value = TrainingScheduleMode.FIXED_WEEK
     }
 
     private fun loadReminderPrefs(): ReminderPrefs {
@@ -180,5 +221,8 @@ class SharedPreferencesAppPrefs(
         private const val KEY_HC_CALORIE_MODE = "hc_resolved_calorie_mode"
         private const val KEY_HC_SOURCES = "hc_sources_json"
         private const val KEY_REMINDERS = "reminder_prefs_json"
+        private const val KEY_WEIGHT_UNIT = "gym_weight_unit"
+        private const val KEY_EQUIPMENT_PLACE = "gym_equipment_place"
+        private const val KEY_SCHEDULE_MODE = "gym_schedule_mode"
     }
 }
