@@ -45,16 +45,24 @@ object GymMath {
         return if (rounded % 1.0 == 0.0) "${rounded.toInt()}" else "$rounded"
     }
 
-    fun formatWeightWithUnit(weightKg: Double, unit: WeightUnit): String {
+    /** Formats a kg value in the chosen display unit (no unit suffix), rounding lb to 0.5 and kg to 0.1. */
+    fun formatWeightValueForUnit(weightKg: Double, unit: WeightUnit): String {
         val value = kgToDisplay(weightKg, unit)
         val rounded = if (unit == WeightUnit.LB) {
             (value * 2.0).roundToInt() / 2.0
         } else {
             (value * 10.0).roundToInt() / 10.0
         }
-        val numStr = if (rounded % 1.0 == 0.0) "${rounded.toInt()}" else "$rounded"
-        return "$numStr ${unit.label}"
+        return if (rounded % 1.0 == 0.0) "${rounded.toInt()}" else "$rounded"
     }
+
+    fun formatWeightWithUnit(weightKg: Double, unit: WeightUnit): String =
+        "${formatWeightValueForUnit(weightKg, unit)} ${unit.label}"
+
+    fun formatSetCount(count: Int): String = if (count == 1) "1 set" else "$count sets"
+
+    fun formatWorkingSetCount(count: Int): String =
+        if (count == 1) "1 working set" else "$count working sets"
 
     fun formatVolumeShort(volumeKg: Double, unit: WeightUnit = WeightUnit.KG): String {
         val converted = kgToDisplay(volumeKg, unit)
@@ -120,7 +128,8 @@ object GymMath {
 
     fun computeExerciseStats(
         exerciseId: String,
-        sessions: List<GymSessionRecord>
+        sessions: List<GymSessionRecord>,
+        unit: WeightUnit = WeightUnit.KG
     ): ExerciseStats {
         val matching = sessions
             .sortedByDescending { it.startedAtEpochMs }
@@ -145,7 +154,7 @@ object GymMath {
             null
         } else {
             latestSets.take(4).joinToString(" · ") { set ->
-                if (set.weightKg > 0.0) "${formatWeight(set.weightKg)}×${set.reps}" else "${set.reps} reps"
+                if (set.weightKg > 0.0) "${formatWeightWithUnit(set.weightKg, unit)}×${set.reps}" else "${set.reps} reps"
             }
         }
         return ExerciseStats(
@@ -161,7 +170,8 @@ object GymMath {
     /** Chronological (oldest -> newest) progression points for the Exercise Detail strength curve. */
     fun computeExerciseHistoryPoints(
         exerciseId: String,
-        sessions: List<GymSessionRecord>
+        sessions: List<GymSessionRecord>,
+        unit: WeightUnit = WeightUnit.KG
     ): List<ExerciseHistoryPoint> = sessions
         .sortedBy { it.startedAtEpochMs }
         .mapNotNull { s ->
@@ -172,7 +182,7 @@ object GymMath {
             val best1Rm = working.maxOfOrNull { estimate1RmKg(it.weightKg, it.reps) } ?: 0.0
             val vol = working.sumOf { it.weightKg * it.reps }
             val summary = working.take(4).joinToString(" · ") { set ->
-                if (set.weightKg > 0.0) "${formatWeight(set.weightKg)}×${set.reps}" else "${set.reps} reps"
+                if (set.weightKg > 0.0) "${formatWeightWithUnit(set.weightKg, unit)}×${set.reps}" else "${set.reps} reps"
             }
             ExerciseHistoryPoint(
                 epochMs = s.startedAtEpochMs,
@@ -255,8 +265,12 @@ object GymMath {
         sessions: List<GymSessionRecord>
     ): RoutineDef? {
         if (routines.isEmpty()) return null
-        val lastTitle = sessions.maxByOrNull { it.startedAtEpochMs }?.title ?: return routines.first()
-        val lastIdx = routines.indexOfFirst { it.name.equals(lastTitle, ignoreCase = true) }
+        val last = sessions.maxByOrNull { it.startedAtEpochMs } ?: return routines.first()
+        val lastIdx = when {
+            last.routineId != null -> routines.indexOfFirst { it.id == last.routineId }
+                .takeIf { it >= 0 } ?: routines.indexOfFirst { it.name.equals(last.title, ignoreCase = true) }
+            else -> routines.indexOfFirst { it.name.equals(last.title, ignoreCase = true) }
+        }
         return if (lastIdx < 0) routines.first() else routines[(lastIdx + 1) % routines.size]
     }
 

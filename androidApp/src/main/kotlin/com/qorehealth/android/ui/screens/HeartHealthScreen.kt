@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +23,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bloodtype
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,21 +65,27 @@ import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
 import com.qorehealth.core.domain.usecase.HealthMath
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 @Composable
 fun HeartHealthScreen(
     state: QoreUiState,
     onBack: () -> Unit,
-    onSelectRange: (TimeRange) -> Unit
+    onSelectRange: (TimeRange) -> Unit,
+    onSelectDate: (LocalDate) -> Unit = {}
 ) {
     val colors = QoreTheme.colors
     val vitals = state.selectedVitals
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = navBottomInset + 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -88,6 +101,33 @@ fun HeartHealthScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text("Heart Health", style = MaterialTheme.typography.headlineLarge, color = colors.textPrimary)
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(shape = ExpressiveShapes.Pill, color = colors.surfaceContainer) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        IconButton(
+                            onClick = { onSelectDate(state.selectedDate.minus(DatePeriod(days = 1))) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous day", tint = colors.textPrimary)
+                        }
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(FormatUtils.shortDate(state.selectedDate), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                        IconButton(
+                            onClick = { onSelectDate(state.selectedDate.plus(DatePeriod(days = 1))) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next day", tint = colors.textPrimary)
+                        }
+                    }
+                }
             }
         }
 
@@ -243,7 +283,21 @@ fun HeartHealthScreen(
                     label = "hrRangeChart"
                 ) { _ ->
                     if (values.size >= 2) {
-                        ExpressiveHeartCurveChart(values = values, labels = labels)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ExpressiveHeartCurveChart(values = values, labels = labels)
+                            val expectedCount = when (state.heartRange) {
+                                TimeRange.WEEK -> 7
+                                TimeRange.MONTH -> 30
+                                TimeRange.DAY -> values.size
+                            }
+                            if (state.heartRange != TimeRange.DAY && values.size < expectedCount) {
+                                Text(
+                                    text = "Showing ${values.size} of $expectedCount days with readings.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
                     } else {
                         Text(
                             text = "More readings needed to draw your curve.",

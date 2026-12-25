@@ -18,8 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,8 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.BarDatum
@@ -57,7 +66,9 @@ import com.qorehealth.core.domain.usecase.HealthMath
 @Composable
 fun SleepScreen(
     state: QoreUiState,
-    onSelectRange: (TimeRange) -> Unit
+    bottomContentPadding: Dp = 108.dp,
+    onSelectRange: (TimeRange) -> Unit,
+    onSelectDate: (LocalDate) -> Unit = {}
 ) {
     val colors = QoreTheme.colors
     val sleep = state.selectedSleep
@@ -66,17 +77,46 @@ fun SleepScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
         item {
-            Text(
-                text = "Sleep",
-                style = MaterialTheme.typography.headlineLarge,
-                color = colors.textPrimary,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Sleep",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colors.textPrimary
+                )
+                Surface(shape = ExpressiveShapes.Pill, color = colors.surfaceContainer) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        IconButton(
+                            onClick = { onSelectDate(state.selectedDate.minus(DatePeriod(days = 1))) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous day", tint = colors.textPrimary)
+                        }
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(FormatUtils.shortDate(state.selectedDate), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                        IconButton(
+                            onClick = { onSelectDate(state.selectedDate.plus(DatePeriod(days = 1))) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next day", tint = colors.textPrimary)
+                        }
+                    }
+                }
+            }
         }
 
         item {

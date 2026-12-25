@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -106,6 +107,7 @@ import kotlinx.datetime.toLocalDateTime
 fun ActivityScreen(
     state: QoreUiState,
     workoutDetails: Map<String, WorkoutDetail>,
+    bottomContentPadding: Dp = 108.dp,
     onSelectRange: (TimeRange) -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     onLogWorkout: (title: String, category: String, durationMin: Int, distanceKm: Double?, caloriesKcal: Int?, date: LocalDate) -> Unit,
@@ -119,7 +121,7 @@ fun ActivityScreen(
     Box(modifier = Modifier.fillMaxSize().background(colors.canvas)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
         // Bold header + pill date stepper
@@ -173,15 +175,13 @@ fun ActivityScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
-                    title = if (state.activityRange == TimeRange.DAY) "No activity for this day" else "No activity yet",
-                    message = "Steps, workouts, and trends appear here after your device syncs."
+                    title = if (state.activityRange == TimeRange.DAY) "No steps for this day" else "No activity yet",
+                    message = "Sync a device or tap + to log a workout or add steps."
                 )
             }
-            return@LazyColumn
-        }
-
-        // Oversized metric hero + expressive bar chart card
-        item {
+        } else {
+            // Oversized metric hero + expressive bar chart card
+            item {
             val headlineSteps = when (state.activityRange) {
                 TimeRange.DAY -> activity?.steps ?: 0
                 TimeRange.WEEK -> weekWindow.sumOf { it.second?.steps ?: 0 }
@@ -400,8 +400,9 @@ fun ActivityScreen(
                 }
             }
         }
+        } // end else (rangeRecords.isNotEmpty())
 
-        // Activity History connected group
+        // Activity History connected group (always shown even when no step record exists)
         item {
             SectionHeader(title = "Workouts")
         }

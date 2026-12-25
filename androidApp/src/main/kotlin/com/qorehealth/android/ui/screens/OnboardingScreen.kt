@@ -542,7 +542,7 @@ private fun GoalsPage(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Change these anytime in More.",
+            text = "Change these anytime in Settings.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary
         )

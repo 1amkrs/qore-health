@@ -153,7 +153,7 @@ class LiveGymController(
         if (!cur.isActive) return
         val nowElapsed = SystemClock.elapsedRealtime()
         if (!cur.isPaused) {
-            val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed)
+            val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed, isStarted = cur.isActive)
             tickerJob?.cancel()
             tickerJob = null
             _state.value = cur.copy(isPaused = true, pausedAtElapsedMs = nowElapsed, elapsedMs = elapsed)
@@ -196,10 +196,15 @@ class LiveGymController(
     fun removeExercise(index: Int) {
         val cur = _state.value
         if (index !in cur.entries.indices) return
+        val removingActive = index == cur.activeExerciseIndex
         val updated = cur.entries.toMutableList().apply { removeAt(index) }
         val newIdx = cur.activeExerciseIndex.coerceIn(0, (updated.size - 1).coerceAtLeast(0))
         _state.value = cur.copy(entries = updated, activeExerciseIndex = newIdx)
-        persistDraft()
+        if (removingActive && cur.restRunning) {
+            skipRest()
+        } else {
+            persistDraft()
+        }
     }
 
     fun addSet(exerciseIndex: Int) {
@@ -280,11 +285,20 @@ class LiveGymController(
         val cur = _state.value
         if (!cur.isActive) return
         val nowElapsed = SystemClock.elapsedRealtime()
-        val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, cur.pausedAtElapsedMs, nowElapsed)
+        val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, cur.pausedAtElapsedMs, nowElapsed, isStarted = true)
         val endMs = cur.restEndsAtElapsedMs
         if (cur.restRunning && endMs != null) {
             val rem = ((endMs - nowElapsed + 999L) / 1_000L).toInt().coerceAtLeast(0)
-            _state.value = cur.copy(elapsedMs = elapsed, restRemainingSeconds = rem, restRunning = rem > 0, restEndsAtElapsedMs = if (rem > 0) endMs else null)
+            if (rem == 0) {
+                RestTimerReceiver.cancel(context)
+            }
+            _state.value = cur.copy(
+                elapsedMs = elapsed,
+                restRemainingSeconds = rem,
+                restRunning = rem > 0,
+                restEndsAtElapsedMs = if (rem > 0) endMs else null,
+                restEndsAtWallEpochMs = if (rem > 0) cur.restEndsAtWallEpochMs else null
+            )
         } else {
             _state.value = cur.copy(elapsedMs = elapsed)
         }
@@ -328,15 +342,21 @@ class LiveGymController(
         val endElapsed = nowElapsed + dur * 1_000L
         val endWall = System.currentTimeMillis() + dur * 1_000L
         val exName = _state.value.entries.getOrNull(_state.value.activeExerciseIndex)?.exerciseName ?: "next set"
-        restJob?.cancel()
         RestTimerReceiver.schedule(context, endWall, exName)
         _state.value = _state.value.copy(
             defaultRestSeconds = dur,
             restTotalSeconds = dur,
             restRemainingSeconds = dur,
             restEndsAtElapsedMs = endElapsed,
+            restEndsAtWallEpochMs = endWall,
             restRunning = true
         )
+        launchRestTicker()
+        persistDraft()
+    }
+
+    private fun launchRestTicker() {
+        restJob?.cancel()
         restJob = scope.launch {
             while (_state.value.restRunning) {
                 delay(500L)
@@ -345,10 +365,14 @@ class LiveGymController(
                 _state.value = _state.value.copy(
                     restRemainingSeconds = next,
                     restRunning = next > 0,
-                    restEndsAtElapsedMs = if (next > 0) end else null
+                    restEndsAtElapsedMs = if (next > 0) end else null,
+                    restEndsAtWallEpochMs = if (next > 0) _state.value.restEndsAtWallEpochMs else null
                 )
                 if (next == 0) {
-                    // AlarmManager receiver also handles locked devices; cancel duplicate alert if still in foreground
+                    // Cancel AlarmManager duplicate alert when countdown completes while in foreground.
+                    RestTimerReceiver.cancel(context)
+                    vibrateRestFinished()
+                    persistDraft()
                     break
                 }
             }
@@ -366,15 +390,23 @@ class LiveGymController(
         restJob?.cancel()
         restJob = null
         RestTimerReceiver.cancel(context)
-        _state.value = _state.value.copy(restRunning = false, restRemainingSeconds = 0, restEndsAtElapsedMs = null)
+        _state.value = _state.value.copy(
+            restRunning = false,
+            restRemainingSeconds = 0,
+            restEndsAtElapsedMs = null,
+            restEndsAtWallEpochMs = null
+        )
+        persistDraft()
     }
 
     suspend fun finishSession(notes: String = ""): GymSessionRecord? {
         val cur = _state.value
         if (!cur.isActive) return null
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val elapsedMs = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, cur.pausedAtElapsedMs, nowElapsed)
         val totalSets = GymMath.completedWorkingSets(cur.entries)
+        val completedEntries = cur.entries.filter { e -> e.sets.any { it.completed } }
+        if (completedEntries.isEmpty()) return null
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val elapsedMs = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, cur.pausedAtElapsedMs, nowElapsed, isStarted = true)
         val totalVolume = GymMath.sessionVolumeKg(cur.entries)
         val prCount = cur.entries.sumOf { e -> e.sets.count { it.completed && it.isPr } }
         val durationMin = (elapsedMs / 60_000.0).roundToInt().coerceAtLeast(1)
@@ -384,11 +416,12 @@ class LiveGymController(
             title = cur.title.ifBlank { "Strength session" },
             startedAtEpochMs = cur.startedAtEpochMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
             durationMinutes = durationMin,
-            entries = cur.entries.filter { e -> e.sets.any { it.completed } }.ifEmpty { cur.entries },
+            entries = completedEntries,
             totalVolumeKg = totalVolume,
             totalSets = totalSets,
             prCount = prCount,
-            notes = notes.trim()
+            notes = notes.trim(),
+            routineId = cur.routineId
         )
         gymRepo.saveGymSession(record)
         RestTimerReceiver.cancel(context)
@@ -425,7 +458,7 @@ class LiveGymController(
         tickerJob = scope.launch {
             while (_state.value.isActive && !_state.value.isPaused) {
                 val cur = _state.value
-                val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, SystemClock.elapsedRealtime())
+                val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, SystemClock.elapsedRealtime(), isStarted = true)
                 _state.value = cur.copy(elapsedMs = elapsed)
                 if (elapsed - lastPersistedMs >= 5_000L) {
                     lastPersistedMs = elapsed
@@ -461,7 +494,9 @@ class LiveGymController(
             pausedAtWallEpochMs = pausedAtWall,
             entries = cur.entries,
             activeExerciseIndex = cur.activeExerciseIndex,
-            defaultRestSeconds = cur.defaultRestSeconds
+            defaultRestSeconds = cur.defaultRestSeconds,
+            restTotalSeconds = cur.restTotalSeconds,
+            restEndsAtWallEpochMs = if (cur.restRunning) cur.restEndsAtWallEpochMs else null
         )
         runCatching {
             prefs.edit().putString(KEY_DRAFT, json.encodeToString(payload)).apply()
@@ -477,7 +512,11 @@ class LiveGymController(
         val pausedAtElapsed = draft.pausedAtWallEpochMs?.let {
             nowElapsed - (nowWall - it).coerceAtLeast(0L)
         }
-        val elapsed = HealthMath.activeElapsedMs(startedElapsed, draft.pausedTotalMs, pausedAtElapsed, nowElapsed)
+        val elapsed = HealthMath.activeElapsedMs(startedElapsed, draft.pausedTotalMs, pausedAtElapsed, nowElapsed, isStarted = true)
+        val restEndWall = draft.restEndsAtWallEpochMs
+        val restRemSec = restEndWall?.let { ((it - nowWall + 999L) / 1_000L).toInt().coerceAtLeast(0) } ?: 0
+        val restActive = restRemSec > 0
+        val restEndElapsed = if (restActive) nowElapsed + (restEndWall!! - nowWall).coerceAtLeast(0L) else null
         _state.value = LiveGymSessionState(
             isActive = true,
             isPaused = draft.isPaused,
@@ -491,10 +530,17 @@ class LiveGymController(
             entries = draft.entries,
             activeExerciseIndex = draft.activeExerciseIndex.coerceIn(0, (draft.entries.size - 1).coerceAtLeast(0)),
             defaultRestSeconds = draft.defaultRestSeconds,
-            restTotalSeconds = draft.defaultRestSeconds
+            restRemainingSeconds = restRemSec,
+            restTotalSeconds = draft.restTotalSeconds.coerceAtLeast(draft.defaultRestSeconds),
+            restEndsAtElapsedMs = restEndElapsed,
+            restEndsAtWallEpochMs = if (restActive) restEndWall else null,
+            restRunning = restActive
         )
         if (!draft.isPaused) {
             startTicker()
+        }
+        if (restActive) {
+            launchRestTicker()
         }
     }
 
@@ -512,7 +558,9 @@ class LiveGymController(
         val pausedAtWallEpochMs: Long?,
         val entries: List<ExerciseLogEntry>,
         val activeExerciseIndex: Int,
-        val defaultRestSeconds: Int
+        val defaultRestSeconds: Int,
+        val restTotalSeconds: Int = defaultRestSeconds,
+        val restEndsAtWallEpochMs: Long? = null
     )
 
     companion object {

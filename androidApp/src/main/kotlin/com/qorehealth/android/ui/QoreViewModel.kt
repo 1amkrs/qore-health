@@ -365,6 +365,9 @@ class QoreViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = QoreUiState(
+            dynamicColorEnabled = prefsRepo.currentDynamicColorEnabled,
+            onboardingCompleted = prefsRepo.currentOnboardingCompleted,
+            themeMode = prefsRepo.currentThemeMode,
             healthConnectAvailability = healthConnectStatus,
             healthConnectPermissions = healthConnectBridge.readPermissions
         )
@@ -677,7 +680,7 @@ class QoreViewModel(
             "gym_session" -> "Check off a set to start the rest timer automatically."
             "active_workout" -> "Hold Stop to finish safely, or lock controls for your pocket."
             "sleep" -> "Connect a device or sync Health Connect to view sleep trends."
-            "device" -> "Tap Scan to discover nearby bands, watches, or rings."
+            "device" -> "Tap Find Devices to discover nearby bands, watches, or rings."
             "more" -> "Manage Health Connect, reminders, and in-app updates here."
             else -> return
         }
@@ -804,7 +807,11 @@ class QoreViewModel(
 
     fun skipWorkoutCountdown() = liveWorkoutController.skipCountdown()
     fun toggleWorkoutPause() = liveWorkoutController.togglePause()
-    fun recordWorkoutLap() = liveWorkoutController.recordLap()
+    fun recordWorkoutLap() {
+        if (!liveWorkoutController.recordLap()) {
+            showToast("Wait a second before recording another lap.", ToastTone.INFO)
+        }
+    }
     fun toggleWorkoutLock() = liveWorkoutController.toggleScreenLock()
     fun finishWorkoutToSummary() = liveWorkoutController.finishToSummary()
 
@@ -943,6 +950,15 @@ class QoreViewModel(
         viewModelScope.launch {
             gymRepo.deleteRoutine(routineId)
             showToast("Routine deleted", ToastTone.INFO)
+        }
+    }
+
+    fun deleteGymSession(workoutId: String) {
+        viewModelScope.launch {
+            gymRepo.deleteGymSession(workoutId)
+            refreshRecordCount()
+            QoreWidgetProvider.refreshAll(appContext)
+            showToast("Session deleted", ToastTone.INFO)
         }
     }
 

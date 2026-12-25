@@ -23,8 +23,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -227,6 +230,9 @@ fun QoreAppRoot(
                 )
             } else {
                 val colors = QoreTheme.colors
+                val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val hasMiniPill = (liveWorkout.isActive || liveGym.isActive) && !isFullScreenOverlay
+                val tabBottomPadding = navBottomInset + if (hasMiniPill) 136.dp else 108.dp
                 Scaffold(
                     containerColor = colors.canvas
                 ) { innerPadding ->
@@ -270,6 +276,7 @@ fun QoreAppRoot(
                             composable(QoreDestination.HOME.route) {
                                 HomeScreen(
                                     state = state,
+                                    bottomContentPadding = tabBottomPadding,
                                     onNavigateActivity = { navigateTab(QoreDestination.ACTIVITY.route) },
                                     onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
                                     onNavigateSleep = { navigateTab(QoreDestination.SLEEP.route) },
@@ -280,6 +287,7 @@ fun QoreAppRoot(
                                 ActivityScreen(
                                     state = state,
                                     workoutDetails = workoutDetails,
+                                    bottomContentPadding = tabBottomPadding,
                                     onSelectRange = viewModel::setActivityRange,
                                     onSelectDate = viewModel::selectDate,
                                     onLogWorkout = viewModel::logManualWorkout,
@@ -302,6 +310,7 @@ fun QoreAppRoot(
                                     hasStepSensor = viewModel.hasStepSensor(),
                                     hasLocationPermission = viewModel.hasLocationPermission(),
                                     hasActivityPermission = viewModel.hasActivityRecognitionPermission(),
+                                    bottomContentPadding = tabBottomPadding,
                                     onSetWeightUnit = viewModel::setWeightUnit,
                                     onSetEquipmentPlace = viewModel::setEquipmentPlace,
                                     onSetScheduleMode = viewModel::setScheduleMode,
@@ -326,6 +335,7 @@ fun QoreAppRoot(
                                     onAddCustomExercise = viewModel::addCustomExercise,
                                     onSaveRoutine = viewModel::saveRoutine,
                                     onDeleteRoutine = viewModel::deleteRoutine,
+                                    onDeleteGymSession = viewModel::deleteGymSession,
                                     onSetWeeklyPlanDay = viewModel::setWeeklyPlanDay
                                 )
                             }
@@ -387,18 +397,22 @@ fun QoreAppRoot(
                                 HeartHealthScreen(
                                     state = state,
                                     onBack = { navController.popBackStack() },
-                                    onSelectRange = viewModel::setHeartRange
+                                    onSelectRange = viewModel::setHeartRange,
+                                    onSelectDate = viewModel::selectDate
                                 )
                             }
                             composable(QoreDestination.SLEEP.route) {
                                 SleepScreen(
                                     state = state,
-                                    onSelectRange = viewModel::setSleepRange
+                                    bottomContentPadding = tabBottomPadding,
+                                    onSelectRange = viewModel::setSleepRange,
+                                    onSelectDate = viewModel::selectDate
                                 )
                             }
                             composable(QoreDestination.DEVICE.route) {
                                 DeviceScreen(
                                     state = state,
+                                    bottomContentPadding = tabBottomPadding,
                                     onStartScan = viewModel::startBleScan,
                                     onStopScan = viewModel::stopBleScan,
                                     onConnectDevice = viewModel::connectDevice,
@@ -413,9 +427,14 @@ fun QoreAppRoot(
                             composable(QoreDestination.MORE.route) {
                                 MoreScreen(
                                     state = state,
+                                    weightUnit = weightUnit,
+                                    equipmentPlace = equipmentPlace,
+                                    bottomContentPadding = tabBottomPadding,
                                     onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
                                     onToggleDynamicColor = viewModel::setDynamicColorEnabled,
                                     onSelectTheme = viewModel::setThemeMode,
+                                    onSetWeightUnit = viewModel::setWeightUnit,
+                                    onSetEquipmentPlace = viewModel::setEquipmentPlace,
                                     onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                                     onUpdateGoals = viewModel::updateGoals,
                                     onUpdateReminders = viewModel::updateReminderPrefs,
@@ -437,29 +456,9 @@ fun QoreAppRoot(
                             }
                         }
 
-                        BackHandler(enabled = navMenuExpanded && !isFullScreenOverlay) {
-                            navMenuExpanded = false
-                        }
-
+                        // Mini-pill sits BELOW the nav menu scrim so opening the menu cleanly dims it.
                         AnimatedVisibility(
-                            visible = navMenuExpanded && !isFullScreenOverlay,
-                            enter = fadeIn(tween(160)),
-                            exit = fadeOut(tween(130))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(colors.canvas.copy(alpha = 0.52f))
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = { navMenuExpanded = false }
-                                    )
-                            )
-                        }
-
-                        AnimatedVisibility(
-                            visible = (liveWorkout.isActive || liveGym.isActive) && !isFullScreenOverlay,
+                            visible = hasMiniPill,
                             enter = slideInVertically(QoreMotion.spatialDefault()) { it / 2 } + fadeIn(QoreMotion.effectsEnter()),
                             exit = slideOutVertically(tween(140)) { it / 2 } + fadeOut(tween(120)),
                             modifier = Modifier
@@ -486,6 +485,27 @@ fun QoreAppRoot(
                             }
                         }
 
+                        BackHandler(enabled = navMenuExpanded && !isFullScreenOverlay) {
+                            navMenuExpanded = false
+                        }
+
+                        AnimatedVisibility(
+                            visible = navMenuExpanded && !isFullScreenOverlay,
+                            enter = fadeIn(tween(160)),
+                            exit = fadeOut(tween(130))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(colors.canvas.copy(alpha = 0.52f))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = { navMenuExpanded = false }
+                                    )
+                            )
+                        }
+
                         if (!isFullScreenOverlay) {
                             FloatingExpressiveNavPill(
                                 currentRoute = currentRoute,
@@ -503,7 +523,7 @@ fun QoreAppRoot(
                         }
 
                         AnimatedVisibility(
-                            visible = state.toast != null,
+                            visible = state.toast != null && !navMenuExpanded,
                             enter = slideInVertically(QoreMotion.spatialDefault()) { it / 3 } + fadeIn(QoreMotion.effectsEnter()),
                             exit = slideOutVertically(tween(150)) { it / 4 } + fadeOut(tween(130)),
                             modifier = Modifier

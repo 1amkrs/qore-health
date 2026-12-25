@@ -120,7 +120,8 @@ CREATE TABLE gym_session_detail (
     total_volume_kg REAL NOT NULL,
     total_sets INTEGER NOT NULL,
     pr_count INTEGER NOT NULL,
-    notes TEXT NOT NULL
+    notes TEXT NOT NULL,
+    routine_id TEXT
 );
 
 CREATE TABLE gym_meta (
@@ -343,8 +344,14 @@ ORDER BY started_at_epoch_ms DESC;
 upsertGymSession:
 INSERT OR REPLACE INTO gym_session_detail(
     workout_id, title, started_at_epoch_ms, duration_minutes,
-    entries_json, total_volume_kg, total_sets, pr_count, notes
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+    entries_json, total_volume_kg, total_sets, pr_count, notes, routine_id
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteGymSessionById:
+DELETE FROM gym_session_detail WHERE workout_id = ?;
+
+deleteWorkoutById:
+DELETE FROM workout_session WHERE id = ?;
 
 selectGymMeta:
 SELECT meta_value FROM gym_meta WHERE meta_key = ? LIMIT 1;

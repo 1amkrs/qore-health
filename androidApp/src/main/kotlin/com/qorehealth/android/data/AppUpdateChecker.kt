@@ -108,6 +108,7 @@ class AppUpdateChecker(
                             hasApkAsset = apkAsset != null
                         )
                     } else {
+                        cacheDir?.let { File(it, "updates").deleteRecursively() }
                         AppUpdateState.UpToDate(
                             currentVersion = currentVersion,
                             latestTag = release.tagName

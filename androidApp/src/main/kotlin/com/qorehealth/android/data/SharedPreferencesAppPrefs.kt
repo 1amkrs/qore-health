@@ -49,6 +49,9 @@ class SharedPreferencesAppPrefs(
 
     private val _onboardingCompleted = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     override val onboardingCompleted: Flow<Boolean> = _onboardingCompleted.asStateFlow()
+    override val currentThemeMode: ThemeMode get() = _themeMode.value
+    override val currentDynamicColorEnabled: Boolean get() = _dynamicColorEnabled.value
+    override val currentOnboardingCompleted: Boolean get() = _onboardingCompleted.value
 
     private val _hcPrefs = MutableStateFlow(loadHcPrefs())
     override val healthConnectPrefs: Flow<HealthConnectSyncPrefs> = _hcPrefs.asStateFlow()

@@ -56,6 +56,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -482,6 +484,13 @@ fun ActiveWorkoutScreen(
                         )
                     }
                 }
+                if (isRunning && !state.screenLocked) {
+                    Text(
+                        text = "Hold Stop to finish workout",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                }
             }
         }
     }
@@ -501,6 +510,14 @@ private fun HoldToFinishButton(
             .size(64.dp)
             .clip(CircleShape)
             .background(colors.cardTintedRose)
+            .semantics {
+                if (enabled) {
+                    onClick(label = "Finish workout") {
+                        onComplete()
+                        true
+                    }
+                }
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(

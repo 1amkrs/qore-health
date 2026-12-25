@@ -73,6 +73,9 @@ interface AppPreferencesRepository {
     val pairedDevice: Flow<PairedDeviceInfo?>
     val backgroundSyncEnabled: Flow<Boolean>
     val onboardingCompleted: Flow<Boolean>
+    val currentThemeMode: ThemeMode
+    val currentDynamicColorEnabled: Boolean
+    val currentOnboardingCompleted: Boolean
     val healthConnectPrefs: Flow<HealthConnectSyncPrefs>
     val healthConnectResolvedCalorieMode: Flow<com.qorehealth.core.domain.model.CalorieMode>
     val healthConnectSources: Flow<List<HealthConnectSourceSummary>>
@@ -113,5 +116,6 @@ interface GymRepository {
     suspend fun deleteRoutine(routineId: String)
     suspend fun setWeeklyPlanDay(dayOfWeek: DayOfWeek, routineId: String?)
     suspend fun saveGymSession(record: GymSessionRecord)
+    suspend fun deleteGymSession(workoutId: String)
     suspend fun deleteAllGymData()
 }

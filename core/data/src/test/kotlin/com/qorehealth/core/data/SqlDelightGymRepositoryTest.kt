@@ -63,14 +63,19 @@ class SqlDelightGymRepositoryTest {
             ),
             totalVolumeKg = 640.0,
             totalSets = 1,
-            prCount = 0
+            prCount = 0,
+            routineId = "routine-push"
         )
         gym.saveGymSession(session)
 
         assertTrue(gym.observeAllExercises().first().any { it.id == "custom-1" })
         assertTrue("custom-1" in gym.observeFavouriteExerciseIds().first())
         assertEquals("routine-push", gym.observeWeeklyPlan().first().first().routineId)
-        assertEquals(1, gym.observeGymSessions().first().size)
+        assertEquals("routine-push", gym.observeGymSessions().first().first().routineId)
         assertEquals(1, health.observeWorkouts(includeDemo = false).first().size)
+
+        gym.deleteGymSession("gym-1")
+        assertEquals(0, gym.observeGymSessions().first().size)
+        assertEquals(0, health.observeWorkouts(includeDemo = false).first().size)
     }
 }

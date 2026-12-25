@@ -54,7 +54,7 @@ fun StrengthCurveCanvas(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Est. 1RM trend", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                 Text(
-                    "${GymMath.formatWeightWithUnit(points.first().bestEstimated1RmKg, unit)} -> ${GymMath.formatWeightWithUnit(points.last().bestEstimated1RmKg, unit)}",
+                    "${GymMath.formatWeightWithUnit(points.first().bestEstimated1RmKg, unit)} → ${GymMath.formatWeightWithUnit(points.last().bestEstimated1RmKg, unit)}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = colors.accentPrimary
                 )

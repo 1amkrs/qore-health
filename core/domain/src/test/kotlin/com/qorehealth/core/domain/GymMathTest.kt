@@ -81,7 +81,13 @@ class GymMathTest {
         val exStats = GymMath.computeExerciseStats("ex-bench-barbell", listOf(s1))
         assertEquals(1, exStats.sessionCount)
         assertEquals(80.0, exStats.bestWeightKg!!, 0.01)
-        assertEquals("80×8", exStats.lastPerformedSummary)
+        assertEquals("80 kg×8", exStats.lastPerformedSummary)
+
+        val exStatsLb = GymMath.computeExerciseStats("ex-bench-barbell", listOf(s1), WeightUnit.LB)
+        assertEquals("176.5 lb×8", exStatsLb.lastPerformedSummary)
+        assertEquals("1 set", GymMath.formatSetCount(1))
+        assertEquals("2 sets", GymMath.formatSetCount(2))
+        assertEquals("1 working set", GymMath.formatWorkingSetCount(1))
 
         val progress = GymMath.computeGymProgressStats(listOf(s1), LocalDate(2025, 12, 25), tz)
         assertEquals(1, progress.totalSessions)
@@ -128,5 +134,10 @@ class GymMathTest {
         val push = RoutineDef("r1", "Push", "PPL", emptyList())
         val pull = RoutineDef("r2", "Pull", "PPL", emptyList())
         assertEquals("Pull", GymMath.resolveNextRotationRoutine(listOf(push, pull), listOf(s1))?.name)
+
+        // Renamed routine still advances accurately when matched by routineId
+        val pushRenamed = RoutineDef("r1", "Upper Push", "PPL", emptyList())
+        val withId = s1.copy(title = "Old Push Name", routineId = "r1")
+        assertEquals("Pull", GymMath.resolveNextRotationRoutine(listOf(pushRenamed, pull), listOf(withId))?.name)
     }
 }

@@ -129,7 +129,8 @@ data class GymSessionRecord(
     val totalVolumeKg: Double,
     val totalSets: Int,
     val prCount: Int,
-    val notes: String = ""
+    val notes: String = "",
+    val routineId: String? = null
 )
 
 @Serializable
@@ -172,6 +173,7 @@ data class LiveGymSessionState(
     val restRemainingSeconds: Int = 0,
     val restTotalSeconds: Int = 90,
     val restEndsAtElapsedMs: Long? = null,
+    val restEndsAtWallEpochMs: Long? = null,
     val restRunning: Boolean = false
 )
 

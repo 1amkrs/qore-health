@@ -64,6 +64,7 @@ class LiveWorkoutController(
     private var stepSegmentBaseline: Float? = null
     private var lastPersistedElapsedMs = 0L
     private var lastAcceptedRoutePoint: RoutePoint? = null
+    private val recentPaceWindow = ArrayDeque<RoutePoint>()
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -147,6 +148,7 @@ class LiveWorkoutController(
         }
 
         lastAcceptedRoutePoint = null
+        recentPaceWindow.clear()
         lastPersistedElapsedMs = 0L
 
         if (useCountdown) {
@@ -210,7 +212,7 @@ class LiveWorkoutController(
         val cur = _state.value
         if (cur.phase != LiveWorkoutPhase.RUNNING) return
         val nowElapsed = SystemClock.elapsedRealtime()
-        val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed)
+        val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed, isStarted = cur.startedAtEpochMs > 0L)
         stopSensors()
         tickerJob?.cancel()
         tickerJob = null
@@ -233,6 +235,7 @@ class LiveWorkoutController(
         // Break route continuity across pauses by clearing last accepted point for speed jump checks
         // while keeping distance intact.
         lastAcceptedRoutePoint = null
+        recentPaceWindow.clear()
         _state.value = cur.copy(
             phase = LiveWorkoutPhase.RUNNING,
             pausedTotalMs = cur.pausedTotalMs + addedPause,
@@ -252,18 +255,19 @@ class LiveWorkoutController(
         }
     }
 
-    fun recordLap() {
+    fun recordLap(): Boolean {
         val cur = _state.value
-        if (cur.phase != LiveWorkoutPhase.RUNNING && cur.phase != LiveWorkoutPhase.PAUSED) return
+        if (cur.phase != LiveWorkoutPhase.RUNNING && cur.phase != LiveWorkoutPhase.PAUSED) return false
         val nowElapsed = SystemClock.elapsedRealtime()
         val currentElapsed = HealthMath.activeElapsedMs(
             cur.startedAtElapsedMs,
             cur.pausedTotalMs,
             cur.pausedAtElapsedMs,
-            nowElapsed
+            nowElapsed,
+            isStarted = cur.startedAtEpochMs > 0L
         )
         val splitDuration = (currentElapsed - cur.lastLapElapsedMs).coerceAtLeast(0L)
-        if (splitDuration < 1_000L) return
+        if (splitDuration < 1_000L) return false
         val splitDistance = if (cur.trackGps) {
             (cur.distanceMeters - cur.lastLapDistanceMeters).coerceAtLeast(0.0)
         } else {
@@ -284,6 +288,7 @@ class LiveWorkoutController(
             lastLapDistanceMeters = cur.distanceMeters
         )
         persistDraft()
+        return true
     }
 
     fun toggleScreenLock() {
@@ -300,7 +305,8 @@ class LiveWorkoutController(
             cur.startedAtElapsedMs,
             cur.pausedTotalMs,
             cur.pausedAtElapsedMs,
-            nowElapsed
+            nowElapsed,
+            isStarted = cur.startedAtEpochMs > 0L
         )
         stopAllTracking()
         val avgPace = if (cur.trackGps) HealthMath.computePaceSecPerKm(cur.distanceMeters, finalElapsed) else null
@@ -368,7 +374,7 @@ class LiveWorkoutController(
             while (_state.value.phase == LiveWorkoutPhase.RUNNING) {
                 val cur = _state.value
                 val nowElapsed = SystemClock.elapsedRealtime()
-                val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed)
+                val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed, isStarted = cur.startedAtEpochMs > 0L)
                 val avgPace = if (cur.trackGps) HealthMath.computePaceSecPerKm(cur.distanceMeters, elapsed) else null
                 _state.value = cur.copy(elapsedMs = elapsed, avgPaceSecPerKm = avgPace)
                 if (elapsed - lastPersistedElapsedMs >= 5_000L) {
@@ -433,6 +439,11 @@ class LiveWorkoutController(
             0.0
         }
         lastAcceptedRoutePoint = point
+        recentPaceWindow.addLast(point)
+        val paceCutoff = point.epochMs - 60_000L
+        while (recentPaceWindow.isNotEmpty() && recentPaceWindow.first().epochMs < paceCutoff) {
+            recentPaceWindow.removeFirst()
+        }
         val updatedPoints = if (cur.routePoints.size < MAX_ROUTE_POINTS) {
             cur.routePoints + point
         } else {
@@ -440,8 +451,8 @@ class LiveWorkoutController(
         }
         val newDistance = cur.distanceMeters + addedDist
         val nowElapsed = SystemClock.elapsedRealtime()
-        val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed)
-        val rollingPace = HealthMath.computeRecentPaceSecPerKm(updatedPoints)
+        val elapsed = HealthMath.activeElapsedMs(cur.startedAtElapsedMs, cur.pausedTotalMs, null, nowElapsed, isStarted = cur.startedAtEpochMs > 0L)
+        val rollingPace = HealthMath.computeRecentPaceSecPerKm(recentPaceWindow.toList())
         val avgPace = HealthMath.computePaceSecPerKm(newDistance, elapsed)
 
         var newSplits = cur.splits
@@ -562,7 +573,7 @@ class LiveWorkoutController(
         val elapsed = if (draft.phase == LiveWorkoutPhase.SUMMARY) {
             draft.elapsedMs
         } else {
-            HealthMath.activeElapsedMs(startedElapsed, draft.pausedTotalMs, pausedAtElapsed, nowElapsed)
+            HealthMath.activeElapsedMs(startedElapsed, draft.pausedTotalMs, pausedAtElapsed, nowElapsed, isStarted = true)
         }
         val avgPace = if (draft.trackGps) HealthMath.computePaceSecPerKm(draft.distanceMeters, elapsed) else null
 

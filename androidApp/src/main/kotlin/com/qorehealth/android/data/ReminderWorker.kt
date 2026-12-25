@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.qorehealth.android.MainActivity
 import com.qorehealth.android.R
+import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
 import com.qorehealth.core.domain.repository.HealthRepository
@@ -137,8 +138,8 @@ class ReminderWorker(
                     val todaySteps = merged.firstOrNull { it.date == today }?.steps ?: 0
                     val remaining = (goals.dailySteps - todaySteps).coerceAtLeast(0)
                     val text = when {
-                        todaySteps >= goals.dailySteps -> "Step goal hit (${todaySteps} steps today)."
-                        todaySteps > 0 -> "$todaySteps steps today. $remaining left for your goal."
+                        todaySteps >= goals.dailySteps -> "Step goal hit (${FormatUtils.steps(todaySteps)} steps today)."
+                        todaySteps > 0 -> "${FormatUtils.steps(todaySteps)} steps today. ${FormatUtils.steps(remaining)} left for your goal."
                         else -> "Sync your device or log a walk to check today's progress."
                     }
                     postNotification(1002, "Evening check-in", text)

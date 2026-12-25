@@ -1,0 +1,1 @@
+ALTER TABLE gym_session_detail ADD COLUMN routine_id TEXT;

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.FormatUtils
@@ -123,6 +126,7 @@ fun WorkoutsScreen(
     hasStepSensor: Boolean,
     hasLocationPermission: Boolean,
     hasActivityPermission: Boolean,
+    bottomContentPadding: Dp = 112.dp,
     onSetWeightUnit: (WeightUnit) -> Unit,
     onSetEquipmentPlace: (EquipmentPlace) -> Unit,
     onSetScheduleMode: (TrainingScheduleMode) -> Unit,
@@ -141,6 +145,7 @@ fun WorkoutsScreen(
     onAddCustomExercise: (name: String, primary: MuscleGroup, equipment: EquipmentType, cue: String) -> Unit,
     onSaveRoutine: (RoutineDef) -> Unit,
     onDeleteRoutine: (String) -> Unit,
+    onDeleteGymSession: (String) -> Unit = {},
     onSetWeeklyPlanDay: (DayOfWeek, String?) -> Unit
 ) {
     val colors = QoreTheme.colors
@@ -149,6 +154,8 @@ fun WorkoutsScreen(
     var showHeatMap by remember { mutableStateOf(false) }
     var showCardioSheet by remember { mutableStateOf(false) }
     var editingRoutine by remember { mutableStateOf<RoutineDef?>(null) }
+    var pendingDeleteRoutine by remember { mutableStateOf<RoutineDef?>(null) }
+    var pendingDeleteSession by remember { mutableStateOf<GymSessionRecord?>(null) }
     var showNewRoutineSheet by remember { mutableStateOf(false) }
     var showCustomExerciseSheet by remember { mutableStateOf(false) }
     var planDayPicker by remember { mutableStateOf<DayOfWeek?>(null) }
@@ -176,7 +183,7 @@ fun WorkoutsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header + kg/lb toggle + streak chip
@@ -292,7 +299,9 @@ fun WorkoutsScreen(
                             onTapDay = { planDayPicker = it },
                             onStartRoutine = onStartRoutine,
                             onEditRoutine = { editingRoutine = it },
-                            onDeleteRoutine = onDeleteRoutine,
+                            onDeleteRoutine = { id ->
+                                pendingDeleteRoutine = routines.firstOrNull { it.id == id }
+                            },
                             onNewRoutine = { showNewRoutineSheet = true }
                         )
                         2 -> ExercisesTabContent(
@@ -421,8 +430,8 @@ fun WorkoutsScreen(
     }
 
     inspectedExercise?.let { ex ->
-        val stats = remember(ex.id, gymSessions) { GymMath.computeExerciseStats(ex.id, gymSessions) }
-        val points = remember(ex.id, gymSessions) { GymMath.computeExerciseHistoryPoints(ex.id, gymSessions) }
+        val stats = remember(ex.id, gymSessions, weightUnit) { GymMath.computeExerciseStats(ex.id, gymSessions, weightUnit) }
+        val points = remember(ex.id, gymSessions, weightUnit) { GymMath.computeExerciseHistoryPoints(ex.id, gymSessions, weightUnit) }
         val nextHint = remember(ex.id, gymSessions, weightUnit) { GymMath.suggestNextProgression(ex.id, gymSessions, weightUnit) }
         val isFav = ex.id in favouriteIds
         ModalBottomSheet(
@@ -570,7 +579,7 @@ fun WorkoutsScreen(
             ) {
                 Text(rec.title, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
                 Text(
-                    "${rec.durationMinutes} min · ${rec.totalSets} sets · ${GymMath.formatVolumeShort(rec.totalVolumeKg, weightUnit)}",
+                    "${rec.durationMinutes} min · ${GymMath.formatSetCount(rec.totalSets)} · ${GymMath.formatVolumeShort(rec.totalVolumeKg, weightUnit)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accentPrimary
                 )
@@ -600,9 +609,70 @@ fun WorkoutsScreen(
                 if (rec.notes.isNotBlank()) {
                     Text(rec.notes, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 }
+                TextButton(
+                    onClick = { pendingDeleteSession = rec },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("Delete session", color = colors.heartAccent)
+                }
                 Spacer(Modifier.height(14.dp))
             }
         }
+    }
+
+    pendingDeleteRoutine?.let { routine ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRoutine = null },
+            containerColor = colors.surfaceLow,
+            title = { Text("Delete routine?", color = colors.textPrimary) },
+            text = {
+                Text(
+                    "Removes \"${routine.name}\" and clears it from your weekly plan. Past workout history stays saved.",
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteRoutine(routine.id)
+                        pendingDeleteRoutine = null
+                    },
+                    shape = ExpressiveShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.heartAccent)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRoutine = null }) { Text("Cancel", color = colors.textPrimary) }
+            }
+        )
+    }
+
+    pendingDeleteSession?.let { rec ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSession = null },
+            containerColor = colors.surfaceLow,
+            title = { Text("Delete session?", color = colors.textPrimary) },
+            text = {
+                Text(
+                    "Permanently removes \"${rec.title}\" from your workout history.",
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteGymSession(rec.workoutId)
+                        pendingDeleteSession = null
+                        inspectedGymSession = null
+                    },
+                    shape = ExpressiveShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.heartAccent)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSession = null }) { Text("Cancel", color = colors.textPrimary) }
+            }
+        )
     }
 
     inspectedCardioWorkout?.let { workout ->
@@ -920,7 +990,7 @@ private fun RoutinesTabContent(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (routines.isEmpty()) "Add routines below to rotate automatically."
-                else routines.joinToString(" -> ") { it.name },
+                else routines.joinToString(" → ") { it.name },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary
             )
@@ -1001,6 +1071,7 @@ private fun ExercisesTabContent(
     var filterMuscle by remember { mutableStateOf<MuscleGroup?>(null) }
     var filterLevel by remember { mutableStateOf<String?>(null) }
     var onlyFavs by remember { mutableStateOf(false) }
+    var visibleLimit by remember(query, filterMuscle, filterLevel, equipmentPlace, onlyFavs) { mutableIntStateOf(80) }
 
     val filtered = remember(exercises, query, filterMuscle, filterLevel, equipmentPlace, onlyFavs, favouriteIds) {
         val q = query.trim().lowercase()
@@ -1102,13 +1173,13 @@ private fun ExercisesTabContent(
     }
 
     Text(
-        text = "Showing ${minOf(filtered.size, 80)} of ${filtered.size} exercises",
+        text = "Showing ${minOf(filtered.size, visibleLimit)} of ${filtered.size} exercises",
         style = MaterialTheme.typography.labelSmall,
         color = colors.textSecondary
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        filtered.take(80).forEach { ex ->
+        filtered.take(visibleLimit).forEach { ex ->
             val isFav = ex.id in favouriteIds
             Surface(onClick = { onInspect(ex) }, shape = RoundedCornerShape(20.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -1136,6 +1207,23 @@ private fun ExercisesTabContent(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                }
+            }
+        }
+        if (filtered.size > visibleLimit) {
+            val remaining = filtered.size - visibleLimit
+            Surface(
+                onClick = { visibleLimit += 80 },
+                shape = ExpressiveShapes.Pill,
+                color = colors.cardTintedLavender,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            ) {
+                Box(modifier = Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Show more ($remaining left)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onCardLavender
+                    )
                 }
             }
         }
@@ -1217,7 +1305,7 @@ private fun HistoryTabContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(rec.title, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
                         Text(
-                            "${FormatUtils.shortDate(date)} · ${rec.durationMinutes} min · ${rec.totalSets} sets",
+                            "${FormatUtils.shortDate(date)} · ${rec.durationMinutes} min · ${GymMath.formatSetCount(rec.totalSets)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )

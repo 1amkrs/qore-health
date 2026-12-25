@@ -70,6 +70,7 @@ import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.EquipmentType
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.LiveGymSessionState
@@ -106,6 +107,7 @@ fun GymSessionScreen(
     val colors = QoreTheme.colors
     var showAddExerciseSheet by remember { mutableStateOf(false) }
     var swapTargetIndex by remember { mutableStateOf<Int?>(null) }
+    var pendingRemoveExerciseIdx by remember { mutableStateOf<Int?>(null) }
     var showPlateCalcForKg by remember { mutableStateOf<Double?>(null) }
     var editNumericTarget by remember { mutableStateOf<Triple<Int, Int, Boolean>?>(null) } // exIdx, setIdx, isWeight
     var showFinishDialog by remember { mutableStateOf(false) }
@@ -115,9 +117,14 @@ fun GymSessionScreen(
 
     val sessionVolume = remember(state.entries) { GymMath.sessionVolumeKg(state.entries) }
     val completedSets = remember(state.entries) { GymMath.completedWorkingSets(state.entries) }
+    val anyCompletedSet = remember(state.entries) { state.entries.any { e -> e.sets.any { it.completed } } }
     val activeEntry = state.entries.getOrNull(state.activeExerciseIndex)
-    val activeStats = remember(activeEntry?.exerciseId, history) {
-        activeEntry?.let { GymMath.computeExerciseStats(it.exerciseId, history) }
+    val activeEquipment = remember(activeEntry?.exerciseId, allExercises) {
+        activeEntry?.let { entry -> allExercises.firstOrNull { it.id == entry.exerciseId }?.equipment }
+    }
+    val supportsPlateCalc = activeEquipment == EquipmentType.BARBELL || activeEquipment == EquipmentType.MACHINE
+    val activeStats = remember(activeEntry?.exerciseId, history, weightUnit) {
+        activeEntry?.let { GymMath.computeExerciseStats(it.exerciseId, history, weightUnit) }
     }
     val progression = remember(activeEntry?.exerciseId, history, weightUnit) {
         activeEntry?.let { GymMath.suggestNextProgression(it.exerciseId, history, weightUnit) }
@@ -157,7 +164,7 @@ fun GymSessionScreen(
                         )
                     }
                     Text(
-                        text = "${HealthMath.formatTimer(state.elapsedMs)} · ${GymMath.formatVolumeShort(sessionVolume, weightUnit)} · $completedSets sets",
+                        text = "${HealthMath.formatTimer(state.elapsedMs)} · ${GymMath.formatVolumeShort(sessionVolume, weightUnit)} · ${GymMath.formatSetCount(completedSets)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = colors.textSecondary
                     )
@@ -435,17 +442,26 @@ fun GymSessionScreen(
                                     )
                                 }
                                 Row {
-                                    IconButton(onClick = {
-                                        val refKg = activeEntry.sets.firstOrNull { !it.completed }?.weightKg
-                                            ?: activeEntry.sets.lastOrNull()?.weightKg ?: 60.0
-                                        showPlateCalcForKg = refKg
-                                    }) {
-                                        Icon(Icons.Rounded.Calculate, contentDescription = "Plate calculator", tint = colors.accentPrimary)
+                                    if (supportsPlateCalc) {
+                                        IconButton(onClick = {
+                                            val refKg = activeEntry.sets.firstOrNull { !it.completed }?.weightKg
+                                                ?: activeEntry.sets.lastOrNull()?.weightKg ?: 60.0
+                                            showPlateCalcForKg = refKg
+                                        }) {
+                                            Icon(Icons.Rounded.Calculate, contentDescription = "Plate calculator", tint = colors.accentPrimary)
+                                        }
                                     }
                                     IconButton(onClick = { swapTargetIndex = state.activeExerciseIndex }) {
                                         Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap exercise", tint = colors.accentPrimary)
                                     }
-                                    IconButton(onClick = { onRemoveExercise(state.activeExerciseIndex) }) {
+                                    IconButton(onClick = {
+                                        val hasCompleted = activeEntry.sets.any { it.completed }
+                                        if (hasCompleted) {
+                                            pendingRemoveExerciseIdx = state.activeExerciseIndex
+                                        } else {
+                                            onRemoveExercise(state.activeExerciseIndex)
+                                        }
+                                    }) {
                                         Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove exercise", tint = colors.textSecondary)
                                     }
                                 }
@@ -545,7 +561,7 @@ fun GymSessionScreen(
             var input by remember(exIdx, setIdx, isWeight) {
                 mutableStateOf(
                     if (isWeight) {
-                        GymMath.formatWeight(GymMath.kgToDisplay(setLog.weightKg, weightUnit))
+                        GymMath.formatWeightValueForUnit(setLog.weightKg, weightUnit)
                     } else {
                         setLog.reps.toString()
                     }
@@ -636,41 +652,79 @@ fun GymSessionScreen(
         AlertDialog(
             onDismissRequest = { showFinishDialog = false },
             containerColor = colors.surfaceLow,
-            title = { Text("Finish session?", color = colors.textPrimary) },
+            title = { Text(if (anyCompletedSet) "Finish session?" else "No completed sets yet", color = colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "$completedSets working sets · ${GymMath.formatVolumeShort(sessionVolume, weightUnit)} total volume",
+                        text = if (anyCompletedSet) {
+                            "${GymMath.formatWorkingSetCount(completedSets)} · ${GymMath.formatVolumeShort(sessionVolume, weightUnit)} total volume"
+                        } else {
+                            "Check off at least one set before saving, or discard this session."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = { notes = it },
-                        label = { Text("Session notes (optional)") },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (anyCompletedSet) {
+                        OutlinedTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            label = { Text("Session notes (optional)") },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (!submitted) {
-                            submitted = true
+                if (anyCompletedSet) {
+                    TextButton(
+                        onClick = {
+                            if (!submitted) {
+                                submitted = true
+                                showFinishDialog = false
+                                onFinish(notes)
+                            }
+                        },
+                        enabled = !submitted
+                    ) {
+                        Text("Save session", color = colors.accentPrimary)
+                    }
+                } else {
+                    TextButton(
+                        onClick = {
                             showFinishDialog = false
-                            onFinish(notes)
+                            onDiscard()
                         }
-                    },
-                    enabled = !submitted
-                ) {
-                    Text("Save session", color = colors.accentPrimary)
+                    ) {
+                        Text("Discard", color = colors.heartAccent)
+                    }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showFinishDialog = false }) {
                     Text("Keep training", color = colors.textPrimary)
                 }
+            }
+        )
+    }
+
+    pendingRemoveExerciseIdx?.let { idx ->
+        val exName = state.entries.getOrNull(idx)?.exerciseName ?: "this exercise"
+        AlertDialog(
+            onDismissRequest = { pendingRemoveExerciseIdx = null },
+            containerColor = colors.surfaceLow,
+            title = { Text("Remove exercise?", color = colors.textPrimary) },
+            text = { Text("Removes \"$exName\" and its completed sets from this session.", color = colors.textSecondary) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveExercise(idx)
+                        pendingRemoveExerciseIdx = null
+                    }
+                ) { Text("Remove", color = colors.heartAccent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoveExerciseIdx = null }) { Text("Cancel", color = colors.textPrimary) }
             }
         )
     }
@@ -739,15 +793,22 @@ private fun SetLoggerRow(
                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                         color = fg
                     )
+                    val (typeBg, typeFg) = when (setLog.type) {
+                        SetType.WARMUP -> colors.cardTintedAmber to colors.onCardAmber
+                        SetType.DROP -> colors.cardTintedSky to colors.onCardSky
+                        SetType.FAILURE -> colors.cardTintedRose to colors.onCardRose
+                        SetType.REST_PAUSE, SetType.CLUSTER -> colors.cardTintedLavender to colors.onCardLavender
+                        SetType.WORKING -> colors.surfaceContainer to colors.textPrimary
+                    }
                     Surface(
                         onClick = onCycleType,
                         shape = ExpressiveShapes.Pill,
-                        color = if (setLog.type == SetType.WARMUP) colors.cardTintedAmber else colors.surfaceContainer
+                        color = typeBg
                     ) {
                         Text(
                             text = setLog.type.displayName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (setLog.type == SetType.WARMUP) colors.onCardAmber else colors.textPrimary,
+                            color = typeFg,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
@@ -815,7 +876,7 @@ private fun SetLoggerRow(
                 )
                 StepperControl(
                     label = "Weight (${unit.label})",
-                    valueText = GymMath.formatWeight(GymMath.kgToDisplay(setLog.weightKg, unit)),
+                    valueText = GymMath.formatWeightValueForUnit(setLog.weightKg, unit),
                     onMinus = { onAdjustWeightDisplay(-unit.step) },
                     onPlus = { onAdjustWeightDisplay(unit.step) },
                     onTapValue = onTapWeight,
@@ -969,14 +1030,16 @@ fun ExercisePickerModal(
 ) {
     val colors = QoreTheme.colors
     var query by remember { mutableStateOf("") }
-    val filtered = remember(query, exercises) {
+    var visibleLimit by remember(query) { mutableStateOf(120) }
+    val allMatches = remember(query, exercises) {
         val q = query.trim().lowercase()
-        if (q.isEmpty()) exercises.take(120) else exercises.filter {
+        if (q.isEmpty()) exercises else exercises.filter {
             it.name.lowercase().contains(q) ||
                 it.primaryMuscle.displayName.lowercase().contains(q) ||
                 it.equipment.displayName.lowercase().contains(q)
-        }.take(120)
+        }
     }
+    val filtered = remember(allMatches, visibleLimit) { allMatches.take(visibleLimit) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -998,6 +1061,11 @@ fun ExercisePickerModal(
                 singleLine = true,
                 shape = ExpressiveShapes.Pill,
                 modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Showing ${filtered.size} of ${allMatches.size} exercises",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary
             )
             LazyColumn(
                 modifier = Modifier
@@ -1027,6 +1095,24 @@ fun ExercisePickerModal(
                                 )
                             }
                             Icon(Icons.Rounded.Add, contentDescription = "Pick", tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                if (allMatches.size > visibleLimit) {
+                    item {
+                        Surface(
+                            onClick = { visibleLimit += 120 },
+                            shape = ExpressiveShapes.Pill,
+                            color = colors.cardTintedLavender,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    "Show more (${allMatches.size - visibleLimit} left)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.onCardLavender
+                                )
+                            }
                         }
                     }
                 }

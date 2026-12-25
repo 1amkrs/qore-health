@@ -406,14 +406,19 @@ object HealthMath {
         return speed <= maxSpeedMps
     }
 
-    /** Active elapsed workout time excluding accumulated pause duration. */
+    /**
+     * Active elapsed workout time excluding accumulated pause duration.
+     * Negative [startedAtElapsedMs] values are valid when restored after a device reboot
+     * (elapsedRealtime resets below wall-clock delta); pass [isStarted] explicitly when possible.
+     */
     fun activeElapsedMs(
         startedAtElapsedMs: Long,
         pausedTotalMs: Long,
         pausedAtElapsedMs: Long?,
-        nowElapsedMs: Long
+        nowElapsedMs: Long,
+        isStarted: Boolean = startedAtElapsedMs != 0L
     ): Long {
-        if (startedAtElapsedMs <= 0L) return 0L
+        if (!isStarted) return 0L
         val effectiveEnd = pausedAtElapsedMs ?: nowElapsedMs
         return (effectiveEnd - startedAtElapsedMs - pausedTotalMs).coerceAtLeast(0L)
     }

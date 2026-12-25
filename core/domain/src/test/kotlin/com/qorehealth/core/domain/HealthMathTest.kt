@@ -228,4 +228,27 @@ class HealthMathTest {
         assertEquals(2, HealthMath.currentStepStreak(list, dailyGoal = 10_000, today = today))
         assertEquals(11200, HealthMath.personalBestSteps(list))
     }
+
+    @Test
+    fun activeElapsedMsHandlesNegativePostRebootOrigin() {
+        // After reboot, elapsedRealtime (e.g., 10_000ms) is smaller than wall delta (600_000ms),
+        // so restored startedAtElapsedMs = -590_000L must still compute 10 min active elapsed.
+        val running = HealthMath.activeElapsedMs(
+            startedAtElapsedMs = -590_000L,
+            pausedTotalMs = 60_000L,
+            pausedAtElapsedMs = null,
+            nowElapsedMs = 10_000L,
+            isStarted = true
+        )
+        assertEquals(540_000L, running)
+
+        val unstarted = HealthMath.activeElapsedMs(
+            startedAtElapsedMs = 0L,
+            pausedTotalMs = 0L,
+            pausedAtElapsedMs = null,
+            nowElapsedMs = 50_000L,
+            isStarted = false
+        )
+        assertEquals(0L, unstarted)
+    }
 }

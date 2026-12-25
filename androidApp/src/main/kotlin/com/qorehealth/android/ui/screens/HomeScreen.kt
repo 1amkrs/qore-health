@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.FormatUtils
@@ -65,6 +66,7 @@ import kotlinx.datetime.toLocalDateTime
 @Composable
 fun HomeScreen(
     state: QoreUiState,
+    bottomContentPadding: Dp = 108.dp,
     onNavigateActivity: () -> Unit,
     onNavigateHeart: () -> Unit,
     onNavigateSleep: () -> Unit,
@@ -81,7 +83,7 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Expressive editorial header + high-contrast device status chip

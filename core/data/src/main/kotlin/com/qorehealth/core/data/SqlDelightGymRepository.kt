@@ -180,8 +180,16 @@ class SqlDelightGymRepository(
                 total_volume_kg = record.totalVolumeKg,
                 total_sets = record.totalSets.toLong(),
                 pr_count = record.prCount.toLong(),
-                notes = record.notes
+                notes = record.notes,
+                routine_id = record.routineId
             )
+        }
+    }
+
+    override suspend fun deleteGymSession(workoutId: String) = withContext(ioDispatcher) {
+        q.transaction {
+            q.deleteGymSessionById(workoutId)
+            q.deleteWorkoutById(workoutId)
         }
     }
 
@@ -226,7 +234,8 @@ class SqlDelightGymRepository(
         totalVolumeKg = total_volume_kg,
         totalSets = total_sets.toInt(),
         prCount = pr_count.toInt(),
-        notes = notes
+        notes = notes,
+        routineId = routine_id
     )
 
     companion object {

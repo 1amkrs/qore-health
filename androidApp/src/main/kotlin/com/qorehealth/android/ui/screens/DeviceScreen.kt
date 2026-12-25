@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qorehealth.android.ble.AndroidBleManager
 import com.qorehealth.android.data.DataExportHelper
@@ -76,6 +78,7 @@ import com.qorehealth.core.protocol.BleScanResult
 @Composable
 fun DeviceScreen(
     state: QoreUiState,
+    bottomContentPadding: Dp = 108.dp,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
     onConnectDevice: (BleScanResult) -> Unit,
@@ -91,6 +94,7 @@ fun DeviceScreen(
     var showDetailsSheet by remember { mutableStateOf(false) }
     var showHelpSheet by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
+    var showForgetConfirm by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -122,7 +126,7 @@ fun DeviceScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -324,7 +328,15 @@ fun DeviceScreen(
                     shape = ExpressiveShapes.Pill,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary)
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(20.dp))
+                    if (isScanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.onAccentPrimary
+                        )
+                    } else {
+                        Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
                     Spacer(Modifier.width(8.dp))
                     Text(if (isScanning) "Stop Searching" else "Find Devices", style = MaterialTheme.typography.labelLarge)
                 }
@@ -347,7 +359,7 @@ fun DeviceScreen(
                         ExpressiveGroupRow(
                             icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                             title = dev.name ?: "Unnamed Device",
-                            subtitle = dev.address,
+                            subtitle = "${dev.address} · ${dev.rssi} dBm",
                             trailingText = "Connect",
                             index = idx,
                             totalCount = state.bleScanResults.size,
@@ -422,10 +434,37 @@ fun DeviceScreen(
                     iconTint = colors.heartAccent,
                     titleColor = colors.heartAccent,
                     enabled = state.pairedDevice != null || isConnected,
-                    onClick = onUnpairDevice
+                    onClick = { showForgetConfirm = true }
                 )
             }
         }
+    }
+
+    if (showForgetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showForgetConfirm = false },
+            containerColor = colors.surfaceLow,
+            title = { Text("Forget device?", color = colors.textPrimary) },
+            text = {
+                Text(
+                    "Disconnects ${state.bleConnectedDevice?.name ?: state.pairedDevice?.name ?: "your device"} and removes its pairing from Qore Health.",
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showForgetConfirm = false
+                        onUnpairDevice()
+                    },
+                    shape = ExpressiveShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.heartAccent)
+                ) { Text("Forget") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgetConfirm = false }) { Text("Cancel", color = colors.textPrimary) }
+            }
+        )
     }
 
     if (showPermissionDialog) {

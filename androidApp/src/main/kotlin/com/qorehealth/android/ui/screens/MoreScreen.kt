@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qorehealth.android.BuildConfig
@@ -112,11 +113,14 @@ import com.qorehealth.android.ui.components.expressiveEnter
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.UserGoals
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.protocol.BleConnectionState
+import androidx.compose.material.icons.rounded.FitnessCenter
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -124,9 +128,14 @@ import kotlin.math.roundToInt
 @Composable
 fun MoreScreen(
     state: QoreUiState,
+    weightUnit: WeightUnit = WeightUnit.KG,
+    equipmentPlace: EquipmentPlace = EquipmentPlace.ALL,
+    bottomContentPadding: Dp = 108.dp,
     onNavigateHeart: () -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
+    onSetWeightUnit: (WeightUnit) -> Unit = {},
+    onSetEquipmentPlace: (EquipmentPlace) -> Unit = {},
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
     onUpdateReminders: (ReminderPrefs) -> Unit,
@@ -178,7 +187,7 @@ fun MoreScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Bold page title
@@ -338,14 +347,56 @@ fun MoreScreen(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
                     index = 0,
-                    totalCount = 5,
+                    totalCount = 6,
                     onClick = { showGoalsSheet = true }
+                )
+                ExpressiveGroupRow(
+                    icon = Icons.Rounded.FitnessCenter,
+                    title = "Training",
+                    subtitle = "${weightUnit.label.uppercase()} · ${equipmentPlace.label}",
+                    index = 1,
+                    totalCount = 6,
+                    iconBgColor = colors.cardTintedLavender,
+                    iconTint = colors.accentPrimary,
+                    trailingContent = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = {
+                                    onSetWeightUnit(if (weightUnit == WeightUnit.KG) WeightUnit.LB else WeightUnit.KG)
+                                },
+                                shape = ExpressiveShapes.Pill,
+                                color = colors.cardTintedLavender
+                            ) {
+                                Text(
+                                    weightUnit.label.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.onCardLavender,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    val places = EquipmentPlace.entries
+                                    onSetEquipmentPlace(places[(places.indexOf(equipmentPlace) + 1) % places.size])
+                                },
+                                shape = ExpressiveShapes.Pill,
+                                color = colors.surfaceContainer
+                            ) {
+                                Text(
+                                    equipmentPlace.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
                     title = "Auto Sync",
-                    index = 1,
-                    totalCount = 5,
+                    index = 2,
+                    totalCount = 6,
                     trailingContent = {
                         ExpressiveSwitch(checked = state.backgroundSyncEnabled, onCheckedChange = onToggleBackgroundSync)
                     }
@@ -358,8 +409,8 @@ fun MoreScreen(
                             (if (state.reminderPrefs.eveningStepsEnabled) 1 else 0)
                         if (cnt == 0) "Off" else "$cnt on"
                     },
-                    index = 2,
-                    totalCount = 5,
+                    index = 3,
+                    totalCount = 6,
                     iconBgColor = colors.cardTintedAmber,
                     iconTint = colors.calorieAccent,
                     onClick = { showRemindersSheet = true }
@@ -367,8 +418,8 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.HealthAndSafety,
                     title = "Health Connect",
-                    index = 3,
-                    totalCount = 5,
+                    index = 4,
+                    totalCount = 6,
                     iconBgColor = colors.cardTintedMint,
                     iconTint = colors.positiveGreen,
                     onClick = {
@@ -426,8 +477,8 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "Welcome Tour",
-                    index = 4,
-                    totalCount = 5,
+                    index = 5,
+                    totalCount = 6,
                     onClick = onReplayOnboarding
                 )
             }
