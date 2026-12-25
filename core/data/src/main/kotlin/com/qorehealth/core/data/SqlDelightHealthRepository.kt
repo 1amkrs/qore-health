@@ -495,6 +495,72 @@ class SqlDelightHealthRepository(
         return sb.toString()
     }
 
+    override suspend fun restoreHealthBundleJson(jsonString: String): Int = withContext(ioDispatcher) {
+        val bundle = runCatching { json.decodeFromString<HealthExportBundle>(jsonString) }.getOrNull() ?: return@withContext 0
+        var count = 0
+        q.transaction {
+            bundle.activities.forEach { rec ->
+                q.upsertActivity(
+                    id = rec.id,
+                    date_iso = rec.date.toString(),
+                    timestamp_epoch_ms = rec.timestampEpochMs,
+                    time_zone_id = rec.timeZoneId,
+                    steps = rec.steps.toLong(),
+                    distance_meters = rec.distanceMeters,
+                    calories_kcal = rec.caloriesKcal.toLong(),
+                    active_minutes = rec.activeMinutes.toLong(),
+                    hourly_steps_json = json.encodeToString(rec.hourlyBreakdown),
+                    source = rec.source.name
+                )
+                count++
+            }
+            bundle.workouts.forEach { w ->
+                q.upsertWorkout(
+                    id = w.id,
+                    title = w.title,
+                    category = w.category,
+                    start_epoch_ms = w.startEpochMs,
+                    duration_minutes = w.durationMinutes.toLong(),
+                    distance_meters = w.distanceMeters,
+                    calories_kcal = w.caloriesKcal?.toLong(),
+                    avg_heart_rate_bpm = w.avgHeartRateBpm?.toLong(),
+                    time_zone_id = w.timeZoneId,
+                    source = w.source.name
+                )
+                count++
+            }
+            bundle.heartRateSamples.forEach { hr ->
+                val dateIso = Instant.fromEpochMilliseconds(hr.timestampEpochMs)
+                    .toLocalDateTime(TimeZone.of(hr.timeZoneId))
+                    .date
+                    .toString()
+                q.upsertHeartRateSample(hr.id, dateIso, hr.timestampEpochMs, hr.timeZoneId, hr.bpm.toLong(), hr.source.name)
+                count++
+            }
+            bundle.vitalsSummaries.forEach { v ->
+                q.upsertVitalsSummary(
+                    v.id, v.date.toString(), v.timestampEpochMs, v.timeZoneId,
+                    v.avgHeartRateBpm?.toLong(), v.restingHeartRateBpm?.toLong(), v.minHeartRateBpm?.toLong(),
+                    v.maxHeartRateBpm?.toLong(), v.hrvMs?.toLong(), v.spo2Percent?.toLong(), v.stressScore?.toLong(), v.source.name
+                )
+                count++
+            }
+            bundle.sleepSessions.forEach { s ->
+                q.upsertSleepSession(
+                    s.id, s.date.toString(), s.startEpochMs, s.endEpochMs, s.timeZoneId,
+                    s.totalDurationMinutes.toLong(), s.deepMinutes?.toLong(), s.lightMinutes?.toLong(),
+                    s.remMinutes?.toLong(), s.awakeMinutes?.toLong(), s.sleepScore?.toLong(),
+                    json.encodeToString(s.stages), s.source.name
+                )
+                count++
+            }
+            bundle.syncCheckpoints.forEach { cp ->
+                q.upsertSyncCheckpoint(cp.deviceAddress, cp.lastSyncEpochMs, cp.lastSyncTimeZoneId, cp.recordsSynced.toLong(), cp.statusMessage)
+            }
+        }
+        count
+    }
+
     override suspend fun getRecordCount(): Int = withContext(ioDispatcher) {
         q.countAllRecords().executeAsOne().toInt()
     }
@@ -595,7 +661,8 @@ class SqlDelightHealthRepository(
         totalVolumeKg = total_volume_kg,
         totalSets = total_sets.toInt(),
         prCount = pr_count.toInt(),
-        notes = notes
+        notes = notes,
+        routineId = routine_id
     )
 
     private fun Sync_checkpoint.toDomain() = SyncCheckpoint(

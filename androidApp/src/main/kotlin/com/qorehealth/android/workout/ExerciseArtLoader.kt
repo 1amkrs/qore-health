@@ -3,6 +3,7 @@ package com.qorehealth.android.workout
 import android.content.Context
 import android.util.LruCache
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.vector.PathParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,7 +50,11 @@ object ExerciseArtLoader {
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .mapNotNull { line ->
-                    runCatching { PathParser().parsePathString(line).toPath() }.getOrNull()
+                    runCatching {
+                        PathParser().parsePathString(line).toPath().apply {
+                            fillType = PathFillType.EvenOdd
+                        }
+                    }.getOrNull()
                 }
                 .toList()
         }.getOrDefault(emptyList())

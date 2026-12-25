@@ -44,11 +44,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -66,12 +64,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.qorehealth.android.data.BackupZipHelper
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
@@ -112,9 +112,8 @@ fun BodyMeasuresModal(
     var pulseText by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -229,9 +228,8 @@ fun ProgressPhotosModal(
         }
     }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -336,9 +334,8 @@ fun JournalModal(
         }
     }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -438,7 +435,7 @@ fun GymPassModal(
                 if (lp != null) { lp.screenBrightness = prev; act.window.attributes = lp }
             }
         }
-        ModalBottomSheet(onDismissRequest = { fullscreenPass = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
+        QoreModalBottomSheet(onDismissRequest = { fullscreenPass = null }, containerColor = Color.White) {
             Column(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(pass.name, style = MaterialTheme.typography.headlineSmall, color = Color.Black)
                 BarcodeCanvasView(pass, Modifier.fillMaxWidth().height(220.dp))
@@ -449,9 +446,8 @@ fun GymPassModal(
         }
     }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -477,8 +473,14 @@ fun GymPassModal(
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Gym name") }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PassFormat.entries.forEach { f ->
+                    val chipLabel = when (f) {
+                        PassFormat.QR -> "QR"
+                        PassFormat.CODE128 -> "Code 128"
+                        PassFormat.CODE39 -> "Code 39"
+                        PassFormat.PHOTO -> "Photo"
+                    }
                     Surface(onClick = { fmt = f }, shape = ExpressiveShapes.Pill, color = if (fmt == f) colors.accentPrimary else colors.surfaceContainer) {
-                        Text(f.displayName.substringBefore(" "), style = MaterialTheme.typography.labelSmall, color = if (fmt == f) colors.onAccentPrimary else colors.textPrimary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                        Text(chipLabel, style = MaterialTheme.typography.labelSmall, color = if (fmt == f) colors.onAccentPrimary else colors.textPrimary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                     }
                 }
             }
@@ -569,9 +571,8 @@ fun AwardsRecapModal(
         topEx?.let { GymAwardsEngine.computeRepRangePrs(it.id, gymSessions) }.orEmpty()
     }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -637,23 +638,40 @@ fun AwardsRecapModal(
             }
 
             Text("Medals (${awards.count { it.unlocked }} / ${awards.size})", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                awards.forEach { badge ->
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (badge.unlocked) colors.cardTintedAmber else colors.surfaceContainer
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier.size(34.dp).clip(ScallopCookieShape(lobes = 8, depthFraction = 0.08f))
-                                    .background(if (badge.unlocked) colors.calorieAccent else colors.surfaceHighest),
-                                contentAlignment = Alignment.Center
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                awards.chunked(3).forEach { rowBadges ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowBadges.forEach { badge ->
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (badge.unlocked) colors.cardTintedAmber else colors.surfaceContainer,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(34.dp).clip(ScallopCookieShape(lobes = 8, depthFraction = 0.08f))
+                                            .background(if (badge.unlocked) colors.calorieAccent else colors.surfaceHighest),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        badge.title,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (badge.unlocked) colors.onCardAmber else colors.textSecondary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2
+                                    )
+                                    Text("${badge.current}/${badge.target}", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                                }
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(badge.title, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (badge.unlocked) colors.onCardAmber else colors.textSecondary)
-                            Text("${badge.current}/${badge.target}", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                        }
+                        repeat(3 - rowBadges.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

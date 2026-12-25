@@ -1,5 +1,11 @@
 package com.qorehealth.android.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -7,15 +13,28 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import com.qorehealth.android.data.BackupZipHelper
 import com.qorehealth.android.ui.components.ExerciseArtCanvas
+import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.core.domain.model.BodyMeasureEntry
+import com.qorehealth.core.domain.model.BodyMeasureKey
 import com.qorehealth.core.domain.model.CircuitDef
 import com.qorehealth.core.domain.model.CustomPlace
 import com.qorehealth.core.domain.model.EffortScale
+import com.qorehealth.core.domain.model.ExerciseHistoryPoint
 import com.qorehealth.core.domain.model.ExerciseNoteMedia
 import com.qorehealth.core.domain.model.FullBackupBundle
 import com.qorehealth.core.domain.model.GymPassEntry
@@ -25,9 +44,15 @@ import com.qorehealth.core.domain.model.NutritionFoodLog
 import com.qorehealth.core.domain.model.ProgramTemplate
 import com.qorehealth.core.domain.model.ProgressPhotoEntry
 import com.qorehealth.core.domain.model.RecoverySessionRecord
+import com.qorehealth.core.domain.model.RoutePoint
 import com.qorehealth.core.domain.model.SupplementDef
 import com.qorehealth.core.domain.usecase.GymAwardsEngine
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,13 +101,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -221,6 +244,7 @@ fun WorkoutsScreen(
     onBuildBackup: suspend () -> FullBackupBundle = { FullBackupBundle(exportedAtEpochMs = 0L, healthBundleJson = "{}") },
     onRestoreZip: (android.net.Uri) -> Unit = {},
     onImportSessions: (List<GymSessionRecord>) -> Unit = {},
+    onImportGpxRoute: (String, List<RoutePoint>) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit = {}
 ) {
     val colors = QoreTheme.colors
@@ -467,9 +491,8 @@ fun WorkoutsScreen(
     }
 
     planDayPicker?.let { day ->
-        ModalBottomSheet(
+        QoreModalBottomSheet(
             onDismissRequest = { planDayPicker = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
@@ -544,9 +567,12 @@ fun WorkoutsScreen(
             }
         }
         val isFav = ex.id in favouriteIds
-        ModalBottomSheet(
+        val latestBwKg = remember(bodyMeasures) {
+            bodyMeasures.filter { it.key == BodyMeasureKey.WEIGHT && it.value > 0.0 }
+                .maxByOrNull { it.dateEpochMs }?.value
+        }
+        QoreModalBottomSheet(
             onDismissRequest = { inspectedExercise = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
@@ -637,6 +663,10 @@ fun WorkoutsScreen(
                             Text("Save note", style = MaterialTheme.typography.labelMedium, color = colors.onAccentPrimary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                         }
                     }
+                    existingNote?.takeIf { !it.mediaPath.isNullOrBlank() }?.let { media ->
+                        Spacer(Modifier.height(10.dp))
+                        AttachedFormMediaPreview(noteMedia = media)
+                    }
                 }
 
                 nextHint?.let { hint ->
@@ -686,6 +716,10 @@ fun WorkoutsScreen(
                     StrengthCurveCanvas(points = points, unit = weightUnit)
                 }
 
+                if (latestBwKg != null && points.isNotEmpty()) {
+                    StrengthToBwRatioCard(points = points, bodyweightKg = latestBwKg)
+                }
+
                 val stepsList = if (ex.instructions.isNotEmpty()) ex.instructions else listOfNotNull(ex.cue.takeIf { it.isNotBlank() })
                 if (stepsList.isNotEmpty()) {
                     QoreCard(containerColor = colors.surfaceContainer, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
@@ -732,9 +766,9 @@ fun WorkoutsScreen(
     }
 
     inspectedGymSession?.let { rec ->
-        ModalBottomSheet(
+        val shareContext = LocalContext.current
+        QoreModalBottomSheet(
             onDismissRequest = { inspectedGymSession = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surfaceLow
         ) {
             Column(
@@ -744,12 +778,23 @@ fun WorkoutsScreen(
                     .padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(rec.title, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
-                Text(
-                    "${rec.durationMinutes} min · ${GymMath.formatSetCount(rec.totalSets)} · ${GymMath.formatVolumeShort(rec.totalVolumeKg, weightUnit)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.accentPrimary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(rec.title, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+                        Text(
+                            "${rec.durationMinutes} min · ${GymMath.formatSetCount(rec.totalSets)} · ${GymMath.formatVolumeShort(rec.totalVolumeKg, weightUnit)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accentPrimary
+                        )
+                    }
+                    IconButton(onClick = { shareWorkoutCardPng(shareContext, rec, weightUnit) }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share workout sticker", tint = colors.accentPrimary)
+                    }
+                }
                 rec.entries.forEach { entry ->
                     QoreCard(containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
                         Text(entry.exerciseName, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
@@ -933,6 +978,7 @@ fun WorkoutsScreen(
             onBuildBackup = onBuildBackup,
             onRestoreZip = onRestoreZip,
             onImportSessions = onImportSessions,
+            onImportGpxRoute = onImportGpxRoute,
             onShowToast = onShowToast,
             onDismiss = { activeTool = null }
         )
@@ -1667,9 +1713,8 @@ private fun RoutineEditorModal(
     }
     var showPicker by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -1831,9 +1876,8 @@ private fun NewCustomExerciseModal(
     var muscle by remember { mutableStateOf(MuscleGroup.CHEST) }
     var equipment by remember { mutableStateOf(EquipmentType.DUMBBELL) }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -1899,5 +1943,179 @@ private fun NewCustomExerciseModal(
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+@Composable
+internal fun AttachedFormMediaPreview(
+    noteMedia: ExerciseNoteMedia,
+    modifier: Modifier = Modifier
+) {
+    val path = noteMedia.mediaPath ?: return
+    val colors = QoreTheme.colors
+    val context = LocalContext.current
+    val file = remember(path) { File(path) }
+    val exists = remember(path) { file.exists() }
+    if (!exists) return
+    val isVideo = remember(path, noteMedia.mediaMimeType) {
+        noteMedia.mediaMimeType?.startsWith("video/") == true ||
+            path.endsWith(".mp4", ignoreCase = true) ||
+            path.endsWith(".mov", ignoreCase = true) ||
+            path.endsWith(".webm", ignoreCase = true)
+    }
+    if (isVideo) {
+        Surface(
+            onClick = {
+                runCatching {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, noteMedia.mediaMimeType ?: "video/*")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Open form video").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            },
+            shape = ExpressiveShapes.Pill,
+            color = colors.cardTintedSky,
+            modifier = modifier
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Videocam, contentDescription = null, tint = colors.onCardSky, modifier = Modifier.size(18.dp))
+                Text("Open form video", style = MaterialTheme.typography.labelLarge, color = colors.onCardSky)
+            }
+        }
+    } else {
+        val bitmap = remember(path) { runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Attached form photo",
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(148.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surfaceContainer)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StrengthToBwRatioCard(
+    points: List<ExerciseHistoryPoint>,
+    bodyweightKg: Double
+) {
+    val colors = QoreTheme.colors
+    val ratios = remember(points, bodyweightKg) { points.map { (it.bestEstimated1RmKg / bodyweightKg).toFloat() } }
+    val latestRatio = ratios.lastOrNull() ?: return
+    val minR = ratios.minOrNull() ?: 0f
+    val maxR = ratios.maxOrNull() ?: 1f
+    val range = (maxR - minR).coerceAtLeast(0.1f)
+    QoreCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = colors.cardTintedSky,
+        shape = RoundedCornerShape(22.dp),
+        contentPadding = 14.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Strength to bodyweight", style = MaterialTheme.typography.titleSmall, color = colors.onCardSky)
+                Text(
+                    "Est. 1RM ÷ ${GymMath.formatWeight(bodyweightKg)} kg",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onCardSky.copy(alpha = 0.72f)
+                )
+            }
+            Text(
+                String.format(Locale.US, "%.2f× BW", latestRatio),
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
+                color = colors.onCardSky
+            )
+        }
+        if (ratios.size >= 2) {
+            Spacer(Modifier.height(10.dp))
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+            ) {
+                val pad = 8f
+                val stepX = (size.width - pad * 2) / (ratios.size - 1).coerceAtLeast(1)
+                val path = Path()
+                ratios.forEachIndexed { i, r ->
+                    val x = pad + i * stepX
+                    val y = size.height - pad - ((r - minR) / range) * (size.height - pad * 2)
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(
+                    path = path,
+                    color = colors.onCardSky,
+                    style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                val lastX = pad + (ratios.size - 1) * stepX
+                val lastY = size.height - pad - ((ratios.last() - minR) / range) * (size.height - pad * 2)
+                drawCircle(color = colors.onCardSky, radius = 8f, center = Offset(lastX, lastY))
+            }
+        }
+    }
+}
+
+private fun shareWorkoutCardPng(context: Context, rec: GymSessionRecord, unit: WeightUnit) {
+    runCatching {
+        val w = 1080
+        val h = 1080
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = AndroidCanvas(bmp)
+        c.drawColor(android.graphics.Color.parseColor("#141028"))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = android.graphics.Color.parseColor("#B49CFF")
+        p.textSize = 48f
+        c.drawText("QORE HEALTH · WORKOUT", 84f, 148f, p)
+        p.color = android.graphics.Color.WHITE
+        p.textSize = 86f
+        p.isFakeBoldText = true
+        c.drawText(rec.title.take(22), 84f, 276f, p)
+        p.color = android.graphics.Color.parseColor("#B9AEE0")
+        p.textSize = 44f
+        p.isFakeBoldText = false
+        c.drawText("${rec.durationMinutes} min  ·  ${GymMath.formatSetCount(rec.totalSets)}  ·  ${GymMath.formatVolumeShort(rec.totalVolumeKg, unit)}", 84f, 360f, p)
+
+        var y = 485f
+        p.color = android.graphics.Color.WHITE
+        p.textSize = 42f
+        rec.entries.take(6).forEach { entry ->
+            val best = entry.sets.filter { it.completed }.maxByOrNull { GymMath.estimate1RmKg(it.weightKg, it.reps) }
+            val line = if (best != null) {
+                "${entry.exerciseName.take(26)}  ${GymMath.formatWeightWithUnit(best.weightKg, unit)} × ${best.reps}"
+            } else {
+                entry.exerciseName.take(32)
+            }
+            c.drawText(line, 84f, y, p)
+            y += 72f
+        }
+        p.color = android.graphics.Color.parseColor("#B49CFF")
+        p.textSize = 36f
+        val date = Instant.fromEpochMilliseconds(rec.startedAtEpochMs).toLocalDateTime(TimeZone.currentSystemDefault()).date
+        c.drawText("${FormatUtils.shortDate(date)} · Track. Understand. Improve.", 84f, 976f, p)
+
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val f = File(dir, "qore_workout_sticker.png")
+        FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Workout Sticker").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

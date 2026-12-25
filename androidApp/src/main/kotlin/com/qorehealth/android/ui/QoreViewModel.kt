@@ -1259,9 +1259,55 @@ class QoreViewModel(
             bundle.journalEntries.forEach { gymExtrasRepo.upsertJournalEntry(it) }
             bundle.gymPasses.forEach { gymExtrasRepo.upsertGymPass(it) }
             bundle.noteMedia.forEach { gymExtrasRepo.upsertNoteMedia(it) }
+            val restoredHealth = healthRepo.restoreHealthBundleJson(bundle.healthBundleJson)
             refreshRecordCount()
             QoreWidgetProvider.refreshAll(appContext)
-            showToast("Restored ${bundle.gymSessions.size} sessions & ${bundle.routines.size} routines", ToastTone.SUCCESS)
+            showToast("Restored ${bundle.gymSessions.size} sessions & $restoredHealth health records", ToastTone.SUCCESS)
+        }
+    }
+
+    fun importGpxRoute(title: String, points: List<com.qorehealth.core.domain.model.RoutePoint>) {
+        if (points.size < 2) {
+            showToast("GPX file needs at least 2 track points.", ToastTone.ERROR)
+            return
+        }
+        viewModelScope.launch {
+            var totalMeters = 0.0
+            for (i in 1 until points.size) {
+                totalMeters += HealthMath.haversineMeters(
+                    points[i - 1].latitude, points[i - 1].longitude,
+                    points[i].latitude, points[i].longitude
+                )
+            }
+            val startMs = points.first().epochMs
+            val durMin = (((points.last().epochMs - startMs) / 60_000L).toInt()).coerceAtLeast(1)
+            val id = "gpx-${startMs}-${(0..999).random()}"
+            val tz = TimeZone.currentSystemDefault().id
+            healthRepo.upsertWorkout(
+                WorkoutSession(
+                    id = id,
+                    title = title.ifBlank { "Imported Route" },
+                    category = "Run",
+                    startEpochMs = startMs,
+                    durationMinutes = durMin,
+                    distanceMeters = totalMeters,
+                    caloriesKcal = null,
+                    avgHeartRateBpm = null,
+                    timeZoneId = tz,
+                    source = DataSource.MANUAL
+                )
+            )
+            healthRepo.upsertWorkoutDetail(
+                WorkoutDetail(
+                    workoutId = id,
+                    steps = null,
+                    avgPaceSecPerKm = HealthMath.computePaceSecPerKm(totalMeters, durMin * 60_000L),
+                    splits = emptyList(),
+                    routePoints = points
+                )
+            )
+            refreshRecordCount()
+            showToast("Imported GPX (${FormatUtils.distanceKm(totalMeters)})", ToastTone.SUCCESS)
         }
     }
 

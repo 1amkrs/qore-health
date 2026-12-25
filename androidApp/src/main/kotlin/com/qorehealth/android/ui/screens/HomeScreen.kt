@@ -83,8 +83,8 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Expressive editorial header + high-contrast device status chip
         item {
@@ -568,7 +568,7 @@ fun HomeScreen(
                 text = if (state.latestCheckpoint != null) "Synced $syncLabel · Private on your phone" else "Not synced yet · Private on your phone",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
-                modifier = Modifier.padding(horizontal = 6.dp)
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             )
         }
     }

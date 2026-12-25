@@ -12,6 +12,7 @@ import android.os.VibratorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,19 +58,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,8 +83,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.IntentCompat
 import com.qorehealth.android.ui.components.ExpressiveWavyCircularProgress
 import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.CircuitDef
@@ -130,9 +132,8 @@ fun ToolsHubModal(
     val items = remember(nutritionEnabled) {
         WorkoutToolDest.entries.filter { it != WorkoutToolDest.NUTRITION || nutritionEnabled }
     }
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -194,9 +195,8 @@ fun ProgramTemplatesModal(
     onDismiss: () -> Unit
 ) {
     val colors = QoreTheme.colors
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -217,7 +217,7 @@ fun ProgramTemplatesModal(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${tpl.focus} · ${tpl.equipmentLabel}".uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.accentPrimary)
                             Text(tpl.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                            Text("${tpl.daysPerWeek}d/wk · ${tpl.days.size} routines · ${tpl.level}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            Text("${tpl.daysPerWeek}d/wk · ${tpl.days.size} ${if (tpl.days.size == 1) "routine" else "routines"} · ${tpl.level}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
                         Surface(
                             onClick = { onImport(tpl) },
@@ -259,9 +259,8 @@ fun CalculatorsModal(
     var trainMinStr by remember { mutableStateOf("60") }
     var isMale by remember { mutableStateOf(true) }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -296,7 +295,7 @@ fun CalculatorsModal(
                     CalcField("Weight (kg)", weightStr) { weightStr = it }
                     CalcField("Reps", repsStr) { repsStr = it }
                     val res = GymCalculators.oneRepMax(w, r)
-                    QoreCard(containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+                    QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                         Text("Estimated 1RM", style = MaterialTheme.typography.labelSmall, color = colors.onCardLavender.copy(alpha = 0.72f))
                         Text(GymMath.formatWeightWithUnit(res.averageKg, unit), style = MaterialTheme.typography.displaySmall, color = colors.onCardLavender)
                         Spacer(Modifier.height(6.dp))
@@ -313,7 +312,7 @@ fun CalculatorsModal(
                     CalcField("Target total (${unit.label})", weightStr) { weightStr = it }
                     CalcField("Bar (${unit.label})", barStr) { barStr = it }
                     val res = GymCalculators.loadPlatesWithInventory(w, barStr.toDoubleOrNull() ?: unit.barDefault, unit, activePlace?.plateCountsKg.takeIf { unit == WeightUnit.KG })
-                    QoreCard(containerColor = colors.cardTintedSky, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+                    QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedSky, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                         Text(activePlace?.let { "Using ${it.name} plates" } ?: "Standard plates per side", style = MaterialTheme.typography.labelSmall, color = colors.onCardSky.copy(alpha = 0.72f))
                         Spacer(Modifier.height(6.dp))
                         if (res.perSide.isEmpty()) Text("Bar only.", color = colors.onCardSky)
@@ -333,7 +332,7 @@ fun CalculatorsModal(
                 2 -> { // Warm-up ramp
                     CalcField("Working weight (kg)", weightStr) { weightStr = it }
                     val ramp = GymCalculators.warmupRamp(w, activePlace?.barWeightKg ?: 20.0)
-                    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                    QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
                         ramp.forEach { st ->
                             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(st.label, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
@@ -344,7 +343,7 @@ fun CalculatorsModal(
                 }
                 3 -> { // RPE/RIR table
                     CalcField("Reps (1-15)", repsStr) { repsStr = it }
-                    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
+                    QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 14.dp) {
                         listOf(10f, 9.5f, 9f, 8.5f, 8f, 7.5f, 7f, 6f).forEach { rpe ->
                             val pct = GymCalculators.rpePercentOf1Rm(r, rpe)
                             val rir = GymCalculators.rpeToRir(rpe)
@@ -376,7 +375,7 @@ fun CalculatorsModal(
                     CalcField("Height (cm)", heightStr) { heightStr = it }
                     CalcField("Age", ageStr) { ageStr = it }
                     val res = GymCalculators.tdee(isMale, bw, h, ageStr.toIntOrNull() ?: 26)
-                    QoreCard(containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+                    QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                         Text("Maintenance: ${res.maintenanceKcal} kcal", style = MaterialTheme.typography.titleLarge, color = colors.onCardLavender)
                         Text("BMR ${res.bmrKcal} · Cut ${res.cutKcal} · Bulk ${res.bulkKcal} kcal", style = MaterialTheme.typography.bodySmall, color = colors.onCardLavender.copy(alpha = 0.8f))
                     }
@@ -453,7 +452,7 @@ private fun SexToggleRow(isMale: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 private fun CalcResultCard(title: String, big: String, sub: String, bg: Color, fg: Color) {
-    QoreCard(containerColor = bg, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+    QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = bg, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
         Text(title, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.72f))
         Text(big, style = MaterialTheme.typography.displaySmall, color = fg)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f))
@@ -475,10 +474,13 @@ fun CustomPlacesModal(
     var barKg by remember { mutableStateOf("20") }
     var dumbbellsText by remember { mutableStateOf("5, 10, 15, 20") }
     val selectedEquip = remember { mutableStateListOf(*EquipmentType.entries.toTypedArray()) }
+    val plateCounts = remember {
+        mutableStateMapOf<Double, Int>().apply { putAll(CustomPlace.defaultMetricPlates()) }
+    }
+    val plateSizes = remember { listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25) }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -533,6 +535,48 @@ fun CustomPlacesModal(
                     }
                 }
             }
+            Text("Owned plate pairs (kg)", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                plateSizes.forEach { sizeKg ->
+                    val count = plateCounts[sizeKg] ?: 0
+                    val pairs = count / 2
+                    Surface(shape = ExpressiveShapes.Pill, color = if (pairs > 0) colors.cardTintedSky else colors.surfaceContainer) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "−",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (pairs > 0) colors.textPrimary else colors.textSecondary.copy(alpha = 0.4f),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(enabled = pairs > 0) {
+                                        plateCounts[sizeKg] = (count - 2).coerceAtLeast(0)
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                            Text(
+                                "${GymMath.formatWeight(sizeKg)}: ${pairs}p",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (pairs > 0) colors.onCardSky else colors.textSecondary
+                            )
+                            Text(
+                                "+",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.accentPrimary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        plateCounts[sizeKg] = (count + 2).coerceAtMost(40)
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
             Button(
                 onClick = {
                     val dbs = dumbbellsText.split(",").mapNotNull { it.trim().toDoubleOrNull() }
@@ -543,6 +587,7 @@ fun CustomPlacesModal(
                                 name = name.trim(),
                                 allowedEquipment = selectedEquip.toSet().ifEmpty { EquipmentType.entries.toSet() },
                                 barWeightKg = barKg.toDoubleOrNull() ?: 20.0,
+                                plateCountsKg = plateCounts.filterValues { it > 0 }.toMap(),
                                 dumbbellsKg = dbs
                             )
                         )
@@ -614,9 +659,8 @@ fun CircuitsModal(
         }
     }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = { running = null; onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -654,7 +698,7 @@ fun CircuitsModal(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(c.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                                Text("${c.rounds} rounds · ${c.steps.size} steps", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                Text("${c.rounds} ${if (c.rounds == 1) "round" else "rounds"} · ${c.steps.size} ${if (c.steps.size == 1) "step" else "steps"}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                             }
                             if (!c.isStarter) {
                                 IconButton(onClick = { onDelete(c.id) }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = colors.heartAccent) }
@@ -732,9 +776,8 @@ fun RecoveryModal(
         if (active != null) phaseIdx++
     }
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = { active = null; onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -812,12 +855,11 @@ fun ProWorkoutPrefsModal(
 ) {
     val colors = QoreTheme.colors
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val picked = res.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        val picked = res.data?.let { IntentCompat.getParcelableExtra(it, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java) }
         onSetRestSoundUri(picked?.toString())
     }
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(

@@ -1,5 +1,15 @@
 package com.qorehealth.android.ui.components
 
+import android.app.Activity
+import android.view.Window
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -160,6 +170,41 @@ data class QoreToastMessage(
  * Replaces generic boxy snackbars with a tactile rounded pill, a scalloped
  * tone icon badge, high-contrast colors, and tap-to-dismiss interaction.
  */
+/**
+ * Material 3 Expressive bottom sheet wrapper that keeps status bar and navigation bar icon
+ * polarity synced to Qore's active Light/Dark theme inside the sheet's Dialog Window,
+ * fixing white-on-light status bar icons in Light Mode.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QoreModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    containerColor: Color = QoreTheme.colors.surfaceLow,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = QoreTheme.colors
+    val isDark = colors.canvas.red * 0.299f + colors.canvas.green * 0.587f + colors.canvas.blue * 0.114f < 0.5f
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = containerColor,
+        modifier = Modifier.statusBarsPadding()
+    ) {
+        val view = LocalView.current
+        SideEffect {
+            val window: Window? = (view.parent as? DialogWindowProvider)?.window
+                ?: (view.context as? Activity)?.window
+            if (window != null) {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
+            }
+        }
+        content()
+    }
+}
+
 @Composable
 fun ExpressiveFloatingToast(
     toast: QoreToastMessage,

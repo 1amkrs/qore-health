@@ -62,6 +62,7 @@ interface HealthRepository {
     suspend fun buildExportBundle(includeDemo: Boolean): HealthExportBundle
     suspend fun exportAsJson(includeDemo: Boolean): String
     suspend fun exportAsCsv(includeDemo: Boolean): String
+    suspend fun restoreHealthBundleJson(jsonString: String): Int
     suspend fun getRecordCount(): Int
 }
 

@@ -23,12 +23,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.qorehealth.android.data.BackupZipHelper
 import com.qorehealth.android.data.DataExportHelper
 import com.qorehealth.android.ui.components.QoreCard
+import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.FullBackupBundle
@@ -49,6 +48,7 @@ import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.ImportedWorkoutPreview
 import com.qorehealth.core.domain.model.MealSlot
 import com.qorehealth.core.domain.model.NutritionFoodLog
+import com.qorehealth.core.domain.model.RoutePoint
 import com.qorehealth.core.domain.model.SupplementDef
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.usecase.GymBackupAndImport
@@ -61,6 +61,7 @@ fun BackupImportModal(
     onBuildBackup: suspend () -> FullBackupBundle,
     onRestoreZip: (android.net.Uri) -> Unit,
     onImportSessions: (List<GymSessionRecord>) -> Unit,
+    onImportGpxRoute: (String, List<RoutePoint>) -> Unit = { _, _ -> },
     onShowToast: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -82,9 +83,24 @@ fun BackupImportModal(
         }
     }
 
-    ModalBottomSheet(
+    val gpxImportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val xml = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val points = GymBackupAndImport.parseGpx(xml)
+                if (points.size >= 2) {
+                    val trackName = Regex("""<trk>\s*<name>([^<]+)</name>""").find(xml)?.groupValues?.get(1)?.trim()
+                        ?.ifBlank { null } ?: "Imported GPX Route"
+                    onImportGpxRoute(trackName, points)
+                } else {
+                    onShowToast("No GPS track points found in GPX file.")
+                }
+            }.onFailure { onShowToast("Couldn't read GPX file.") }
+        }
+    }
+
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -95,7 +111,7 @@ fun BackupImportModal(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Backup & Importers", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
-            QoreCard(containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+            QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                 Text("Full ZIP Backup", style = MaterialTheme.typography.titleMedium, color = colors.onCardLavender)
                 Text("Exports health records, workouts, places, notes, passes, and local media.", style = MaterialTheme.typography.bodySmall, color = colors.onCardLavender.copy(alpha = 0.8f))
                 Spacer(Modifier.height(10.dp))
@@ -124,7 +140,7 @@ fun BackupImportModal(
                 }
             }
 
-            QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+            QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                 Text("Import Workout CSV", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 Text("Supports Hevy, Strong, Lyfta, Liftosaur, JEFIT, StrongLifts, FitNotes, and openGym.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 Spacer(Modifier.height(8.dp))
@@ -154,19 +170,32 @@ fun BackupImportModal(
             }
 
             val gpsRoutes = workoutDetails.filter { it.value.routePoints.size >= 2 }
-            if (gpsRoutes.isNotEmpty()) {
-                QoreCard(containerColor = colors.cardTintedSky, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
-                    Text("Export Latest Route (GPX)", style = MaterialTheme.typography.titleMedium, color = colors.onCardSky)
-                    Spacer(Modifier.height(8.dp))
+            QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedSky, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+                Text("GPX Routes", style = MaterialTheme.typography.titleMedium, color = colors.onCardSky)
+                Text("Import outdoor GPS tracks or share your latest saved route.", style = MaterialTheme.typography.bodySmall, color = colors.onCardSky.copy(alpha = 0.8f))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = {
-                            val latest = gpsRoutes.entries.first()
-                            val gpx = GymBackupAndImport.exportGpx("Qore Route ${latest.key}", latest.value.routePoints)
-                            DataExportHelper.shareTextFile(context, "qore_route.gpx", "application/gpx+xml", gpx, "Export GPX Route")
-                        },
+                        onClick = { gpxImportPicker.launch(arrayOf("application/gpx+xml", "text/xml", "application/xml", "*/*")) },
                         shape = ExpressiveShapes.Pill,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Share GPX") }
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Import GPX") }
+                    if (gpsRoutes.isNotEmpty()) {
+                        Surface(
+                            onClick = {
+                                val latest = gpsRoutes.entries.first()
+                                val gpx = GymBackupAndImport.exportGpx("Qore Route ${latest.key}", latest.value.routePoints)
+                                DataExportHelper.shareTextFile(context, "qore_route.gpx", "application/gpx+xml", gpx, "Export GPX Route")
+                            },
+                            shape = ExpressiveShapes.Pill,
+                            color = colors.card,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                                Text("Share GPX", style = MaterialTheme.typography.labelLarge, color = colors.onCardSky)
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -207,9 +236,8 @@ fun NutritionModal(
     val totC = logs.sumOf { it.carbsGrams }.toInt()
     val totF = logs.sumOf { it.fatGrams }.toInt()
 
-    ModalBottomSheet(
+    QoreModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surfaceLow
     ) {
         Column(
@@ -221,7 +249,7 @@ fun NutritionModal(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Nutrition (Beta)", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
-            QoreCard(containerColor = colors.cardTintedMint, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
+            QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedMint, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
                 Text("$totKcal kcal", style = MaterialTheme.typography.displaySmall, color = colors.onCardMint)
                 Text("P ${totP}g · C ${totC}g · F ${totF}g · Water ${waterMl} mL", style = MaterialTheme.typography.bodySmall, color = colors.onCardMint.copy(alpha = 0.85f))
                 Spacer(Modifier.height(8.dp))
@@ -235,7 +263,7 @@ fun NutritionModal(
             }
 
             // Fasting timer
-            QoreCard(containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
+            QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     val hrs = fastingStartMs?.let { ((System.currentTimeMillis() - it) / 3_600_000L).coerceAtLeast(0L) }
                     Column {
@@ -253,7 +281,7 @@ fun NutritionModal(
             }
 
             // AI-paste offline meal parser
-            QoreCard(containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
+            QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
                 Text("Paste meal breakdown (offline)", style = MaterialTheme.typography.titleSmall, color = colors.onCardLavender)
                 OutlinedTextField(value = aiPaste, onValueChange = { aiPaste = it }, placeholder = { Text("Chicken bowl: 540 kcal, 45g protein, 50g carbs, 16g fat") }, minLines = 2, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))

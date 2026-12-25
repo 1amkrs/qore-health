@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="exports" path="exports/" />
     <cache-path name="updates" path="updates/" />
+    <files-path name="qore_media" path="qore_media/" />
 </paths>

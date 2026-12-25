@@ -156,6 +156,9 @@ fun QoreAppRoot(
 
     LaunchedEffect(currentRoute) {
         navMenuExpanded = false
+        if (state.toast?.tone == com.qorehealth.android.ui.components.ToastTone.INFO) {
+            viewModel.clearToast()
+        }
     }
 
     LaunchedEffect(state.onboardingCompleted, currentRoute) {
@@ -404,6 +407,7 @@ fun QoreAppRoot(
                                     onBuildBackup = viewModel::buildFullBackupBundle,
                                     onRestoreZip = viewModel::restoreFullBackup,
                                     onImportSessions = viewModel::importParsedSessions,
+                                    onImportGpxRoute = viewModel::importGpxRoute,
                                     onShowToast = viewModel::notifyMessage
                                 )
                             }

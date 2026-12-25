@@ -41,8 +41,12 @@ object GymMath {
         if (unit == WeightUnit.KG) displayWeight else displayWeight / KG_TO_LB
 
     fun formatWeight(weightKg: Double): String {
-        val rounded = (weightKg * 10.0).roundToInt() / 10.0
-        return if (rounded % 1.0 == 0.0) "${rounded.toInt()}" else "$rounded"
+        val rounded = (weightKg * 100.0).roundToInt() / 100.0
+        return when {
+            rounded % 1.0 == 0.0 -> "${rounded.toInt()}"
+            (rounded * 10.0) % 1.0 == 0.0 -> String.format(java.util.Locale.US, "%.1f", rounded)
+            else -> String.format(java.util.Locale.US, "%.2f", rounded)
+        }
     }
 
     /** Formats a kg value in the chosen display unit (no unit suffix), rounding lb to 0.5 and kg to 0.1. */
