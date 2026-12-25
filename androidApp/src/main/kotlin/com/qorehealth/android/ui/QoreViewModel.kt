@@ -184,6 +184,7 @@ class QoreViewModel(
     private val _hcPermStatuses = MutableStateFlow<List<HealthConnectMetricPermission>>(emptyList())
     private var lastAutoSyncEpochMs = 0L
     private val healthConnectStatus = healthConnectBridge.checkAvailability()
+    private val tutorialPrefs = appContext.getSharedPreferences("qore_tutorial_hints", Context.MODE_PRIVATE)
     private var updateDownloadJob: Job? = null
 
     private val activitiesFlow = healthRepo.observeActivities(includeDemo = false)
@@ -421,6 +422,7 @@ class QoreViewModel(
     }
 
     fun reopenOnboarding() {
+        tutorialPrefs.edit().clear().apply()
         viewModelScope.launch { prefsRepo.setOnboardingCompleted(false) }
     }
 
@@ -639,8 +641,35 @@ class QoreViewModel(
         }
     }
 
-    fun showToast(message: String, tone: ToastTone = ToastTone.INFO) {
-        _toast.value = QoreToastMessage(text = message, tone = tone)
+    fun showToast(
+        message: String,
+        tone: ToastTone = ToastTone.INFO,
+        durationMs: Long = 2_800L
+    ) {
+        _toast.value = QoreToastMessage(text = message, tone = tone, durationMs = durationMs)
+    }
+
+    /**
+     * Displays a concise, one-time Material 3 Expressive tip the first time
+     * a user opens a core screen after onboarding. Never interrupts active feedback toasts.
+     */
+    fun maybeShowTutorialHint(route: String) {
+        if (_toast.value != null) return
+        val hintText = when (route) {
+            "home" -> "Tap the round button on the bottom-right to switch pages."
+            "activity" -> "Tap + on the bottom-left to log a workout or add steps."
+            "workouts" -> "Tap muscles on the body map to build a session, or pick a routine."
+            "gym_session" -> "Check off a set to start the rest timer automatically."
+            "active_workout" -> "Hold Stop to finish safely, or lock controls for your pocket."
+            "sleep" -> "Connect a device or sync Health Connect to view sleep trends."
+            "device" -> "Tap Scan to discover nearby bands, watches, or rings."
+            "more" -> "Manage Health Connect, reminders, and in-app updates here."
+            else -> return
+        }
+        val key = "seen_$route"
+        if (tutorialPrefs.getBoolean(key, false)) return
+        tutorialPrefs.edit().putBoolean(key, true).apply()
+        showToast(hintText, ToastTone.INFO, durationMs = 4_200L)
     }
 
     fun clearToast() {

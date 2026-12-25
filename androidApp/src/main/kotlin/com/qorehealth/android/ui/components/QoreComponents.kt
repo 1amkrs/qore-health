@@ -151,7 +151,8 @@ enum class ToastTone {
 data class QoreToastMessage(
     val id: Long = System.nanoTime(),
     val text: String,
-    val tone: ToastTone = ToastTone.INFO
+    val tone: ToastTone = ToastTone.INFO,
+    val durationMs: Long = 2_800L
 )
 
 /**

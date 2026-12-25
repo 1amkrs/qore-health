@@ -133,6 +133,14 @@ fun QoreAppRoot(
         navMenuExpanded = false
     }
 
+    LaunchedEffect(state.onboardingCompleted, currentRoute) {
+        val route = currentRoute ?: return@LaunchedEffect
+        if (state.onboardingCompleted) {
+            delay(450L)
+            viewModel.maybeShowTutorialHint(route)
+        }
+    }
+
     LaunchedEffect(state.onboardingCompleted, liveWorkout.phase) {
         if (state.onboardingCompleted && liveWorkout.phase == LiveWorkoutPhase.SUMMARY && currentRoute != ROUTE_WORKOUT_SUMMARY) {
             navController.navigate(ROUTE_WORKOUT_SUMMARY) {
@@ -163,8 +171,9 @@ fun QoreAppRoot(
     }
 
     LaunchedEffect(state.toast?.id) {
-        if (state.toast != null) {
-            delay(2_800L)
+        val toast = state.toast
+        if (toast != null) {
+            delay(toast.durationMs)
             viewModel.clearToast()
         }
     }

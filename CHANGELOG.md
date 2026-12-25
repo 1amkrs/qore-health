@@ -9,6 +9,7 @@
 - **Live Strength Session & Auto Rest Timer (`GymSessionScreen`):** Elapsed monotonic timer, exercise strip, same-muscle Swap modal, last performed sets line, set type cycling (`Working`, `Warm-up`, `Drop`, `Failure`), weight/rep steppers, live Epley 1RM PR detection, automatic vibrating rest timer countdown (`-15s`/`+15s`/`60s`/`90s`/`120s`/`Skip`), crash-safe draft recovery, and active mini-pill across tabs.
 - **Routines & Weekly Planner:** Starter templates (`Push`, `Pull`, `Legs`, `Full Body`), custom routine builder, delete support, and `Mon`..`Sun` weekly plan assignment.
 - **Offline Exercise Library & Progress History:** ~50 built-in exercises across all 11 muscle groups with search, muscle filters, favourites, custom exercises, form cues, Epley 1RM stats, 10-week consistency heatmap, and detailed session breakdown sheets backed by SQLDelight `v3` migration (`2.sqm`).
+- **One-Time Tutorial Toasts:** Concise M3 Expressive floating pill tips shown once per core screen on first visit (`Home`, `Activity`, `Workouts`, `Gym Session`, `Active Workout`, `Sleep`, `Device`, `Settings`), lingering slightly longer (`4.2s`) and resetting when replaying onboarding.
 
 ## v0.4.0 (2026-12-25)
 
