@@ -1,9 +1,33 @@
 package com.qorehealth.android.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.qorehealth.android.data.BackupZipHelper
+import com.qorehealth.android.ui.components.ExerciseArtCanvas
+import com.qorehealth.core.domain.model.BodyMeasureEntry
+import com.qorehealth.core.domain.model.CircuitDef
+import com.qorehealth.core.domain.model.CustomPlace
+import com.qorehealth.core.domain.model.EffortScale
+import com.qorehealth.core.domain.model.ExerciseNoteMedia
+import com.qorehealth.core.domain.model.FullBackupBundle
+import com.qorehealth.core.domain.model.GymPassEntry
+import com.qorehealth.core.domain.model.JournalEntry
+import com.qorehealth.core.domain.model.MealSlot
+import com.qorehealth.core.domain.model.NutritionFoodLog
+import com.qorehealth.core.domain.model.ProgramTemplate
+import com.qorehealth.core.domain.model.ProgressPhotoEntry
+import com.qorehealth.core.domain.model.RecoverySessionRecord
+import com.qorehealth.core.domain.model.SupplementDef
+import com.qorehealth.core.domain.usecase.GymAwardsEngine
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,10 +170,67 @@ fun WorkoutsScreen(
     onSaveRoutine: (RoutineDef) -> Unit,
     onDeleteRoutine: (String) -> Unit,
     onDeleteGymSession: (String) -> Unit = {},
-    onSetWeeklyPlanDay: (DayOfWeek, String?) -> Unit
+    onSetWeeklyPlanDay: (DayOfWeek, String?) -> Unit,
+    // Expanded GymMane-inspired feature set (all clean-room M3 Expressive)
+    customPlaces: List<CustomPlace> = emptyList(),
+    activePlaceId: String? = null,
+    noteMediaMap: Map<String, ExerciseNoteMedia> = emptyMap(),
+    circuits: List<CircuitDef> = emptyList(),
+    recoverySessions: List<RecoverySessionRecord> = emptyList(),
+    bodyMeasures: List<BodyMeasureEntry> = emptyList(),
+    progressPhotos: List<ProgressPhotoEntry> = emptyList(),
+    journalEntries: List<JournalEntry> = emptyList(),
+    gymPasses: List<GymPassEntry> = emptyList(),
+    foodLogs: List<NutritionFoodLog> = emptyList(),
+    waterMl: Int = 0,
+    supplements: List<SupplementDef> = emptyList(),
+    effortScale: EffortScale = EffortScale.RPE,
+    deloadPercent: Int = 0,
+    voiceCoachEnabled: Boolean = false,
+    restSoundUri: String? = null,
+    nutritionEnabled: Boolean = false,
+    fastingStartMs: Long? = null,
+    onImportProgram: (ProgramTemplate) -> Unit = {},
+    onSetActivePlaceId: (String?) -> Unit = {},
+    onSavePlace: (CustomPlace) -> Unit = {},
+    onDeletePlace: (String) -> Unit = {},
+    onSaveNoteMedia: (ExerciseNoteMedia) -> Unit = {},
+    onSaveCircuit: (CircuitDef) -> Unit = {},
+    onDeleteCircuit: (String) -> Unit = {},
+    onSaveRecovery: (RecoverySessionRecord) -> Unit = {},
+    onSaveBodyMeasure: (BodyMeasureEntry) -> Unit = {},
+    onDeleteBodyMeasure: (String) -> Unit = {},
+    onSaveProgressPhoto: (ProgressPhotoEntry) -> Unit = {},
+    onDeleteProgressPhoto: (String) -> Unit = {},
+    onSaveJournal: (JournalEntry) -> Unit = {},
+    onDeleteJournal: (String) -> Unit = {},
+    onSaveGymPass: (GymPassEntry) -> Unit = {},
+    onDeleteGymPass: (String) -> Unit = {},
+    onSetEffortScale: (EffortScale) -> Unit = {},
+    onSetDeloadPercent: (Int) -> Unit = {},
+    onSetVoiceCoach: (Boolean) -> Unit = {},
+    onSetRestSoundUri: (String?) -> Unit = {},
+    onAddFood: (String, MealSlot, Int, Double, Double, Double) -> Unit = { _, _, _, _, _, _ -> },
+    onDeleteFood: (String) -> Unit = {},
+    onAddWater: (Int) -> Unit = {},
+    onSaveSupplement: (SupplementDef) -> Unit = {},
+    onToggleSupplement: (SupplementDef) -> Unit = {},
+    onDeleteSupplement: (String) -> Unit = {},
+    onSetFastingStart: (Long?) -> Unit = {},
+    onParseMealText: (String, MealSlot) -> Unit = { _, _ -> },
+    onBuildBackup: suspend () -> FullBackupBundle = { FullBackupBundle(exportedAtEpochMs = 0L, healthBundleJson = "{}") },
+    onRestoreZip: (android.net.Uri) -> Unit = {},
+    onImportSessions: (List<GymSessionRecord>) -> Unit = {},
+    onShowToast: (String) -> Unit = {}
 ) {
     val colors = QoreTheme.colors
     var selectedTab by remember { mutableIntStateOf(0) } // 0 Train, 1 Routines, 2 Exercises, 3 History
+    var showToolsHub by remember { mutableStateOf(false) }
+    var activeTool by remember { mutableStateOf<WorkoutToolDest?>(null) }
+    val activePlace = remember(customPlaces, activePlaceId) { customPlaces.firstOrNull { it.id == activePlaceId } }
+    val plannedRestDays = remember(weeklyPlan) {
+        GymMath.orderedWeekDays.filter { day -> weeklyPlan.firstOrNull { it.dayOfWeek == day }?.routineId == null }.toSet()
+    }
     var selectedMuscles by remember { mutableStateOf(emptySet<MuscleGroup>()) }
     var showHeatMap by remember { mutableStateOf(false) }
     var showCardioSheet by remember { mutableStateOf(false) }
@@ -207,6 +288,20 @@ fun WorkoutsScreen(
                                 Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = colors.onCardMint, modifier = Modifier.size(14.dp))
                                 Text("${progress.streakDays}d", style = MaterialTheme.typography.labelMedium, color = colors.onCardMint)
                             }
+                        }
+                    }
+                    Surface(
+                        onClick = { showToolsHub = true },
+                        shape = ExpressiveShapes.Pill,
+                        color = colors.cardTintedLavender
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = colors.onCardLavender, modifier = Modifier.size(14.dp))
+                            Text("Tools", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.onCardLavender)
                         }
                     }
                     Surface(
@@ -433,6 +528,21 @@ fun WorkoutsScreen(
         val stats = remember(ex.id, gymSessions, weightUnit) { GymMath.computeExerciseStats(ex.id, gymSessions, weightUnit) }
         val points = remember(ex.id, gymSessions, weightUnit) { GymMath.computeExerciseHistoryPoints(ex.id, gymSessions, weightUnit) }
         val nextHint = remember(ex.id, gymSessions, weightUnit) { GymMath.suggestNextProgression(ex.id, gymSessions, weightUnit) }
+        val repPrs = remember(ex.id, gymSessions) { GymAwardsEngine.computeRepRangePrs(ex.id, gymSessions) }
+        val existingNote = noteMediaMap[ex.id]
+        var noteDraft by remember(ex.id, existingNote?.note) { mutableStateOf(existingNote?.note.orEmpty()) }
+        val exContext = LocalContext.current
+        val exScope = rememberCoroutineScope()
+        val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) {
+                exScope.launch {
+                    val saved = BackupZipHelper.copyMediaToAppStorage(exContext, uri, "exercises")
+                    if (saved != null) {
+                        onSaveNoteMedia(ExerciseNoteMedia(ex.id, noteDraft, saved, exContext.contentResolver.getType(uri)))
+                    }
+                }
+            }
+        }
         val isFav = ex.id in favouriteIds
         ModalBottomSheet(
             onDismissRequest = { inspectedExercise = null },
@@ -469,6 +579,63 @@ fun WorkoutsScreen(
                             contentDescription = "Favourite",
                             tint = if (isFav) colors.calorieAccent else colors.textSecondary
                         )
+                    }
+                }
+
+                ExerciseArtCanvas(
+                    exerciseName = ex.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                )
+
+                if (repPrs.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repPrs.forEach { pr ->
+                            Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedAmber) {
+                                Text(
+                                    "${pr.label}: ${GymMath.formatWeightWithUnit(pr.weightKg, weightUnit)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onCardAmber,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                QoreCard(containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 12.dp) {
+                    Text("Personal note & form media", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        placeholder = { Text("Pin height, cue, or setup note") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            onClick = { mediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                            shape = ExpressiveShapes.Pill,
+                            color = colors.surfaceContainer
+                        ) {
+                            Text(
+                                if (existingNote?.mediaPath != null) "Replace media" else "Attach media",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                        Surface(
+                            onClick = { onSaveNoteMedia(ExerciseNoteMedia(ex.id, noteDraft, existingNote?.mediaPath, existingNote?.mediaMimeType)) },
+                            shape = ExpressiveShapes.Pill,
+                            color = colors.accentPrimary
+                        ) {
+                            Text("Save note", style = MaterialTheme.typography.labelMedium, color = colors.onAccentPrimary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                        }
                     }
                 }
 
@@ -681,6 +848,121 @@ fun WorkoutsScreen(
             detail = workoutDetails[workout.id],
             onDismiss = { inspectedCardioWorkout = null }
         )
+    }
+
+    if (showToolsHub) {
+        ToolsHubModal(
+            nutritionEnabled = nutritionEnabled,
+            onSelect = { dest ->
+                showToolsHub = false
+                activeTool = dest
+            },
+            onDismiss = { showToolsHub = false }
+        )
+    }
+
+    when (activeTool) {
+        WorkoutToolDest.PROGRAMS -> ProgramTemplatesModal(
+            onImport = { tpl ->
+                onImportProgram(tpl)
+                activeTool = null
+            },
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.CALCULATORS -> CalculatorsModal(
+            unit = weightUnit,
+            activePlace = activePlace,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.PLACES -> CustomPlacesModal(
+            places = customPlaces,
+            activePlaceId = activePlaceId,
+            onSetActive = onSetActivePlaceId,
+            onSave = onSavePlace,
+            onDelete = onDeletePlace,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.CIRCUITS -> CircuitsModal(
+            circuits = circuits,
+            onSave = onSaveCircuit,
+            onDelete = onDeleteCircuit,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.RECOVERY -> RecoveryModal(
+            history = recoverySessions,
+            onComplete = onSaveRecovery,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.MEASURES -> BodyMeasuresModal(
+            entries = bodyMeasures,
+            onSave = onSaveBodyMeasure,
+            onDelete = onDeleteBodyMeasure,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.PHOTOS -> ProgressPhotosModal(
+            photos = progressPhotos,
+            onSave = onSaveProgressPhoto,
+            onDelete = onDeleteProgressPhoto,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.JOURNAL -> JournalModal(
+            entries = journalEntries,
+            onSave = onSaveJournal,
+            onDelete = onDeleteJournal,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.PASS -> GymPassModal(
+            passes = gymPasses,
+            onSave = onSaveGymPass,
+            onDelete = onDeleteGymPass,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.AWARDS -> AwardsRecapModal(
+            todayDate = todayDate,
+            unit = weightUnit,
+            gymSessions = gymSessions,
+            exercises = exercises,
+            streakDays = GymAwardsEngine.computeRestDayAwareStreak(gymSessions, todayDate, plannedRestDays),
+            bodyCount = bodyMeasures.size,
+            recoveryCount = recoverySessions.size,
+            journalCount = journalEntries.size,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.BACKUP -> BackupImportModal(
+            workoutDetails = workoutDetails,
+            onBuildBackup = onBuildBackup,
+            onRestoreZip = onRestoreZip,
+            onImportSessions = onImportSessions,
+            onShowToast = onShowToast,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.SETTINGS -> ProWorkoutPrefsModal(
+            effortScale = effortScale,
+            deloadPercent = deloadPercent,
+            voiceCoachEnabled = voiceCoachEnabled,
+            restSoundUri = restSoundUri,
+            onSetEffortScale = onSetEffortScale,
+            onSetDeloadPercent = onSetDeloadPercent,
+            onSetVoiceCoach = onSetVoiceCoach,
+            onSetRestSoundUri = onSetRestSoundUri,
+            onDismiss = { activeTool = null }
+        )
+        WorkoutToolDest.NUTRITION -> NutritionModal(
+            logs = foodLogs,
+            waterMl = waterMl,
+            supplements = supplements,
+            fastingStartMs = fastingStartMs,
+            onAddFood = onAddFood,
+            onDeleteFood = onDeleteFood,
+            onAddWater = onAddWater,
+            onSaveSupplement = onSaveSupplement,
+            onToggleSupplement = onToggleSupplement,
+            onDeleteSupplement = onDeleteSupplement,
+            onSetFastingStart = onSetFastingStart,
+            onParseMealText = onParseMealText,
+            onDismiss = { activeTool = null }
+        )
+        null -> Unit
     }
 }
 

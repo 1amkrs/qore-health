@@ -371,3 +371,209 @@ deleteAllGymSessions:
 DELETE FROM gym_session_detail;
 deleteAllGymMeta:
 DELETE FROM gym_meta;
+
+-- Expanded Gym / Tools / Body / Journal / Pass / Nutrition tables (v4)
+CREATE TABLE gym_place (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    allowed_equipment_json TEXT NOT NULL,
+    bar_weight_kg REAL NOT NULL,
+    plate_counts_json TEXT NOT NULL,
+    dumbbells_json TEXT NOT NULL
+);
+
+CREATE TABLE exercise_note_media (
+    exercise_id TEXT NOT NULL PRIMARY KEY,
+    note TEXT NOT NULL,
+    media_path TEXT,
+    media_mime_type TEXT
+);
+
+CREATE TABLE circuit_def (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    rounds INTEGER NOT NULL,
+    steps_json TEXT NOT NULL,
+    is_starter INTEGER NOT NULL
+);
+
+CREATE TABLE recovery_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    started_at_epoch_ms INTEGER NOT NULL,
+    duration_seconds INTEGER NOT NULL,
+    notes TEXT NOT NULL
+);
+
+CREATE TABLE body_measure (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_epoch_ms INTEGER NOT NULL,
+    measure_key TEXT NOT NULL,
+    val REAL NOT NULL,
+    left_val REAL,
+    right_val REAL,
+    diastolic_mmhg REAL,
+    pulse_bpm INTEGER,
+    note TEXT NOT NULL
+);
+
+CREATE TABLE progress_photo (
+    id TEXT NOT NULL PRIMARY KEY,
+    epoch_ms INTEGER NOT NULL,
+    file_path TEXT NOT NULL,
+    pose_label TEXT NOT NULL,
+    weight_kg REAL,
+    note TEXT NOT NULL
+);
+
+CREATE TABLE journal_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    epoch_ms INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    tags_json TEXT NOT NULL,
+    photo_path TEXT,
+    linked_session_id TEXT
+);
+
+CREATE TABLE gym_pass (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL,
+    format TEXT NOT NULL,
+    member_number TEXT NOT NULL,
+    photo_path TEXT,
+    color_index INTEGER NOT NULL
+);
+
+CREATE TABLE nutrition_food_log (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_iso TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    name TEXT NOT NULL,
+    calories_kcal INTEGER NOT NULL,
+    protein_grams REAL NOT NULL,
+    carbs_grams REAL NOT NULL,
+    fat_grams REAL NOT NULL,
+    servings REAL NOT NULL
+);
+
+CREATE TABLE nutrition_water_log (
+    date_iso TEXT NOT NULL PRIMARY KEY,
+    water_ml INTEGER NOT NULL
+);
+
+CREATE TABLE supplement_def (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    dose_label TEXT NOT NULL,
+    stock_count INTEGER NOT NULL,
+    taken_today INTEGER NOT NULL
+);
+
+selectGymPlaces:
+SELECT * FROM gym_place ORDER BY name ASC;
+upsertGymPlace:
+INSERT OR REPLACE INTO gym_place(id, name, allowed_equipment_json, bar_weight_kg, plate_counts_json, dumbbells_json)
+VALUES (?, ?, ?, ?, ?, ?);
+deleteGymPlaceById:
+DELETE FROM gym_place WHERE id = ?;
+
+selectAllExerciseNoteMedia:
+SELECT * FROM exercise_note_media;
+upsertExerciseNoteMedia:
+INSERT OR REPLACE INTO exercise_note_media(exercise_id, note, media_path, media_mime_type)
+VALUES (?, ?, ?, ?);
+
+selectCircuits:
+SELECT * FROM circuit_def ORDER BY is_starter DESC, name ASC;
+upsertCircuit:
+INSERT OR REPLACE INTO circuit_def(id, name, rounds, steps_json, is_starter)
+VALUES (?, ?, ?, ?, ?);
+deleteCircuitById:
+DELETE FROM circuit_def WHERE id = ?;
+
+selectRecoverySessions:
+SELECT * FROM recovery_session ORDER BY started_at_epoch_ms DESC;
+upsertRecoverySession:
+INSERT OR REPLACE INTO recovery_session(id, kind, title, started_at_epoch_ms, duration_seconds, notes)
+VALUES (?, ?, ?, ?, ?, ?);
+deleteRecoverySessionById:
+DELETE FROM recovery_session WHERE id = ?;
+
+selectBodyMeasures:
+SELECT * FROM body_measure ORDER BY date_epoch_ms DESC;
+upsertBodyMeasure:
+INSERT OR REPLACE INTO body_measure(id, date_epoch_ms, measure_key, val, left_val, right_val, diastolic_mmhg, pulse_bpm, note)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+deleteBodyMeasureById:
+DELETE FROM body_measure WHERE id = ?;
+
+selectProgressPhotos:
+SELECT * FROM progress_photo ORDER BY epoch_ms DESC;
+upsertProgressPhoto:
+INSERT OR REPLACE INTO progress_photo(id, epoch_ms, file_path, pose_label, weight_kg, note)
+VALUES (?, ?, ?, ?, ?, ?);
+deleteProgressPhotoById:
+DELETE FROM progress_photo WHERE id = ?;
+
+selectJournalEntries:
+SELECT * FROM journal_entry ORDER BY epoch_ms DESC;
+upsertJournalEntry:
+INSERT OR REPLACE INTO journal_entry(id, epoch_ms, title, body, tags_json, photo_path, linked_session_id)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+deleteJournalEntryById:
+DELETE FROM journal_entry WHERE id = ?;
+
+selectGymPasses:
+SELECT * FROM gym_pass ORDER BY name ASC;
+upsertGymPass:
+INSERT OR REPLACE INTO gym_pass(id, name, code, format, member_number, photo_path, color_index)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+deleteGymPassById:
+DELETE FROM gym_pass WHERE id = ?;
+
+selectFoodLogsForDate:
+SELECT * FROM nutrition_food_log WHERE date_iso = ? ORDER BY id ASC;
+upsertFoodLog:
+INSERT OR REPLACE INTO nutrition_food_log(id, date_iso, slot, name, calories_kcal, protein_grams, carbs_grams, fat_grams, servings)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+deleteFoodLogById:
+DELETE FROM nutrition_food_log WHERE id = ?;
+
+selectWaterForDate:
+SELECT water_ml FROM nutrition_water_log WHERE date_iso = ? LIMIT 1;
+upsertWaterForDate:
+INSERT OR REPLACE INTO nutrition_water_log(date_iso, water_ml) VALUES (?, ?);
+
+selectSupplements:
+SELECT * FROM supplement_def ORDER BY name ASC;
+upsertSupplement:
+INSERT OR REPLACE INTO supplement_def(id, name, dose_label, stock_count, taken_today)
+VALUES (?, ?, ?, ?, ?);
+deleteSupplementById:
+DELETE FROM supplement_def WHERE id = ?;
+
+deleteAllGymExtras:
+DELETE FROM gym_place;
+deleteAllExerciseNoteMedia:
+DELETE FROM exercise_note_media;
+deleteAllCircuits:
+DELETE FROM circuit_def;
+deleteAllRecoverySessions:
+DELETE FROM recovery_session;
+deleteAllBodyMeasures:
+DELETE FROM body_measure;
+deleteAllProgressPhotos:
+DELETE FROM progress_photo;
+deleteAllJournalEntries:
+DELETE FROM journal_entry;
+deleteAllGymPasses:
+DELETE FROM gym_pass;
+deleteAllFoodLogs:
+DELETE FROM nutrition_food_log;
+deleteAllWaterLogs:
+DELETE FROM nutrition_water_log;
+deleteAllSupplements:
+DELETE FROM supplement_def;

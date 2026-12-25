@@ -41,3 +41,6 @@ notifications.jsonl
 tools/ble_probe/.venv/
 **/__pycache__/
 *.py[cod]
+
+# Local reference archive (never commit)
+GymMane-main.zip

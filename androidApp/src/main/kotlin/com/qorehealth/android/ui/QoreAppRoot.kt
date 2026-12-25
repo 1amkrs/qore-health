@@ -125,6 +125,24 @@ fun QoreAppRoot(
     val weightUnit by viewModel.weightUnit.collectAsStateWithLifecycle()
     val equipmentPlace by viewModel.equipmentPlace.collectAsStateWithLifecycle()
     val scheduleMode by viewModel.trainingScheduleMode.collectAsStateWithLifecycle()
+    val customPlaces by viewModel.customPlaces.collectAsStateWithLifecycle()
+    val activePlaceId by viewModel.activePlaceId.collectAsStateWithLifecycle()
+    val noteMediaMap by viewModel.exerciseNoteMedia.collectAsStateWithLifecycle()
+    val circuits by viewModel.circuits.collectAsStateWithLifecycle()
+    val recoverySessions by viewModel.recoverySessions.collectAsStateWithLifecycle()
+    val bodyMeasures by viewModel.bodyMeasures.collectAsStateWithLifecycle()
+    val progressPhotos by viewModel.progressPhotos.collectAsStateWithLifecycle()
+    val journalEntries by viewModel.journalEntries.collectAsStateWithLifecycle()
+    val gymPasses by viewModel.gymPasses.collectAsStateWithLifecycle()
+    val foodLogs by viewModel.todayFoodLogs.collectAsStateWithLifecycle()
+    val waterMl by viewModel.todayWaterMl.collectAsStateWithLifecycle()
+    val supplements by viewModel.supplements.collectAsStateWithLifecycle()
+    val effortScale by viewModel.effortScale.collectAsStateWithLifecycle()
+    val deloadPercent by viewModel.deloadPercent.collectAsStateWithLifecycle()
+    val voiceCoachEnabled by viewModel.voiceCoachEnabled.collectAsStateWithLifecycle()
+    val restSoundUri by viewModel.restSoundUri.collectAsStateWithLifecycle()
+    val nutritionEnabled by viewModel.nutritionEnabled.collectAsStateWithLifecycle()
+    val fastingStartMs by viewModel.fastingStartMs.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -336,13 +354,65 @@ fun QoreAppRoot(
                                     onSaveRoutine = viewModel::saveRoutine,
                                     onDeleteRoutine = viewModel::deleteRoutine,
                                     onDeleteGymSession = viewModel::deleteGymSession,
-                                    onSetWeeklyPlanDay = viewModel::setWeeklyPlanDay
+                                    onSetWeeklyPlanDay = viewModel::setWeeklyPlanDay,
+                                    customPlaces = customPlaces,
+                                    activePlaceId = activePlaceId,
+                                    noteMediaMap = noteMediaMap,
+                                    circuits = circuits,
+                                    recoverySessions = recoverySessions,
+                                    bodyMeasures = bodyMeasures,
+                                    progressPhotos = progressPhotos,
+                                    journalEntries = journalEntries,
+                                    gymPasses = gymPasses,
+                                    foodLogs = foodLogs,
+                                    waterMl = waterMl,
+                                    supplements = supplements,
+                                    effortScale = effortScale,
+                                    deloadPercent = deloadPercent,
+                                    voiceCoachEnabled = voiceCoachEnabled,
+                                    restSoundUri = restSoundUri,
+                                    nutritionEnabled = nutritionEnabled,
+                                    fastingStartMs = fastingStartMs,
+                                    onImportProgram = viewModel::importProgramTemplate,
+                                    onSetActivePlaceId = viewModel::setActivePlaceId,
+                                    onSavePlace = viewModel::saveCustomPlace,
+                                    onDeletePlace = viewModel::deleteCustomPlace,
+                                    onSaveNoteMedia = viewModel::saveExerciseNoteMedia,
+                                    onSaveCircuit = viewModel::saveCircuit,
+                                    onDeleteCircuit = viewModel::deleteCircuit,
+                                    onSaveRecovery = viewModel::saveRecoverySession,
+                                    onSaveBodyMeasure = viewModel::saveBodyMeasure,
+                                    onDeleteBodyMeasure = viewModel::deleteBodyMeasure,
+                                    onSaveProgressPhoto = viewModel::saveProgressPhoto,
+                                    onDeleteProgressPhoto = viewModel::deleteProgressPhoto,
+                                    onSaveJournal = viewModel::saveJournalEntry,
+                                    onDeleteJournal = viewModel::deleteJournalEntry,
+                                    onSaveGymPass = viewModel::saveGymPass,
+                                    onDeleteGymPass = viewModel::deleteGymPass,
+                                    onSetEffortScale = viewModel::setEffortScale,
+                                    onSetDeloadPercent = viewModel::setDeloadPercent,
+                                    onSetVoiceCoach = viewModel::setVoiceCoachEnabled,
+                                    onSetRestSoundUri = viewModel::setRestSoundUri,
+                                    onAddFood = viewModel::addFoodLog,
+                                    onDeleteFood = viewModel::deleteFoodLog,
+                                    onAddWater = viewModel::addWaterMl,
+                                    onSaveSupplement = viewModel::saveSupplement,
+                                    onToggleSupplement = viewModel::toggleSupplementTaken,
+                                    onDeleteSupplement = viewModel::deleteSupplement,
+                                    onSetFastingStart = viewModel::setFastingStartMs,
+                                    onParseMealText = viewModel::parseAndAddMealText,
+                                    onBuildBackup = viewModel::buildFullBackupBundle,
+                                    onRestoreZip = viewModel::restoreFullBackup,
+                                    onImportSessions = viewModel::importParsedSessions,
+                                    onShowToast = viewModel::notifyMessage
                                 )
                             }
                             composable(ROUTE_GYM_SESSION) {
                                 GymSessionScreen(
                                     state = liveGym,
                                     weightUnit = weightUnit,
+                                    effortScale = effortScale,
+                                    noteMediaMap = noteMediaMap,
                                     allExercises = allExercises,
                                     history = gymSessions,
                                     onMinimize = { navController.popBackStack() },
@@ -429,12 +499,14 @@ fun QoreAppRoot(
                                     state = state,
                                     weightUnit = weightUnit,
                                     equipmentPlace = equipmentPlace,
+                                    nutritionEnabled = nutritionEnabled,
                                     bottomContentPadding = tabBottomPadding,
                                     onNavigateHeart = { navController.navigate(ROUTE_HEART_HEALTH) },
                                     onToggleDynamicColor = viewModel::setDynamicColorEnabled,
                                     onSelectTheme = viewModel::setThemeMode,
                                     onSetWeightUnit = viewModel::setWeightUnit,
                                     onSetEquipmentPlace = viewModel::setEquipmentPlace,
+                                    onToggleNutrition = viewModel::setNutritionEnabled,
                                     onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                                     onUpdateGoals = viewModel::updateGoals,
                                     onUpdateReminders = viewModel::updateReminderPrefs,

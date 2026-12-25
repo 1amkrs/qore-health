@@ -1,0 +1,98 @@
+CREATE TABLE IF NOT EXISTS gym_place (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    allowed_equipment_json TEXT NOT NULL,
+    bar_weight_kg REAL NOT NULL,
+    plate_counts_json TEXT NOT NULL,
+    dumbbells_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS exercise_note_media (
+    exercise_id TEXT NOT NULL PRIMARY KEY,
+    note TEXT NOT NULL,
+    media_path TEXT,
+    media_mime_type TEXT
+);
+
+CREATE TABLE IF NOT EXISTS circuit_def (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    rounds INTEGER NOT NULL,
+    steps_json TEXT NOT NULL,
+    is_starter INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recovery_session (
+    id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    started_at_epoch_ms INTEGER NOT NULL,
+    duration_seconds INTEGER NOT NULL,
+    notes TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS body_measure (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_epoch_ms INTEGER NOT NULL,
+    measure_key TEXT NOT NULL,
+    val REAL NOT NULL,
+    left_val REAL,
+    right_val REAL,
+    diastolic_mmhg REAL,
+    pulse_bpm INTEGER,
+    note TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS progress_photo (
+    id TEXT NOT NULL PRIMARY KEY,
+    epoch_ms INTEGER NOT NULL,
+    file_path TEXT NOT NULL,
+    pose_label TEXT NOT NULL,
+    weight_kg REAL,
+    note TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS journal_entry (
+    id TEXT NOT NULL PRIMARY KEY,
+    epoch_ms INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    tags_json TEXT NOT NULL,
+    photo_path TEXT,
+    linked_session_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS gym_pass (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL,
+    format TEXT NOT NULL,
+    member_number TEXT NOT NULL,
+    photo_path TEXT,
+    color_index INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS nutrition_food_log (
+    id TEXT NOT NULL PRIMARY KEY,
+    date_iso TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    name TEXT NOT NULL,
+    calories_kcal INTEGER NOT NULL,
+    protein_grams REAL NOT NULL,
+    carbs_grams REAL NOT NULL,
+    fat_grams REAL NOT NULL,
+    servings REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS nutrition_water_log (
+    date_iso TEXT NOT NULL PRIMARY KEY,
+    water_ml INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS supplement_def (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    dose_label TEXT NOT NULL,
+    stock_count INTEGER NOT NULL,
+    taken_today INTEGER NOT NULL
+);

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
+import com.qorehealth.android.data.BackupZipHelper
+import com.qorehealth.android.data.GymExtrasPrefs
 import com.qorehealth.android.data.HealthConnectAvailability
 import com.qorehealth.android.data.HealthConnectBridge
 import com.qorehealth.android.data.ReminderScheduler
@@ -14,14 +16,31 @@ import com.qorehealth.android.widget.QoreWidgetProvider
 import com.qorehealth.android.workout.ExerciseAssetLoader
 import com.qorehealth.android.workout.LiveGymController
 import com.qorehealth.android.workout.LiveWorkoutController
+import com.qorehealth.core.data.SqlDelightGymExtrasRepository
 import com.qorehealth.core.data.SqlDelightGymRepository
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.BodyMeasureEntry
 import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.CircuitDef
+import com.qorehealth.core.domain.model.CustomPlace
 import com.qorehealth.core.domain.model.DataSource
+import com.qorehealth.core.domain.model.EffortScale
 import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.EquipmentType
 import com.qorehealth.core.domain.model.ExerciseDef
+import com.qorehealth.core.domain.model.ExerciseNoteMedia
+import com.qorehealth.core.domain.model.FullBackupBundle
+import com.qorehealth.core.domain.model.GymPassEntry
 import com.qorehealth.core.domain.model.GymSessionRecord
+import com.qorehealth.core.domain.model.JournalEntry
+import com.qorehealth.core.domain.model.MealSlot
+import com.qorehealth.core.domain.model.NutritionFoodLog
+import com.qorehealth.core.domain.model.ProgramTemplate
+import com.qorehealth.core.domain.model.ProgressPhotoEntry
+import com.qorehealth.core.domain.model.RecoverySessionRecord
+import com.qorehealth.core.domain.model.SupplementDef
+import com.qorehealth.core.domain.usecase.GymBackupAndImport
+import com.qorehealth.core.domain.usecase.GymProgramsCatalog
 import com.qorehealth.core.domain.model.HealthConnectMetricPermission
 import com.qorehealth.core.domain.model.HealthConnectSourceSummary
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
@@ -137,6 +156,8 @@ class QoreViewModel(
     private val appContext: Context,
     private val healthRepo: HealthRepository,
     private val gymRepo: SqlDelightGymRepository,
+    private val gymExtrasRepo: SqlDelightGymExtrasRepository,
+    private val gymExtrasPrefs: GymExtrasPrefs,
     private val prefsRepo: AppPreferencesRepository,
     private val bleTransport: BleDeviceTransport,
     private val protocolDecoder: QoreProtocolDecoder,
@@ -180,9 +201,52 @@ class QoreViewModel(
     val trainingScheduleMode: StateFlow<TrainingScheduleMode> = prefsRepo.trainingScheduleMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TrainingScheduleMode.FIXED_WEEK)
 
+    val customPlaces: StateFlow<List<CustomPlace>> = gymExtrasRepo.observePlaces()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val exerciseNoteMedia: StateFlow<Map<String, ExerciseNoteMedia>> = gymExtrasRepo.observeNoteMediaMap()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyMap())
+
+    val circuits: StateFlow<List<CircuitDef>> = gymExtrasRepo.observeCircuits()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val recoverySessions: StateFlow<List<RecoverySessionRecord>> = gymExtrasRepo.observeRecoverySessions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val bodyMeasures: StateFlow<List<BodyMeasureEntry>> = gymExtrasRepo.observeBodyMeasures()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val progressPhotos: StateFlow<List<ProgressPhotoEntry>> = gymExtrasRepo.observeProgressPhotos()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val journalEntries: StateFlow<List<JournalEntry>> = gymExtrasRepo.observeJournalEntries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val gymPasses: StateFlow<List<GymPassEntry>> = gymExtrasRepo.observeGymPasses()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val supplements: StateFlow<List<SupplementDef>> = gymExtrasRepo.observeSupplements()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val effortScale: StateFlow<EffortScale> = gymExtrasPrefs.effortScale
+    val deloadPercent: StateFlow<Int> = gymExtrasPrefs.deloadPercent
+    val voiceCoachEnabled: StateFlow<Boolean> = gymExtrasPrefs.voiceCoachEnabled
+    val restSoundUri: StateFlow<String?> = gymExtrasPrefs.restSoundUri
+    val activePlaceId: StateFlow<String?> = gymExtrasPrefs.activePlaceId
+    val nutritionEnabled: StateFlow<Boolean> = gymExtrasPrefs.nutritionEnabled
+    val fastingStartMs: StateFlow<Long?> = gymExtrasPrefs.fastingStartMs
+
     private val _todayDate = MutableStateFlow(
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
     )
+
+    val todayFoodLogs: StateFlow<List<NutritionFoodLog>> = _todayDate.flatMapLatest { date ->
+        gymExtrasRepo.observeFoodLogs(date.toString())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val todayWaterMl: StateFlow<Int> = _todayDate.flatMapLatest { date ->
+        gymExtrasRepo.observeWaterMl(date.toString())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), 0)
     private val _selectedDate = MutableStateFlow(_todayDate.value)
     private val _activityRange = MutableStateFlow(TimeRange.DAY)
     private val _heartRange = MutableStateFlow(TimeRange.DAY)
@@ -378,6 +442,7 @@ class QoreViewModel(
             healthRepo.deleteDemoFixtures()
             prefsRepo.setDemoModeEnabled(false)
             gymRepo.ensureStarterRoutinesSeeded()
+            gymExtrasRepo.ensureStarterCircuitsSeeded()
             gymRepo.setBundledLibrary(ExerciseAssetLoader.loadBundledExercises(appContext))
             refreshRecordCount()
             refreshHealthConnectOnResume(forceCheck = true)
@@ -652,7 +717,9 @@ class QoreViewModel(
         viewModelScope.launch {
             healthRepo.deleteAllHealthData()
             gymRepo.deleteAllGymData()
+            gymExtrasRepo.deleteAllExtras()
             gymRepo.ensureStarterRoutinesSeeded()
+            gymExtrasRepo.ensureStarterCircuitsSeeded()
             refreshRecordCount()
             QoreWidgetProvider.refreshAll(appContext)
             showToast("All data deleted", ToastTone.SUCCESS)
@@ -964,6 +1031,238 @@ class QoreViewModel(
 
     fun setWeeklyPlanDay(day: DayOfWeek, routineId: String?) {
         viewModelScope.launch { gymRepo.setWeeklyPlanDay(day, routineId) }
+    }
+
+    // --- Expanded Workouts (Places, Templates, Notes, Circuits, Recovery, Body, Photos, Journal, Pass, Nutrition, Backup/Import) ---
+    fun setEffortScale(scale: EffortScale) = gymExtrasPrefs.setEffortScale(scale)
+    fun setDeloadPercent(percent: Int) = gymExtrasPrefs.setDeloadPercent(percent)
+    fun setVoiceCoachEnabled(enabled: Boolean) = gymExtrasPrefs.setVoiceCoachEnabled(enabled)
+    fun setRestSoundUri(uri: String?) = gymExtrasPrefs.setRestSoundUri(uri)
+    fun setActivePlaceId(id: String?) = gymExtrasPrefs.setActivePlaceId(id)
+    fun setNutritionEnabled(enabled: Boolean) = gymExtrasPrefs.setNutritionEnabled(enabled)
+    fun setFastingStartMs(epochMs: Long?) = gymExtrasPrefs.setFastingStartMs(epochMs)
+
+    fun importProgramTemplate(template: ProgramTemplate) {
+        viewModelScope.launch {
+            val routines = GymProgramsCatalog.toRoutines(template)
+            routines.forEach { gymRepo.upsertRoutine(it) }
+            showToast("Added ${routines.size} routines from ${template.name}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun saveCustomPlace(place: CustomPlace) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertPlace(place)
+            showToast("Saved place ${place.name}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteCustomPlace(id: String) {
+        viewModelScope.launch {
+            gymExtrasRepo.deletePlace(id)
+            if (gymExtrasPrefs.activePlaceId.value == id) gymExtrasPrefs.setActivePlaceId(null)
+            showToast("Place deleted", ToastTone.INFO)
+        }
+    }
+
+    fun saveExerciseNoteMedia(entry: ExerciseNoteMedia) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertNoteMedia(entry)
+            showToast("Exercise note saved", ToastTone.SUCCESS)
+        }
+    }
+
+    fun saveCircuit(circuit: CircuitDef) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertCircuit(circuit)
+            showToast("Saved circuit ${circuit.name}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteCircuit(id: String) {
+        viewModelScope.launch {
+            gymExtrasRepo.deleteCircuit(id)
+            showToast("Circuit deleted", ToastTone.INFO)
+        }
+    }
+
+    fun saveRecoverySession(rec: RecoverySessionRecord) {
+        viewModelScope.launch {
+            gymExtrasRepo.saveRecoverySession(rec)
+            showToast("Logged ${rec.title}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun saveBodyMeasure(entry: BodyMeasureEntry) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertBodyMeasure(entry)
+            showToast("Logged ${entry.key.displayName}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteBodyMeasure(id: String) {
+        viewModelScope.launch {
+            gymExtrasRepo.deleteBodyMeasure(id)
+            showToast("Entry deleted", ToastTone.INFO)
+        }
+    }
+
+    fun saveProgressPhoto(entry: ProgressPhotoEntry) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertProgressPhoto(entry)
+            showToast("Progress photo saved", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteProgressPhoto(id: String) {
+        viewModelScope.launch {
+            gymExtrasRepo.deleteProgressPhoto(id)
+            showToast("Photo deleted", ToastTone.INFO)
+        }
+    }
+
+    fun saveJournalEntry(entry: JournalEntry) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertJournalEntry(entry)
+            showToast("Journal entry saved", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteJournalEntry(id: String) {
+        viewModelScope.launch {
+            gymExtrasRepo.deleteJournalEntry(id)
+            showToast("Journal entry deleted", ToastTone.INFO)
+        }
+    }
+
+    fun saveGymPass(pass: GymPassEntry) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertGymPass(pass)
+            showToast("Saved pass ${pass.name}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteGymPass(id: String) {
+        viewModelScope.launch {
+            gymExtrasRepo.deleteGymPass(id)
+            showToast("Pass removed", ToastTone.INFO)
+        }
+    }
+
+    fun addFoodLog(name: String, slot: MealSlot, kcal: Int, protein: Double, carbs: Double, fat: Double) {
+        viewModelScope.launch {
+            gymExtrasRepo.upsertFoodLog(
+                NutritionFoodLog(
+                    id = "food-${System.currentTimeMillis()}-${(0..999).random()}",
+                    dateIso = _todayDate.value.toString(),
+                    slot = slot,
+                    name = name,
+                    caloriesKcal = kcal.coerceAtLeast(0),
+                    proteinGrams = protein.coerceAtLeast(0.0),
+                    carbsGrams = carbs.coerceAtLeast(0.0),
+                    fatGrams = fat.coerceAtLeast(0.0)
+                )
+            )
+            showToast("Logged $name", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteFoodLog(id: String) {
+        viewModelScope.launch { gymExtrasRepo.deleteFoodLog(id) }
+    }
+
+    fun addWaterMl(deltaMl: Int) {
+        viewModelScope.launch { gymExtrasRepo.addWaterMl(_todayDate.value.toString(), deltaMl) }
+    }
+
+    fun saveSupplement(supp: SupplementDef) {
+        viewModelScope.launch { gymExtrasRepo.upsertSupplement(supp) }
+    }
+
+    fun toggleSupplementTaken(supp: SupplementDef) {
+        viewModelScope.launch {
+            val nextTaken = !supp.takenToday
+            val nextStock = if (nextTaken) (supp.stockCount - 1).coerceAtLeast(0) else supp.stockCount + 1
+            gymExtrasRepo.upsertSupplement(supp.copy(takenToday = nextTaken, stockCount = nextStock))
+        }
+    }
+
+    fun deleteSupplement(id: String) {
+        viewModelScope.launch { gymExtrasRepo.deleteSupplement(id) }
+    }
+
+    fun parseAndAddMealText(rawText: String, slot: MealSlot) {
+        val items = GymBackupAndImport.parseMealTextOffline(rawText)
+        if (items.isEmpty()) {
+            showToast("Couldn't find kcal values in pasted text.", ToastTone.ERROR)
+            return
+        }
+        viewModelScope.launch {
+            items.forEachIndexed { idx, it ->
+                gymExtrasRepo.upsertFoodLog(
+                    NutritionFoodLog(
+                        id = "ai-food-${System.currentTimeMillis()}-$idx",
+                        dateIso = _todayDate.value.toString(),
+                        slot = slot,
+                        name = it.name,
+                        caloriesKcal = it.caloriesKcal,
+                        proteinGrams = it.proteinGrams,
+                        carbsGrams = it.carbsGrams,
+                        fatGrams = it.fatGrams
+                    )
+                )
+            }
+            showToast("Added ${items.size} meal item${if (items.size == 1) "" else "s"}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun importParsedSessions(sessions: List<GymSessionRecord>) {
+        viewModelScope.launch {
+            sessions.forEach { gymRepo.saveGymSession(it) }
+            refreshRecordCount()
+            QoreWidgetProvider.refreshAll(appContext)
+            showToast("Imported ${sessions.size} workout sessions", ToastTone.SUCCESS)
+        }
+    }
+
+    suspend fun buildFullBackupBundle(): FullBackupBundle = FullBackupBundle(
+        exportedAtEpochMs = System.currentTimeMillis(),
+        healthBundleJson = healthRepo.exportAsJson(includeDemo = false),
+        gymSessions = gymRepo.observeGymSessions().first(),
+        routines = gymRepo.observeRoutines().first(),
+        weeklyPlan = gymRepo.observeWeeklyPlan().first(),
+        customExercises = gymRepo.observeAllExercises().first().filter { it.isCustom },
+        places = gymExtrasRepo.observePlaces().first(),
+        circuits = gymExtrasRepo.observeCircuits().first(),
+        recoveryLogs = gymExtrasRepo.observeRecoverySessions().first(),
+        bodyMeasures = gymExtrasRepo.observeBodyMeasures().first(),
+        journalEntries = gymExtrasRepo.observeJournalEntries().first(),
+        gymPasses = gymExtrasRepo.observeGymPasses().first(),
+        noteMedia = gymExtrasRepo.observeNoteMediaMap().first().values.toList()
+    )
+
+    fun restoreFullBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val bundle = BackupZipHelper.readBackupZip(appContext, uri)
+            if (bundle == null) {
+                showToast("Couldn't read backup ZIP file.", ToastTone.ERROR)
+                return@launch
+            }
+            bundle.customExercises.forEach { gymRepo.upsertCustomExercise(it) }
+            bundle.routines.forEach { gymRepo.upsertRoutine(it) }
+            bundle.weeklyPlan.forEach { gymRepo.setWeeklyPlanDay(it.dayOfWeek, it.routineId) }
+            bundle.gymSessions.forEach { gymRepo.saveGymSession(it) }
+            bundle.places.forEach { gymExtrasRepo.upsertPlace(it) }
+            bundle.circuits.forEach { gymExtrasRepo.upsertCircuit(it) }
+            bundle.recoveryLogs.forEach { gymExtrasRepo.saveRecoverySession(it) }
+            bundle.bodyMeasures.forEach { gymExtrasRepo.upsertBodyMeasure(it) }
+            bundle.journalEntries.forEach { gymExtrasRepo.upsertJournalEntry(it) }
+            bundle.gymPasses.forEach { gymExtrasRepo.upsertGymPass(it) }
+            bundle.noteMedia.forEach { gymExtrasRepo.upsertNoteMedia(it) }
+            refreshRecordCount()
+            QoreWidgetProvider.refreshAll(appContext)
+            showToast("Restored ${bundle.gymSessions.size} sessions & ${bundle.routines.size} routines", ToastTone.SUCCESS)
+        }
     }
 
     private fun refreshRecordCount() {

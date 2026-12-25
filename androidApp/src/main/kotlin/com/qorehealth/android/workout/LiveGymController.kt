@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.qorehealth.android.data.GymExtrasPrefs
 import com.qorehealth.android.widget.QoreWidgetProvider
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.ExerciseLogEntry
@@ -13,8 +14,10 @@ import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.LiveGymSessionState
 import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.SetType
+import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.model.WorkoutSetLog
 import com.qorehealth.core.domain.repository.GymRepository
+import com.qorehealth.core.domain.usecase.GymCalculators
 import com.qorehealth.core.domain.usecase.GymMath
 import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +37,9 @@ import kotlin.math.roundToInt
 
 class LiveGymController(
     private val context: Context,
-    private val gymRepo: GymRepository
+    private val gymRepo: GymRepository,
+    private val extrasPrefs: GymExtrasPrefs? = null,
+    private val voiceCoach: RestVoiceCoach? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -46,6 +51,7 @@ class LiveGymController(
     private var tickerJob: Job? = null
     private var restJob: Job? = null
     private var lastPersistedMs = 0L
+    private var announcedTenSec = false
 
     init {
         restoreDraftIfPresent()
@@ -99,13 +105,18 @@ class LiveGymController(
             ?.sets
             ?.filter { it.completed }
             .orEmpty()
+        val deloadPct = extrasPrefs?.deloadPercent?.value ?: 0
         val sets = (1..setsCount.coerceAtLeast(1)).map { idx ->
             val prev = lastSets.getOrNull(idx - 1) ?: lastSets.lastOrNull()
+            val rawWeight = prev?.weightKg ?: 0.0
+            val finalWeight = if (deloadPct > 0 && rawWeight > 0.0) {
+                GymCalculators.deloadWeightKg(rawWeight, deloadPct, WeightUnit.KG)
+            } else rawWeight
             WorkoutSetLog(
                 setNumber = idx,
                 type = SetType.WORKING,
                 reps = prev?.reps ?: defaultReps,
-                weightKg = prev?.weightKg ?: 0.0,
+                weightKg = finalWeight,
                 completed = false
             )
         }
@@ -342,7 +353,10 @@ class LiveGymController(
         val endElapsed = nowElapsed + dur * 1_000L
         val endWall = System.currentTimeMillis() + dur * 1_000L
         val exName = _state.value.entries.getOrNull(_state.value.activeExerciseIndex)?.exerciseName ?: "next set"
-        RestTimerReceiver.schedule(context, endWall, exName)
+        val customSound = extrasPrefs?.restSoundUri?.value
+        announcedTenSec = false
+        RestTimerReceiver.schedule(context, endWall, exName, customSound)
+        voiceCoach?.speak("Rest $dur seconds", extrasPrefs?.voiceCoachEnabled?.value == true)
         _state.value = _state.value.copy(
             defaultRestSeconds = dur,
             restTotalSeconds = dur,
@@ -362,6 +376,10 @@ class LiveGymController(
                 delay(500L)
                 val end = _state.value.restEndsAtElapsedMs ?: break
                 val next = ((end - SystemClock.elapsedRealtime() + 999L) / 1_000L).toInt().coerceAtLeast(0)
+                if (next == 10 && !announcedTenSec) {
+                    announcedTenSec = true
+                    voiceCoach?.speak("10 seconds left", extrasPrefs?.voiceCoachEnabled?.value == true)
+                }
                 _state.value = _state.value.copy(
                     restRemainingSeconds = next,
                     restRunning = next > 0,
@@ -372,6 +390,7 @@ class LiveGymController(
                     // Cancel AlarmManager duplicate alert when countdown completes while in foreground.
                     RestTimerReceiver.cancel(context)
                     vibrateRestFinished()
+                    voiceCoach?.speak("Time to lift", extrasPrefs?.voiceCoachEnabled?.value == true)
                     persistDraft()
                     break
                 }

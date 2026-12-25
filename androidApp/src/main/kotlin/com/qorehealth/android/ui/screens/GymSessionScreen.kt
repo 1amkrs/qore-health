@@ -66,17 +66,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.qorehealth.android.ui.components.ExerciseArtCanvas
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.EffortScale
 import com.qorehealth.core.domain.model.EquipmentType
 import com.qorehealth.core.domain.model.ExerciseDef
+import com.qorehealth.core.domain.model.ExerciseNoteMedia
 import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.LiveGymSessionState
 import com.qorehealth.core.domain.model.SetType
 import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.domain.model.WorkoutSetLog
+import com.qorehealth.core.domain.usecase.GymCalculators
 import com.qorehealth.core.domain.usecase.GymMath
 import com.qorehealth.core.domain.usecase.HealthMath
 
@@ -85,6 +89,8 @@ import com.qorehealth.core.domain.usecase.HealthMath
 fun GymSessionScreen(
     state: LiveGymSessionState,
     weightUnit: WeightUnit,
+    effortScale: EffortScale = EffortScale.RPE,
+    noteMediaMap: Map<String, ExerciseNoteMedia> = emptyMap(),
     allExercises: List<ExerciseDef>,
     history: List<GymSessionRecord>,
     onMinimize: () -> Unit,
@@ -475,6 +481,19 @@ fun GymSessionScreen(
                                     color = colors.textSecondary
                                 )
                             }
+                            noteMediaMap[activeEntry.exerciseId]?.note?.takeIf { it.isNotBlank() }?.let { note ->
+                                Text(
+                                    text = note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.accentPrimary
+                                )
+                            }
+                            ExerciseArtCanvas(
+                                exerciseName = activeEntry.exerciseName,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(148.dp)
+                            )
                             progression?.let { hint ->
                                 Surface(shape = RoundedCornerShape(14.dp), color = colors.cardTintedMint) {
                                     Text(
@@ -494,6 +513,7 @@ fun GymSessionScreen(
                     SetLoggerRow(
                         setLog = setLog,
                         unit = weightUnit,
+                        effortScale = effortScale,
                         canRemove = activeEntry.sets.size > 1,
                         onCycleType = {
                             val types = SetType.entries
@@ -758,6 +778,7 @@ fun GymSessionScreen(
 private fun SetLoggerRow(
     setLog: WorkoutSetLog,
     unit: WeightUnit,
+    effortScale: EffortScale = EffortScale.RPE,
     canRemove: Boolean,
     onCycleType: () -> Unit,
     onCycleRpe: () -> Unit,
@@ -818,7 +839,14 @@ private fun SetLoggerRow(
                         color = if (setLog.rpe != null) colors.cardTintedSky else colors.surfaceContainer.copy(alpha = 0.6f)
                     ) {
                         Text(
-                            text = setLog.rpe?.let { "RPE ${if (it % 1f == 0f) it.toInt() else it}" } ?: "RPE",
+                            text = setLog.rpe?.let { rpe ->
+                                if (effortScale == EffortScale.RIR) {
+                                    val rir = GymCalculators.rpeToRir(rpe)
+                                    "RIR ${if (rir % 1f == 0f) rir.toInt() else rir}"
+                                } else {
+                                    "RPE ${if (rpe % 1f == 0f) rpe.toInt() else rpe}"
+                                }
+                            } ?: effortScale.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (setLog.rpe != null) colors.onCardSky else colors.textSecondary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)

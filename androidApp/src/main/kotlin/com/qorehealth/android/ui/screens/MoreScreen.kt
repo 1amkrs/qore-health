@@ -121,6 +121,7 @@ import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.WeightUnit
 import com.qorehealth.core.protocol.BleConnectionState
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Restaurant
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -130,12 +131,14 @@ fun MoreScreen(
     state: QoreUiState,
     weightUnit: WeightUnit = WeightUnit.KG,
     equipmentPlace: EquipmentPlace = EquipmentPlace.ALL,
+    nutritionEnabled: Boolean = false,
     bottomContentPadding: Dp = 108.dp,
     onNavigateHeart: () -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onSetWeightUnit: (WeightUnit) -> Unit = {},
     onSetEquipmentPlace: (EquipmentPlace) -> Unit = {},
+    onToggleNutrition: (Boolean) -> Unit = {},
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
     onUpdateReminders: (ReminderPrefs) -> Unit,
@@ -347,7 +350,7 @@ fun MoreScreen(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
                     index = 0,
-                    totalCount = 6,
+                    totalCount = 7,
                     onClick = { showGoalsSheet = true }
                 )
                 ExpressiveGroupRow(
@@ -355,7 +358,7 @@ fun MoreScreen(
                     title = "Training",
                     subtitle = "${weightUnit.label.uppercase()} · ${equipmentPlace.label}",
                     index = 1,
-                    totalCount = 6,
+                    totalCount = 7,
                     iconBgColor = colors.cardTintedLavender,
                     iconTint = colors.accentPrimary,
                     trailingContent = {
@@ -396,7 +399,7 @@ fun MoreScreen(
                     icon = Icons.Rounded.Sync,
                     title = "Auto Sync",
                     index = 2,
-                    totalCount = 6,
+                    totalCount = 7,
                     trailingContent = {
                         ExpressiveSwitch(checked = state.backgroundSyncEnabled, onCheckedChange = onToggleBackgroundSync)
                     }
@@ -410,7 +413,7 @@ fun MoreScreen(
                         if (cnt == 0) "Off" else "$cnt on"
                     },
                     index = 3,
-                    totalCount = 6,
+                    totalCount = 7,
                     iconBgColor = colors.cardTintedAmber,
                     iconTint = colors.calorieAccent,
                     onClick = { showRemindersSheet = true }
@@ -419,7 +422,7 @@ fun MoreScreen(
                     icon = Icons.Rounded.HealthAndSafety,
                     title = "Health Connect",
                     index = 4,
-                    totalCount = 6,
+                    totalCount = 7,
                     iconBgColor = colors.cardTintedMint,
                     iconTint = colors.positiveGreen,
                     onClick = {
@@ -475,10 +478,22 @@ fun MoreScreen(
                     }
                 )
                 ExpressiveGroupRow(
+                    icon = Icons.Rounded.Restaurant,
+                    title = "Nutrition (Beta)",
+                    subtitle = "Shows inside Workout Tools",
+                    index = 5,
+                    totalCount = 7,
+                    iconBgColor = colors.cardTintedMint,
+                    iconTint = colors.positiveGreen,
+                    trailingContent = {
+                        ExpressiveSwitch(checked = nutritionEnabled, onCheckedChange = onToggleNutrition)
+                    }
+                )
+                ExpressiveGroupRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "Welcome Tour",
-                    index = 5,
-                    totalCount = 6,
+                    index = 6,
+                    totalCount = 7,
                     onClick = onReplayOnboarding
                 )
             }
@@ -1135,6 +1150,23 @@ fun MoreScreen(
                 Text("• No tracking, ads, or forced cloud uploads.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
                 Text("• Your health history stays right on this phone.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
                 Text("• Export or delete everything anytime.", style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
+                Spacer(Modifier.height(6.dp))
+                Text("Open-Source Credits", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text(
+                    "Exercise library: yuhonas/free-exercise-db (Unlicense).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary
+                )
+                Text(
+                    "Animated exercise drawings: Workout Guide by Bryl Lim, Everkinetic, and Open Exercise Art by Alex Mollard (CC BY-SA 4.0).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary
+                )
+                Text(
+                    "Typography: Roboto Flex (SIL Open Font License 1.1).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary
+                )
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = { showPrivacySheet = false },

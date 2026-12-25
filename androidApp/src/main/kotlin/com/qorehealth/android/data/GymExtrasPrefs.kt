@@ -1,0 +1,89 @@
+package com.qorehealth.android.data
+
+import android.content.Context
+import com.qorehealth.core.domain.model.EffortScale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Local SharedPreferences store for expanded Workouts settings:
+ * RPE/RIR scale, deload scaling %, custom rest alarm URI, voice coach,
+ * active custom Place, fasting timer start, and optional Nutrition toggle (OFF by default).
+ */
+class GymExtrasPrefs(context: Context) {
+    private val prefs = context.getSharedPreferences("qore_gym_extras_prefs", Context.MODE_PRIVATE)
+
+    private val _effortScale = MutableStateFlow(
+        runCatching { EffortScale.valueOf(prefs.getString(KEY_EFFORT, EffortScale.RPE.name)!!) }
+            .getOrDefault(EffortScale.RPE)
+    )
+    val effortScale: StateFlow<EffortScale> = _effortScale.asStateFlow()
+
+    private val _deloadPercent = MutableStateFlow(prefs.getInt(KEY_DELOAD_PCT, 0))
+    val deloadPercent: StateFlow<Int> = _deloadPercent.asStateFlow()
+
+    private val _voiceCoachEnabled = MutableStateFlow(prefs.getBoolean(KEY_VOICE_COACH, false))
+    val voiceCoachEnabled: StateFlow<Boolean> = _voiceCoachEnabled.asStateFlow()
+
+    private val _restSoundUri = MutableStateFlow(prefs.getString(KEY_REST_SOUND, null))
+    val restSoundUri: StateFlow<String?> = _restSoundUri.asStateFlow()
+
+    private val _activePlaceId = MutableStateFlow(prefs.getString(KEY_ACTIVE_PLACE, null))
+    val activePlaceId: StateFlow<String?> = _activePlaceId.asStateFlow()
+
+    private val _nutritionEnabled = MutableStateFlow(prefs.getBoolean(KEY_NUTRITION_ENABLED, false))
+    val nutritionEnabled: StateFlow<Boolean> = _nutritionEnabled.asStateFlow()
+
+    private val _fastingStartMs = MutableStateFlow(prefs.getLong(KEY_FASTING_START, 0L).takeIf { it > 0L })
+    val fastingStartMs: StateFlow<Long?> = _fastingStartMs.asStateFlow()
+
+    fun setEffortScale(scale: EffortScale) {
+        prefs.edit().putString(KEY_EFFORT, scale.name).apply()
+        _effortScale.value = scale
+    }
+
+    fun setDeloadPercent(percent: Int) {
+        val clamped = percent.coerceIn(0, 50)
+        prefs.edit().putInt(KEY_DELOAD_PCT, clamped).apply()
+        _deloadPercent.value = clamped
+    }
+
+    fun setVoiceCoachEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VOICE_COACH, enabled).apply()
+        _voiceCoachEnabled.value = enabled
+    }
+
+    fun setRestSoundUri(uri: String?) {
+        if (uri.isNullOrBlank()) prefs.edit().remove(KEY_REST_SOUND).apply()
+        else prefs.edit().putString(KEY_REST_SOUND, uri).apply()
+        _restSoundUri.value = uri?.takeIf { it.isNotBlank() }
+    }
+
+    fun setActivePlaceId(id: String?) {
+        if (id.isNullOrBlank()) prefs.edit().remove(KEY_ACTIVE_PLACE).apply()
+        else prefs.edit().putString(KEY_ACTIVE_PLACE, id).apply()
+        _activePlaceId.value = id?.takeIf { it.isNotBlank() }
+    }
+
+    fun setNutritionEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NUTRITION_ENABLED, enabled).apply()
+        _nutritionEnabled.value = enabled
+    }
+
+    fun setFastingStartMs(epochMs: Long?) {
+        if (epochMs == null || epochMs <= 0L) prefs.edit().remove(KEY_FASTING_START).apply()
+        else prefs.edit().putLong(KEY_FASTING_START, epochMs).apply()
+        _fastingStartMs.value = epochMs?.takeIf { it > 0L }
+    }
+
+    companion object {
+        private const val KEY_EFFORT = "effort_scale"
+        private const val KEY_DELOAD_PCT = "deload_percent"
+        private const val KEY_VOICE_COACH = "voice_coach"
+        private const val KEY_REST_SOUND = "rest_sound_uri"
+        private const val KEY_ACTIVE_PLACE = "active_place_id"
+        private const val KEY_NUTRITION_ENABLED = "nutrition_enabled"
+        private const val KEY_FASTING_START = "fasting_start_ms"
+    }
+}

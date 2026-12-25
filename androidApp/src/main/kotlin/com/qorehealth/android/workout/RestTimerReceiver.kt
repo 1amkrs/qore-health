@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -26,8 +27,9 @@ import com.qorehealth.android.R
 class RestTimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val exerciseName = intent.getStringExtra(EXTRA_EXERCISE_NAME).orEmpty().ifBlank { "next set" }
+        val customSound = intent.getStringExtra(EXTRA_SOUND_URI)
         vibrate(context)
-        postRestDoneNotification(context, exerciseName)
+        postRestDoneNotification(context, exerciseName, customSound)
     }
 
     private fun vibrate(context: Context) {
@@ -44,7 +46,7 @@ class RestTimerReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun postRestDoneNotification(context: Context, exerciseName: String) {
+    private fun postRestDoneNotification(context: Context, exerciseName: String, customSoundUri: String? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -61,7 +63,8 @@ class RestTimerReceiver : BroadcastReceiver() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val soundUri = customSoundUri?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val notif = NotificationCompat.Builder(context, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Rest finished")
@@ -73,12 +76,16 @@ class RestTimerReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .build()
         nm.notify(NOTIF_ALERT_ID, notif)
+        if (!customSoundUri.isNullOrBlank()) {
+            runCatching { RingtoneManager.getRingtone(context, soundUri)?.play() }
+        }
     }
 
     companion object {
         const val CHANNEL_ALERT = "qore_rest_timer_alert"
         const val NOTIF_ALERT_ID = 4205
         const val EXTRA_EXERCISE_NAME = "exercise_name"
+        const val EXTRA_SOUND_URI = "sound_uri"
         const val EXTRA_OPEN_GYM = "open_live_gym"
         private const val REQ_ALARM = 4209
 
@@ -101,9 +108,9 @@ class RestTimerReceiver : BroadcastReceiver() {
             }
         }
 
-        fun schedule(context: Context, triggerAtWallEpochMs: Long, exerciseName: String) {
+        fun schedule(context: Context, triggerAtWallEpochMs: Long, exerciseName: String, customSoundUri: String? = null) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val pi = alarmPendingIntent(context, exerciseName)
+            val pi = alarmPendingIntent(context, exerciseName, customSoundUri)
             runCatching {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtWallEpochMs, pi)
             }
@@ -111,13 +118,14 @@ class RestTimerReceiver : BroadcastReceiver() {
 
         fun cancel(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            am.cancel(alarmPendingIntent(context, ""))
+            am.cancel(alarmPendingIntent(context, "", null))
             (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIF_ALERT_ID)
         }
 
-        private fun alarmPendingIntent(context: Context, exerciseName: String): PendingIntent {
+        private fun alarmPendingIntent(context: Context, exerciseName: String, customSoundUri: String?): PendingIntent {
             val intent = Intent(context, RestTimerReceiver::class.java).apply {
                 putExtra(EXTRA_EXERCISE_NAME, exerciseName)
+                if (!customSoundUri.isNullOrBlank()) putExtra(EXTRA_SOUND_URI, customSoundUri)
             }
             return PendingIntent.getBroadcast(
                 context,
