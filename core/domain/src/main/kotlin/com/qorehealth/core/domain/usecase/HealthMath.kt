@@ -4,14 +4,20 @@ import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
+import com.qorehealth.core.domain.model.RoutePoint
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SleepStageSegment
 import com.qorehealth.core.domain.model.SleepStageType
 import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WorkoutGoal
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlin.math.asin
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Pure, deterministic calendar & chart math helpers shared across UI screens
@@ -358,4 +364,116 @@ object HealthMath {
 
     fun personalBestSteps(activities: List<ActivityRecord>): Int =
         mergeActivitiesByDate(activities).maxOfOrNull { it.steps } ?: 0
+
+    // --- Live Workout math helpers ---
+
+    private const val EARTH_RADIUS_METERS = 6_371_000.0
+
+    /** Great-circle distance in meters between two WGS84 coordinates. */
+    fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val rLat1 = Math.toRadians(lat1)
+        val rLat2 = Math.toRadians(lat2)
+        val sinLat = sin(dLat / 2.0)
+        val sinLon = sin(dLon / 2.0)
+        val a = (sinLat * sinLat) + cos(rLat1) * cos(rLat2) * (sinLon * sinLon)
+        val c = 2.0 * asin(sqrt(a.coerceIn(0.0, 1.0)))
+        return EARTH_RADIUS_METERS * c
+    }
+
+    /**
+     * Filters out noisy GPS readings, stationary drift (< 3m), and implausible teleport jumps.
+     */
+    fun isPlausibleRouteStep(
+        prev: RoutePoint?,
+        next: RoutePoint,
+        maxAccuracyMeters: Float = 25f,
+        maxSpeedMps: Double = 15.0,
+        minMoveMeters: Double = 3.0
+    ): Boolean {
+        if (!next.latitude.isFinite() || !next.longitude.isFinite()) return false
+        if (next.latitude !in -90.0..90.0 || next.longitude !in -180.0..180.0) return false
+        if (!next.accuracyMeters.isFinite() || next.accuracyMeters <= 0f || next.accuracyMeters > maxAccuracyMeters) {
+            return false
+        }
+        if (prev == null) return true
+        val dtSec = (next.epochMs - prev.epochMs) / 1000.0
+        if (dtSec <= 0.0) return false
+        val dist = haversineMeters(prev.latitude, prev.longitude, next.latitude, next.longitude)
+        if (dist < minMoveMeters) return false
+        val speed = dist / dtSec
+        return speed <= maxSpeedMps
+    }
+
+    /** Active elapsed workout time excluding accumulated pause duration. */
+    fun activeElapsedMs(
+        startedAtElapsedMs: Long,
+        pausedTotalMs: Long,
+        pausedAtElapsedMs: Long?,
+        nowElapsedMs: Long
+    ): Long {
+        if (startedAtElapsedMs <= 0L) return 0L
+        val effectiveEnd = pausedAtElapsedMs ?: nowElapsedMs
+        return (effectiveEnd - startedAtElapsedMs - pausedTotalMs).coerceAtLeast(0L)
+    }
+
+    /** Pace in whole seconds per kilometer, or null when too little distance/time exists. */
+    fun computePaceSecPerKm(distanceMeters: Double, durationMs: Long): Int? {
+        if (!distanceMeters.isFinite() || distanceMeters < 50.0 || durationMs < 5_000L) return null
+        val secondsPerKm = (durationMs / 1000.0) / (distanceMeters / 1000.0)
+        val rounded = secondsPerKm.roundToInt()
+        return rounded.takeIf { it in 60..3_600 }
+    }
+
+    /** Rolling current pace computed across the trailing [windowMs] of route points. */
+    fun computeRecentPaceSecPerKm(points: List<RoutePoint>, windowMs: Long = 20_000L): Int? {
+        if (points.size < 2) return null
+        val end = points.last()
+        val cutoff = end.epochMs - windowMs
+        val recent = points.filter { it.epochMs >= cutoff }
+        if (recent.size < 2) return null
+        var dist = 0.0
+        for (i in 1 until recent.size) {
+            dist += haversineMeters(
+                recent[i - 1].latitude,
+                recent[i - 1].longitude,
+                recent[i].latitude,
+                recent[i].longitude
+            )
+        }
+        val dt = recent.last().epochMs - recent.first().epochMs
+        return computePaceSecPerKm(dist, dt)
+    }
+
+    fun formatPace(secPerKm: Int?): String {
+        if (secPerKm == null || secPerKm <= 0) return "--:--"
+        val m = secPerKm / 60
+        val s = secPerKm % 60
+        return "$m:${s.toString().padStart(2, '0')}"
+    }
+
+    fun formatTimer(elapsedMs: Long): String {
+        val totalSec = (elapsedMs.coerceAtLeast(0L)) / 1000L
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return if (h > 0L) {
+            "$h:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
+        } else {
+            "${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
+        }
+    }
+
+    fun workoutGoalProgress(goal: WorkoutGoal, elapsedMs: Long, distanceMeters: Double): Float? = when (goal) {
+        WorkoutGoal.None -> null
+        is WorkoutGoal.Time -> {
+            val targetMs = (goal.minutes * 60_000L).coerceAtLeast(1L)
+            (elapsedMs.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f)
+        }
+        is WorkoutGoal.Distance -> {
+            val targetM = goal.meters.coerceAtLeast(1.0)
+            (distanceMeters / targetM).toFloat().coerceIn(0f, 1f)
+        }
+    }
 }

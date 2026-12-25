@@ -77,6 +77,14 @@ CREATE TABLE sync_checkpoint (
     status_message TEXT NOT NULL
 );
 
+CREATE TABLE workout_detail (
+    workout_id TEXT NOT NULL PRIMARY KEY,
+    steps INTEGER,
+    avg_pace_sec_per_km INTEGER,
+    splits_json TEXT NOT NULL,
+    route_json TEXT NOT NULL
+);
+
 CREATE INDEX idx_hr_date ON heart_rate_sample(date_iso, timestamp_epoch_ms);
 CREATE INDEX idx_activity_date ON activity_record(date_iso);
 CREATE INDEX idx_sleep_date ON sleep_session(date_iso);
@@ -231,3 +239,19 @@ deleteAllSleep:
 DELETE FROM sleep_session;
 deleteAllCheckpoints:
 DELETE FROM sync_checkpoint;
+deleteAllWorkoutDetails:
+DELETE FROM workout_detail;
+
+-- Workout detail queries
+selectAllWorkoutDetails:
+SELECT * FROM workout_detail;
+
+selectWorkoutDetailById:
+SELECT * FROM workout_detail
+WHERE workout_id = :workoutId
+LIMIT 1;
+
+upsertWorkoutDetail:
+INSERT OR REPLACE INTO workout_detail(
+    workout_id, steps, avg_pace_sec_per_km, splits_json, route_json
+) VALUES (?, ?, ?, ?, ?);

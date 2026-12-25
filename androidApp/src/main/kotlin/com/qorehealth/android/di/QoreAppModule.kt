@@ -6,6 +6,7 @@ import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.HealthConnectBridge
 import com.qorehealth.android.data.SharedPreferencesAppPrefs
 import com.qorehealth.android.ui.QoreViewModel
+import com.qorehealth.android.workout.LiveWorkoutController
 import com.qorehealth.core.data.SqlDelightHealthRepository
 import com.qorehealth.core.data.db.QoreDatabase
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
@@ -32,6 +33,7 @@ val qoreAppModule = module {
     single<QoreProtocolDecoder> { UnverifiedPebbleQoreDecoder() }
     single { HealthConnectBridge(androidContext()) }
     single { AppUpdateChecker(cacheDir = androidContext().cacheDir) }
+    single { LiveWorkoutController(context = androidContext(), healthRepo = get()) }
 
     viewModel {
         QoreViewModel(
@@ -41,7 +43,8 @@ val qoreAppModule = module {
             bleTransport = get(),
             protocolDecoder = get(),
             healthConnectBridge = get(),
-            updateChecker = get()
+            updateChecker = get(),
+            liveWorkoutController = get()
         )
     }
 }

@@ -83,11 +83,17 @@ import androidx.compose.animation.togetherWith
 import com.qorehealth.android.ui.components.QoreMotion
 import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.components.SectionHeader
+import com.qorehealth.android.ui.components.WorkoutDetailSheet
 import com.qorehealth.android.ui.components.expressiveEnter
 import com.qorehealth.android.ui.components.rememberAnimatedInt
+import com.qorehealth.android.ui.components.workoutCategoryIconByName
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
+import com.qorehealth.core.domain.model.WorkoutCategory
+import com.qorehealth.core.domain.model.WorkoutDetail
+import com.qorehealth.core.domain.model.WorkoutGoal
+import com.qorehealth.core.domain.model.WorkoutSession
 import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.Instant
@@ -101,14 +107,27 @@ import kotlinx.datetime.toLocalDateTime
 @Composable
 fun ActivityScreen(
     state: QoreUiState,
+    workoutDetails: Map<String, WorkoutDetail>,
+    hasStepSensor: Boolean,
+    hasLocationPermission: Boolean,
+    hasActivityPermission: Boolean,
     onSelectRange: (TimeRange) -> Unit,
     onSelectDate: (LocalDate) -> Unit,
+    onStartLiveWorkout: (
+        category: WorkoutCategory,
+        goal: WorkoutGoal,
+        trackGps: Boolean,
+        trackSteps: Boolean,
+        useCountdown: Boolean
+    ) -> Unit,
     onLogWorkout: (title: String, category: String, durationMin: Int, distanceKm: Double?, caloriesKcal: Int?, date: LocalDate) -> Unit,
     onLogSteps: (stepsToAdd: Int, date: LocalDate) -> Unit
 ) {
     val colors = QoreTheme.colors
     val activity = state.selectedActivity
+    var showSetupSheet by remember { mutableStateOf(false) }
     var showLogSheet by remember { mutableStateOf(false) }
+    var selectedWorkout by remember { mutableStateOf<WorkoutSession?>(null) }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.canvas)) {
         LazyColumn(
@@ -419,18 +438,15 @@ fun ActivityScreen(
                         val hr = workout.avgHeartRateBpm?.let { " · $it bpm" } ?: ""
                         val subtitle = listOfNotNull(dateLabel, "${workout.durationMinutes} min").joinToString(" · ") + dist + hr
                         ExpressiveGroupRow(
-                            icon = if (workout.category.contains("Run", true)) {
-                                Icons.AutoMirrored.Rounded.DirectionsRun
-                            } else {
-                                Icons.AutoMirrored.Rounded.DirectionsWalk
-                            },
+                            icon = workoutCategoryIconByName(workout.category),
                             title = workout.title,
                             subtitle = subtitle,
                             trailingText = workout.caloriesKcal?.let { "${FormatUtils.steps(it)} kcal" },
                             index = idx,
                             totalCount = state.workouts.size,
                             iconBgColor = colors.cardTintedLavender,
-                            iconTint = colors.accentPrimary
+                            iconTint = colors.accentPrimary,
+                            onClick = { selectedWorkout = workout }
                         )
                     }
                 }
@@ -440,7 +456,7 @@ fun ActivityScreen(
 
         // Tactile Material 3 Expressive FAB opposite the right-side nav pill
         FloatingActionButton(
-            onClick = { showLogSheet = true },
+            onClick = { showSetupSheet = true },
             shape = RoundedCornerShape(18.dp),
             containerColor = colors.accentPrimary,
             contentColor = colors.onAccentPrimary,
@@ -451,8 +467,33 @@ fun ActivityScreen(
                 .padding(start = 18.dp, bottom = 16.dp)
                 .size(58.dp)
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Log activity", modifier = Modifier.size(26.dp))
+            Icon(Icons.Rounded.Add, contentDescription = "Start or log workout", modifier = Modifier.size(26.dp))
         }
+    }
+
+    if (showSetupSheet) {
+        WorkoutSetupSheet(
+            hasStepSensor = hasStepSensor,
+            hasLocationPermission = hasLocationPermission,
+            hasActivityPermission = hasActivityPermission,
+            onStart = { category, goal, trackGps, trackSteps, useCountdown ->
+                showSetupSheet = false
+                onStartLiveWorkout(category, goal, trackGps, trackSteps, useCountdown)
+            },
+            onOpenManualLog = {
+                showSetupSheet = false
+                showLogSheet = true
+            },
+            onDismiss = { showSetupSheet = false }
+        )
+    }
+
+    selectedWorkout?.let { workout ->
+        WorkoutDetailSheet(
+            workout = workout,
+            detail = workoutDetails[workout.id],
+            onDismiss = { selectedWorkout = null }
+        )
     }
 
     if (showLogSheet) {

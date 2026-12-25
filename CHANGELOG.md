@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.0 (2026-12-25)
+
+### Live Workout Mode (Phase 1 & 2)
+- **Live workout tracking (`ActiveWorkoutScreen`):** Full-screen Material 3 Expressive workout flow with expanded Roboto Flex titles, oversized tabular timer, optional 3-2-1 countdown, adaptive metric tiles (only active sensors shown), screen lock toggle, manual laps, and morphing Pause/Resume + Hold-to-Finish controls.
+- **Outdoor GPS & phone step tracking (`LiveWorkoutController` + `WorkoutTrackingService`):** Privacy-first on-device `LocationManager` GPS route recording with accuracy and teleport filtering, rolling/average pace, auto 1 km splits, hardware `TYPE_STEP_COUNTER` delta tracking (no double-counting with Health Connect), and ongoing foreground notification controls (`Pause`/`Resume`/`Finish`) with Android 14+ safe permission gating.
+- **Crash-safe recovery & Active Workout mini-pill:** Persists active workout drafts locally across process restarts and shows a compact floating mini-pill between bottom corner controls when you minimize to browse other tabs.
+- **Workout Summary & Detail sheet:** Pure Compose `Canvas` route polyline preview (zero map SDKs), splits breakdown, optional editable title and calories (never guessed), SQLDelight `workout_detail` schema migration (`v1 -> v2`), and tappable workout rows in Activity history.
+- **Workout setup (`WorkoutSetupSheet`):** Activity type chips (`Walk`, `Run`, `Cycle`, `Hike`, `Strength`, `Yoga`, `HIIT`, `Swim`, `Workout`), optional Time/Distance goals, sensor toggles, and direct link to log a past workout.
+
 ## v0.3.0 (2026-12-25)
 
 ### New Features

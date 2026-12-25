@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.qorehealth.android.ui.components.ActiveWorkoutMiniPill
 import com.qorehealth.android.ui.components.ExpressiveFloatingToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +68,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.qorehealth.android.ui.screens.ActiveWorkoutScreen
 import com.qorehealth.android.ui.screens.ActivityScreen
 import com.qorehealth.android.ui.screens.DeviceScreen
 import com.qorehealth.android.ui.screens.HeartHealthScreen
@@ -74,9 +76,11 @@ import com.qorehealth.android.ui.screens.HomeScreen
 import com.qorehealth.android.ui.screens.MoreScreen
 import com.qorehealth.android.ui.screens.OnboardingScreen
 import com.qorehealth.android.ui.screens.SleepScreen
+import com.qorehealth.android.ui.screens.WorkoutSummaryScreen
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreHealthTheme
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.LiveWorkoutPhase
 
 private enum class QoreDestination(
     val route: String,
@@ -91,18 +95,47 @@ private enum class QoreDestination(
 }
 
 private const val ROUTE_HEART_HEALTH = "heart_health"
+private const val ROUTE_ACTIVE_WORKOUT = "active_workout"
+private const val ROUTE_WORKOUT_SUMMARY = "workout_summary"
 
 @Composable
-fun QoreAppRoot(viewModel: QoreViewModel) {
+fun QoreAppRoot(
+    viewModel: QoreViewModel,
+    openWorkoutSignal: Int = 0
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val liveWorkout by viewModel.liveWorkout.collectAsStateWithLifecycle()
+    val workoutDetails by viewModel.workoutDetails.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     var pendingRouteAfterOnboarding by remember { mutableStateOf<String?>(null) }
     var navMenuExpanded by remember { mutableStateOf(false) }
 
+    val isFullScreenOverlay = currentRoute == ROUTE_HEART_HEALTH ||
+        currentRoute == ROUTE_ACTIVE_WORKOUT ||
+        currentRoute == ROUTE_WORKOUT_SUMMARY
+
     LaunchedEffect(currentRoute) {
         navMenuExpanded = false
+    }
+
+    LaunchedEffect(state.onboardingCompleted, liveWorkout.phase) {
+        if (state.onboardingCompleted && liveWorkout.phase == LiveWorkoutPhase.SUMMARY && currentRoute != ROUTE_WORKOUT_SUMMARY) {
+            navController.navigate(ROUTE_WORKOUT_SUMMARY) {
+                popUpTo(ROUTE_ACTIVE_WORKOUT) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    LaunchedEffect(state.onboardingCompleted, openWorkoutSignal) {
+        if (state.onboardingCompleted && openWorkoutSignal > 0) {
+            when {
+                liveWorkout.isActive -> navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
+                liveWorkout.phase == LiveWorkoutPhase.SUMMARY -> navController.navigate(ROUTE_WORKOUT_SUMMARY) { launchSingleTop = true }
+            }
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -214,10 +247,42 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                             composable(QoreDestination.ACTIVITY.route) {
                                 ActivityScreen(
                                     state = state,
+                                    workoutDetails = workoutDetails,
+                                    hasStepSensor = viewModel.hasStepSensor(),
+                                    hasLocationPermission = viewModel.hasLocationPermission(),
+                                    hasActivityPermission = viewModel.hasActivityRecognitionPermission(),
                                     onSelectRange = viewModel::setActivityRange,
                                     onSelectDate = viewModel::selectDate,
+                                    onStartLiveWorkout = { category, goal, trackGps, trackSteps, useCountdown ->
+                                        viewModel.startLiveWorkout(category, goal, trackGps, trackSteps, useCountdown)
+                                        navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
+                                    },
                                     onLogWorkout = viewModel::logManualWorkout,
                                     onLogSteps = viewModel::logManualSteps
+                                )
+                            }
+                            composable(ROUTE_ACTIVE_WORKOUT) {
+                                ActiveWorkoutScreen(
+                                    state = liveWorkout,
+                                    onMinimize = { navController.popBackStack() },
+                                    onSkipCountdown = viewModel::skipWorkoutCountdown,
+                                    onTogglePause = viewModel::toggleWorkoutPause,
+                                    onLap = viewModel::recordWorkoutLap,
+                                    onToggleLock = viewModel::toggleWorkoutLock,
+                                    onFinish = viewModel::finishWorkoutToSummary
+                                )
+                            }
+                            composable(ROUTE_WORKOUT_SUMMARY) {
+                                WorkoutSummaryScreen(
+                                    state = liveWorkout,
+                                    onSave = { title, kcal ->
+                                        viewModel.saveWorkoutSummary(title, kcal)
+                                        navController.popBackStack()
+                                    },
+                                    onDiscard = {
+                                        viewModel.discardLiveWorkout()
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
                             composable(ROUTE_HEART_HEALTH) {
@@ -274,12 +339,12 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                             }
                         }
 
-                        BackHandler(enabled = navMenuExpanded && currentRoute != ROUTE_HEART_HEALTH) {
+                        BackHandler(enabled = navMenuExpanded && !isFullScreenOverlay) {
                             navMenuExpanded = false
                         }
 
                         AnimatedVisibility(
-                            visible = navMenuExpanded && currentRoute != ROUTE_HEART_HEALTH,
+                            visible = navMenuExpanded && !isFullScreenOverlay,
                             enter = fadeIn(tween(160)),
                             exit = fadeOut(tween(130))
                         ) {
@@ -295,7 +360,25 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                             )
                         }
 
-                        if (currentRoute != ROUTE_HEART_HEALTH) {
+                        AnimatedVisibility(
+                            visible = liveWorkout.isActive && !isFullScreenOverlay,
+                            enter = slideInVertically(QoreMotion.spatialDefault()) { it / 2 } + fadeIn(QoreMotion.effectsEnter()),
+                            exit = slideOutVertically(tween(140)) { it / 2 } + fadeOut(tween(120)),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 16.dp)
+                        ) {
+                            ActiveWorkoutMiniPill(
+                                state = liveWorkout,
+                                onOpen = {
+                                    navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
+                                },
+                                onTogglePause = viewModel::toggleWorkoutPause
+                            )
+                        }
+
+                        if (!isFullScreenOverlay) {
                             FloatingExpressiveNavPill(
                                 currentRoute = currentRoute,
                                 expanded = navMenuExpanded,
@@ -321,7 +404,7 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                 .padding(
                                     start = 18.dp,
                                     end = 18.dp,
-                                    bottom = if (currentRoute != ROUTE_HEART_HEALTH) 88.dp else 20.dp
+                                    bottom = if (!isFullScreenOverlay) 88.dp else 20.dp
                                 )
                         ) {
                             state.toast?.let { toast ->

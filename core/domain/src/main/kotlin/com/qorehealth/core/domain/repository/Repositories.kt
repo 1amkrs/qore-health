@@ -12,6 +12,7 @@ import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
@@ -20,6 +21,7 @@ interface HealthRepository {
     fun observeActivities(includeDemo: Boolean): Flow<List<ActivityRecord>>
     fun observeActivityForDate(date: LocalDate, includeDemo: Boolean): Flow<ActivityRecord?>
     fun observeWorkouts(includeDemo: Boolean): Flow<List<WorkoutSession>>
+    fun observeWorkoutDetails(): Flow<Map<String, WorkoutDetail>>
     fun observeHeartRateSamples(date: LocalDate, includeDemo: Boolean): Flow<List<HeartRateSample>>
     fun observeVitalsSummaries(includeDemo: Boolean): Flow<List<VitalsSummary>>
     fun observeVitalsForDate(date: LocalDate, includeDemo: Boolean): Flow<VitalsSummary?>
@@ -29,6 +31,8 @@ interface HealthRepository {
 
     suspend fun upsertActivity(record: ActivityRecord)
     suspend fun upsertWorkout(workout: WorkoutSession)
+    suspend fun upsertWorkoutDetail(detail: WorkoutDetail)
+    suspend fun getWorkoutDetail(workoutId: String): WorkoutDetail?
     suspend fun upsertHeartRateSamples(samples: List<HeartRateSample>)
     suspend fun upsertVitals(summary: VitalsSummary)
     suspend fun upsertSleep(session: SleepSession)

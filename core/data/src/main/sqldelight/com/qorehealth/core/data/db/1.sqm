@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS workout_detail (
+    workout_id TEXT NOT NULL PRIMARY KEY,
+    steps INTEGER,
+    avg_pace_sec_per_km INTEGER,
+    splits_json TEXT NOT NULL,
+    route_json TEXT NOT NULL
+);

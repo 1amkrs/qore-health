@@ -15,15 +15,21 @@
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
     <uses-permission
-        android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="30" />
+        android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- Optional notification access used strictly when user enables Daily Check-ins -->
+    <!-- Optional notification access used strictly when user enables Daily Check-ins or Live Workout controls -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Optional on-device permissions used strictly during user-started Live Workouts -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <!-- Optional on-device Health Connect permissions (never required; user-controlled) -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -100,6 +106,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/qore_widget_info" />
         </receiver>
+
+        <service
+            android:name=".workout.WorkoutTrackingService"
+            android:exported="false"
+            android:foregroundServiceType="location|health" />
 
     </application>
 </manifest>

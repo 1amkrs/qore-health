@@ -11,6 +11,7 @@ import com.qorehealth.android.data.ReminderScheduler
 import com.qorehealth.android.ui.components.QoreToastMessage
 import com.qorehealth.android.ui.components.ToastTone
 import com.qorehealth.android.widget.QoreWidgetProvider
+import com.qorehealth.android.workout.LiveWorkoutController
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.DataSource
@@ -19,6 +20,7 @@ import com.qorehealth.core.domain.model.HealthConnectSourceSummary
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
+import com.qorehealth.core.domain.model.LiveWorkoutState
 import com.qorehealth.core.domain.model.PairedDeviceInfo
 import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.SleepSession
@@ -27,6 +29,9 @@ import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.TimeRange
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WorkoutCategory
+import com.qorehealth.core.domain.model.WorkoutDetail
+import com.qorehealth.core.domain.model.WorkoutGoal
 import com.qorehealth.core.domain.model.WorkoutSession
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
 import com.qorehealth.core.domain.repository.HealthRepository
@@ -119,8 +124,18 @@ class QoreViewModel(
     private val bleTransport: BleDeviceTransport,
     private val protocolDecoder: QoreProtocolDecoder,
     private val healthConnectBridge: HealthConnectBridge,
-    private val updateChecker: AppUpdateChecker
+    private val updateChecker: AppUpdateChecker,
+    private val liveWorkoutController: LiveWorkoutController
 ) : ViewModel() {
+
+    val liveWorkout: StateFlow<LiveWorkoutState> = liveWorkoutController.state
+
+    val workoutDetails: StateFlow<Map<String, WorkoutDetail>> = healthRepo.observeWorkoutDetails()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyMap()
+        )
 
     private val _todayDate = MutableStateFlow(
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
@@ -693,6 +708,42 @@ class QoreViewModel(
             showToast("Update download cancelled", ToastTone.INFO)
         }
         _updateState.value = AppUpdateState.Idle
+    }
+
+    // --- Live Workout controls ---
+    fun hasStepSensor(): Boolean = liveWorkoutController.hasStepSensor()
+    fun hasLocationPermission(): Boolean = liveWorkoutController.hasLocationPermission()
+    fun hasActivityRecognitionPermission(): Boolean = liveWorkoutController.hasActivityRecognitionPermission()
+
+    fun startLiveWorkout(
+        category: WorkoutCategory,
+        goal: WorkoutGoal,
+        trackGps: Boolean,
+        trackSteps: Boolean,
+        useCountdown: Boolean
+    ) {
+        liveWorkoutController.startWorkout(category, goal, trackGps, trackSteps, useCountdown)
+    }
+
+    fun skipWorkoutCountdown() = liveWorkoutController.skipCountdown()
+    fun toggleWorkoutPause() = liveWorkoutController.togglePause()
+    fun recordWorkoutLap() = liveWorkoutController.recordLap()
+    fun toggleWorkoutLock() = liveWorkoutController.toggleScreenLock()
+    fun finishWorkoutToSummary() = liveWorkoutController.finishToSummary()
+
+    fun saveWorkoutSummary(title: String, caloriesKcal: Int?) {
+        viewModelScope.launch {
+            val saved = liveWorkoutController.saveSummary(title, caloriesKcal)
+            if (saved != null) {
+                refreshRecordCount()
+                showToast("Saved ${saved.title}", ToastTone.SUCCESS)
+            }
+        }
+    }
+
+    fun discardLiveWorkout() {
+        liveWorkoutController.discardWorkout()
+        showToast("Workout discarded", ToastTone.INFO)
     }
 
     private fun refreshRecordCount() {

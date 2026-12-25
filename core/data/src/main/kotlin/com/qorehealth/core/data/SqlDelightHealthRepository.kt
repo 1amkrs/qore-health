@@ -9,17 +9,21 @@ import com.qorehealth.core.data.db.QoreDatabase
 import com.qorehealth.core.data.db.Sleep_session
 import com.qorehealth.core.data.db.Sync_checkpoint
 import com.qorehealth.core.data.db.Vitals_summary
+import com.qorehealth.core.data.db.Workout_detail
 import com.qorehealth.core.data.db.Workout_session
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.DataSource
 import com.qorehealth.core.domain.model.HealthExportBundle
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
+import com.qorehealth.core.domain.model.RoutePoint
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SleepStageSegment
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutSession
+import com.qorehealth.core.domain.model.WorkoutSplit
 import com.qorehealth.core.domain.repository.HealthRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +63,12 @@ class SqlDelightHealthRepository(
             .asFlow()
             .mapToList(ioDispatcher)
             .map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeWorkoutDetails(): Flow<Map<String, WorkoutDetail>> =
+        q.selectAllWorkoutDetails()
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.associate { it.workout_id to it.toDomain() } }
 
     override fun observeHeartRateSamples(date: LocalDate, includeDemo: Boolean): Flow<List<HeartRateSample>> =
         q.selectHeartRateSamplesForDate(date.toString(), includeDemo.toFlag())
@@ -124,6 +134,20 @@ class SqlDelightHealthRepository(
             time_zone_id = workout.timeZoneId,
             source = workout.source.name
         )
+    }
+
+    override suspend fun upsertWorkoutDetail(detail: WorkoutDetail) = withContext(ioDispatcher) {
+        q.upsertWorkoutDetail(
+            workout_id = detail.workoutId,
+            steps = detail.steps?.toLong(),
+            avg_pace_sec_per_km = detail.avgPaceSecPerKm?.toLong(),
+            splits_json = json.encodeToString(detail.splits),
+            route_json = json.encodeToString(detail.routePoints)
+        )
+    }
+
+    override suspend fun getWorkoutDetail(workoutId: String): WorkoutDetail? = withContext(ioDispatcher) {
+        q.selectWorkoutDetailById(workoutId).executeAsOneOrNull()?.toDomain()
     }
 
     override suspend fun upsertHeartRateSamples(samples: List<HeartRateSample>) = withContext(ioDispatcher) {
@@ -401,6 +425,7 @@ class SqlDelightHealthRepository(
             q.deleteAllVitals()
             q.deleteAllSleep()
             q.deleteAllCheckpoints()
+            q.deleteAllWorkoutDetails()
         }
     }
 
@@ -532,6 +557,16 @@ class SqlDelightHealthRepository(
         stages = runCatching { json.decodeFromString<List<SleepStageSegment>>(stages_json) }
             .getOrDefault(emptyList()),
         source = DataSource.valueOf(source)
+    )
+
+    private fun Workout_detail.toDomain() = WorkoutDetail(
+        workoutId = workout_id,
+        steps = steps?.toInt(),
+        avgPaceSecPerKm = avg_pace_sec_per_km?.toInt(),
+        splits = runCatching { json.decodeFromString<List<WorkoutSplit>>(splits_json) }
+            .getOrDefault(emptyList()),
+        routePoints = runCatching { json.decodeFromString<List<RoutePoint>>(route_json) }
+            .getOrDefault(emptyList())
     )
 
     private fun Sync_checkpoint.toDomain() = SyncCheckpoint(
