@@ -35,6 +35,7 @@ val qoreAppModule = module {
 
     viewModel {
         QoreViewModel(
+            appContext = androidContext(),
             healthRepo = get(),
             prefsRepo = get(),
             bleTransport = get(),

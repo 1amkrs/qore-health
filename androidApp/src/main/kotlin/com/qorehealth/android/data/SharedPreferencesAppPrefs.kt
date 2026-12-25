@@ -5,6 +5,7 @@ import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.HealthConnectSourceSummary
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.PairedDeviceInfo
+import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
@@ -58,6 +59,9 @@ class SharedPreferencesAppPrefs(
 
     private val _hcSources = MutableStateFlow(loadHcSources())
     override val healthConnectSources: Flow<List<HealthConnectSourceSummary>> = _hcSources.asStateFlow()
+
+    private val _reminderPrefs = MutableStateFlow(loadReminderPrefs())
+    override val reminderPrefs: Flow<ReminderPrefs> = _reminderPrefs.asStateFlow()
 
     override suspend fun setDemoModeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DEMO_MODE, enabled).apply()
@@ -115,6 +119,11 @@ class SharedPreferencesAppPrefs(
         _hcSources.value = sources
     }
 
+    override suspend fun updateReminderPrefs(prefs: ReminderPrefs) {
+        this.prefs.edit().putString(KEY_REMINDERS, json.encodeToString(prefs)).apply()
+        _reminderPrefs.value = prefs
+    }
+
     override suspend fun clearAllPreferences() {
         prefs.edit().clear().apply()
         _demoModeEnabled.value = false
@@ -127,6 +136,13 @@ class SharedPreferencesAppPrefs(
         _hcPrefs.value = HealthConnectSyncPrefs()
         _hcResolvedCalorieMode.value = CalorieMode.ACTIVE
         _hcSources.value = emptyList()
+        _reminderPrefs.value = ReminderPrefs()
+    }
+
+    private fun loadReminderPrefs(): ReminderPrefs {
+        val raw = prefs.getString(KEY_REMINDERS, null) ?: return ReminderPrefs()
+        return runCatching { json.decodeFromString<ReminderPrefs>(raw) }
+            .getOrDefault(ReminderPrefs())
     }
 
     private fun loadHcPrefs(): HealthConnectSyncPrefs {
@@ -163,5 +179,6 @@ class SharedPreferencesAppPrefs(
         private const val KEY_HC_PREFS = "hc_sync_prefs_json"
         private const val KEY_HC_CALORIE_MODE = "hc_resolved_calorie_mode"
         private const val KEY_HC_SOURCES = "hc_sources_json"
+        private const val KEY_REMINDERS = "reminder_prefs_json"
     }
 }

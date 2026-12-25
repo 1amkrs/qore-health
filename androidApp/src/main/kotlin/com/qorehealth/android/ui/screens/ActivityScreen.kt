@@ -1,24 +1,33 @@
 package com.qorehealth.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -26,19 +35,37 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.QoreUiState
 import com.qorehealth.android.ui.components.BarDatum
@@ -70,22 +97,25 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ActivityScreen(
     state: QoreUiState,
     onSelectRange: (TimeRange) -> Unit,
-    onSelectDate: (LocalDate) -> Unit
+    onSelectDate: (LocalDate) -> Unit,
+    onLogWorkout: (title: String, category: String, durationMin: Int, distanceKm: Double?, caloriesKcal: Int?, date: LocalDate) -> Unit,
+    onLogSteps: (stepsToAdd: Int, date: LocalDate) -> Unit
 ) {
     val colors = QoreTheme.colors
     val activity = state.selectedActivity
+    var showLogSheet by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxSize().background(colors.canvas)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // Bold header + pill date stepper
         item {
             Row(
@@ -347,6 +377,18 @@ fun ActivityScreen(
                                 trackColor = colors.accentPrimary.copy(alpha = 0.18f),
                                 progressColor = colors.accentPrimary
                             )
+                            if (state.stepStreakDays >= 2 || state.personalBestSteps > 0) {
+                                Spacer(Modifier.height(8.dp))
+                                val streakBits = buildList {
+                                    if (state.stepStreakDays >= 2) add("${state.stepStreakDays}d streak")
+                                    if (state.personalBestSteps > 0) add("Best ${FormatUtils.steps(state.personalBestSteps)}")
+                                }
+                                Text(
+                                    text = streakBits.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.heroCardSubtle
+                                )
+                            }
                         }
                     }
                 }
@@ -392,6 +434,249 @@ fun ActivityScreen(
                         )
                     }
                 }
+            }
+        }
+        }
+
+        // Tactile Material 3 Expressive FAB opposite the right-side nav pill
+        FloatingActionButton(
+            onClick = { showLogSheet = true },
+            shape = RoundedCornerShape(18.dp),
+            containerColor = colors.accentPrimary,
+            contentColor = colors.onAccentPrimary,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .padding(start = 18.dp, bottom = 16.dp)
+                .size(58.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Log activity", modifier = Modifier.size(26.dp))
+        }
+    }
+
+    if (showLogSheet) {
+        var mode by remember { mutableIntStateOf(0) } // 0 = Workout, 1 = Steps
+        var category by remember { mutableStateOf("Walk") }
+        var title by remember { mutableStateOf("") }
+        var durationMin by remember { mutableFloatStateOf(30f) }
+        var distanceText by remember { mutableStateOf("") }
+        var kcalText by remember { mutableStateOf("") }
+        var stepsText by remember { mutableStateOf("1000") }
+
+        ModalBottomSheet(
+            onDismissRequest = { showLogSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surfaceLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Log for ${FormatUtils.shortDate(state.selectedDate)}",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary
+                )
+
+                // M3 Expressive segmented toggle
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Workout", 1 to "Steps").forEach { (idx, label) ->
+                        val selected = mode == idx
+                        Surface(
+                            shape = ExpressiveShapes.Pill,
+                            color = if (selected) colors.accentPrimary else colors.surfaceContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(ExpressiveShapes.Pill)
+                                .clickable { mode = idx }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 11.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) colors.onAccentPrimary else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (mode == 0) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Walk", "Run", "Cycle", "Strength", "Yoga", "Swim", "HIIT").forEach { cat ->
+                            val selected = category == cat
+                            Surface(
+                                shape = ExpressiveShapes.Pill,
+                                color = if (selected) colors.cardTintedLavender else colors.surfaceContainer,
+                                modifier = Modifier
+                                    .clip(ExpressiveShapes.Pill)
+                                    .clickable { category = cat }
+                            ) {
+                                Text(
+                                    cat,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) colors.onCardLavender else colors.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Title (optional)") },
+                        placeholder = { Text(category) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colors.card,
+                            unfocusedContainerColor = colors.card,
+                            focusedBorderColor = colors.accentPrimary,
+                            unfocusedBorderColor = colors.surfaceHigh
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    val roundedMin = (durationMin / 5f).roundToInt() * 5
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Duration", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                            Text("$roundedMin min", style = MaterialTheme.typography.titleMedium, color = colors.accentPrimary)
+                        }
+                        Slider(
+                            value = durationMin,
+                            onValueChange = { durationMin = it },
+                            valueRange = 5f..180f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.accentPrimary,
+                                activeTrackColor = colors.accentPrimary,
+                                inactiveTrackColor = colors.accentSoft
+                            )
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = distanceText,
+                            onValueChange = { distanceText = it.filter { c -> c.isDigit() || c == '.' } },
+                            label = { Text("km (optional)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = colors.card,
+                                unfocusedContainerColor = colors.card,
+                                focusedBorderColor = colors.accentPrimary,
+                                unfocusedBorderColor = colors.surfaceHigh
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = kcalText,
+                            onValueChange = { kcalText = it.filter { c -> c.isDigit() } },
+                            label = { Text("kcal (optional)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = colors.card,
+                                unfocusedContainerColor = colors.card,
+                                focusedBorderColor = colors.accentPrimary,
+                                unfocusedBorderColor = colors.surfaceHigh
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            onLogWorkout(
+                                title,
+                                category,
+                                roundedMin.coerceAtLeast(1),
+                                distanceText.toDoubleOrNull(),
+                                kcalText.toIntOrNull(),
+                                state.selectedDate
+                            )
+                            showLogSheet = false
+                        },
+                        shape = ExpressiveShapes.Pill,
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) {
+                        Text("Save workout", style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(500, 1000, 2500, 5000).forEach { preset ->
+                            Surface(
+                                shape = ExpressiveShapes.Pill,
+                                color = colors.cardTintedLavender,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(ExpressiveShapes.Pill)
+                                    .clickable { stepsText = preset.toString() }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "+${FormatUtils.steps(preset)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.onCardLavender
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = stepsText,
+                        onValueChange = { stepsText = it.filter { c -> c.isDigit() } },
+                        label = { Text("Steps to add") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colors.card,
+                            unfocusedContainerColor = colors.card,
+                            focusedBorderColor = colors.accentPrimary,
+                            unfocusedBorderColor = colors.surfaceHigh
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Button(
+                        onClick = {
+                            val add = stepsText.toIntOrNull() ?: 0
+                            if (add > 0) {
+                                onLogSteps(add, state.selectedDate)
+                                showLogSheet = false
+                            }
+                        },
+                        shape = ExpressiveShapes.Pill,
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) {
+                        Text("Add steps", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
             }
         }
     }

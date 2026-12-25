@@ -145,6 +145,20 @@ fun SleepScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             color = colors.heroCardSubtle
                         )
+                        if (state.sleepStreakDays >= 2) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                shape = ExpressiveShapes.Pill,
+                                color = colors.cardTintedMint
+                            ) {
+                                Text(
+                                    text = "${state.sleepStreakDays}d sleep streak",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onCardMint,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                     if (state.sleepRange == TimeRange.DAY) sleep?.sleepScore?.let { score ->
                         val animScore = rememberAnimatedInt(score)

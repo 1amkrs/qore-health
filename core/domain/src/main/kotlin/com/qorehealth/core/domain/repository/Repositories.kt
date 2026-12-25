@@ -6,6 +6,7 @@ import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.HealthExportBundle
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.PairedDeviceInfo
+import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
@@ -63,6 +64,7 @@ interface AppPreferencesRepository {
     val healthConnectPrefs: Flow<HealthConnectSyncPrefs>
     val healthConnectResolvedCalorieMode: Flow<com.qorehealth.core.domain.model.CalorieMode>
     val healthConnectSources: Flow<List<HealthConnectSourceSummary>>
+    val reminderPrefs: Flow<ReminderPrefs>
 
     suspend fun setDemoModeEnabled(enabled: Boolean)
     suspend fun setThemeMode(mode: ThemeMode)
@@ -76,5 +78,6 @@ interface AppPreferencesRepository {
         resolvedCalorieMode: com.qorehealth.core.domain.model.CalorieMode,
         sources: List<HealthConnectSourceSummary>
     )
+    suspend fun updateReminderPrefs(prefs: ReminderPrefs)
     suspend fun clearAllPreferences()
 }

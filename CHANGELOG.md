@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased (queued locally)
+## v0.3.0 (2026-12-25)
+
+### New Features
+- **Material 3 Expressive Home Screen Widget:** Clean 4x2 widget showing today's steps, goal progress bar, heart rate, and last night's sleep with Android 12+ Material You light/dark dynamic colours. Auto-refreshes after sync, manual logs, and goal updates.
+- **Streaks & Personal Best:** Grace-day step and sleep streak counters plus personal best steps, shown subtly as clean pills on Home, Activity, and Sleep only when meaningful (`>= 2d streak`).
+- **Daily Reminders (WorkManager):** Optional, off-by-default morning sleep check-in and evening step check-in with simple time presets and Android 13+ notification permission handling.
+- **Manual Workout & Quick Step Log:** Tactile M3 Expressive `+` FAB on Activity opening a clean sheet to log workouts or add steps directly into local storage (`DataSource.MANUAL`), merged seamlessly with Health Connect totals.
+- **Expandable Round Pill Navigation:** Replaced the full-width bottom bar with a compact bottom-right round pill trigger that opens into a floating stack listing `Home`, `Activity`, `Sleep`, `Device`, and `Settings` (with outside-tap and Back dismissal). Moved the Activity `+` FAB to the bottom-left corner so both controls stay clear.
 
 ### Google Health Connect Overhaul
 - **Serialized, atomic sync engine:** Added `Mutex` concurrency protection and a single-transaction `replaceHealthConnectSnapshot` DB swap so UI screens never flicker empty or land in a half-written state during sync.

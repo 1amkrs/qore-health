@@ -166,16 +166,31 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            shape = ExpressiveShapes.Pill,
-                            color = colors.accentPrimary.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = if (activity != null) "$pct% of goal" else "Ready to move",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.heroCardText,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                shape = ExpressiveShapes.Pill,
+                                color = colors.accentPrimary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = if (activity != null) "$pct% of goal" else "Ready to move",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.heroCardText,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            if (state.stepStreakDays >= 2) {
+                                Surface(
+                                    shape = ExpressiveShapes.Pill,
+                                    color = colors.cardTintedMint
+                                ) {
+                                    Text(
+                                        text = "${state.stepStreakDays}d streak",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.onCardMint,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(

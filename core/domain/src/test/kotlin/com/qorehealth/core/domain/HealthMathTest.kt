@@ -208,4 +208,24 @@ class HealthMathTest {
         assertTrue(HealthMath.detectEnergyUnitAnomaly(0.0, 1.85, 100) != null)
         assertEquals(null, HealthMath.detectEnergyUnitAnomaly(350.0, 2100.0, 5000))
     }
+
+    @Test
+    fun mergeActivitiesAndStreaksHandleManualAdditionsAndGraceDay() {
+        val today = LocalDate(2026, 12, 25)
+        val d1 = LocalDate(2026, 12, 24)
+        val d2 = LocalDate(2026, 12, 23)
+        val list = listOf(
+            ActivityRecord("hc-today", 0L, "UTC", today, 3000, 2000.0, 120, 20, source = DataSource.HEALTH_CONNECT),
+            ActivityRecord("manual-today", 0L, "UTC", today, 2000, 1400.0, 80, 15, source = DataSource.MANUAL),
+            ActivityRecord("hc-d1", 0L, "UTC", d1, 10500, 7200.0, 400, 55, source = DataSource.HEALTH_CONNECT),
+            ActivityRecord("hc-d2", 0L, "UTC", d2, 11200, 7800.0, 450, 60, source = DataSource.HEALTH_CONNECT)
+        )
+        val merged = HealthMath.mergeActivitiesByDate(list)
+        assertEquals(3, merged.size)
+        assertEquals(5000, merged.first().steps)
+        assertEquals(3400.0, merged.first().distanceMeters, 0.01)
+        // Today (5,000) hasn't hit 10k yet, so streak gracefully counts d1 + d2 = 2
+        assertEquals(2, HealthMath.currentStepStreak(list, dailyGoal = 10_000, today = today))
+        assertEquals(11200, HealthMath.personalBestSteps(list))
+    }
 }

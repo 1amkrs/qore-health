@@ -1,15 +1,12 @@
 package com.qorehealth.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import kotlinx.coroutines.delay
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,7 +15,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.graphics.graphicsLayer
 import com.qorehealth.android.ui.components.QoreMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,10 +28,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Watch
@@ -58,10 +56,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -100,6 +99,11 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     var pendingRouteAfterOnboarding by remember { mutableStateOf<String?>(null) }
+    var navMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentRoute) {
+        navMenuExpanded = false
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -211,7 +215,9 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                 ActivityScreen(
                                     state = state,
                                     onSelectRange = viewModel::setActivityRange,
-                                    onSelectDate = viewModel::selectDate
+                                    onSelectDate = viewModel::selectDate,
+                                    onLogWorkout = viewModel::logManualWorkout,
+                                    onLogSteps = viewModel::logManualSteps
                                 )
                             }
                             composable(ROUTE_HEART_HEALTH) {
@@ -249,6 +255,7 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                     onSelectTheme = viewModel::setThemeMode,
                                     onToggleBackgroundSync = viewModel::setBackgroundSyncEnabled,
                                     onUpdateGoals = viewModel::updateGoals,
+                                    onUpdateReminders = viewModel::updateReminderPrefs,
                                     onReplayOnboarding = viewModel::reopenOnboarding,
                                     onSyncHealthConnect = { viewModel.syncHealthConnect(showEmptyToast = true) },
                                     onHealthConnectPermissionsResult = viewModel::onHealthConnectPermissionsResult,
@@ -267,14 +274,40 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                             }
                         }
 
-                        if (currentRoute != ROUTE_HEART_HEALTH) {
-                            FloatingExpressiveNavBar(
-                                currentRoute = currentRoute,
-                                onSelect = ::navigateTab,
+                        BackHandler(enabled = navMenuExpanded && currentRoute != ROUTE_HEART_HEALTH) {
+                            navMenuExpanded = false
+                        }
+
+                        AnimatedVisibility(
+                            visible = navMenuExpanded && currentRoute != ROUTE_HEART_HEALTH,
+                            enter = fadeIn(tween(160)),
+                            exit = fadeOut(tween(130))
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomCenter)
+                                    .fillMaxSize()
+                                    .background(colors.canvas.copy(alpha = 0.52f))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = { navMenuExpanded = false }
+                                    )
+                            )
+                        }
+
+                        if (currentRoute != ROUTE_HEART_HEALTH) {
+                            FloatingExpressiveNavPill(
+                                currentRoute = currentRoute,
+                                expanded = navMenuExpanded,
+                                onToggleExpanded = { navMenuExpanded = it },
+                                onSelect = { route ->
+                                    navMenuExpanded = false
+                                    navigateTab(route)
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
                                     .navigationBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .padding(end = 18.dp, bottom = 16.dp)
                             )
                         }
 
@@ -288,7 +321,7 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
                                 .padding(
                                     start = 18.dp,
                                     end = 18.dp,
-                                    bottom = if (currentRoute != ROUTE_HEART_HEALTH) 96.dp else 20.dp
+                                    bottom = if (currentRoute != ROUTE_HEART_HEALTH) 88.dp else 20.dp
                                 )
                         ) {
                             state.toast?.let { toast ->
@@ -306,98 +339,133 @@ fun QoreAppRoot(viewModel: QoreViewModel) {
 }
 
 @Composable
-private fun FloatingExpressiveNavBar(
+private fun FloatingExpressiveNavPill(
     currentRoute: String?,
+    expanded: Boolean,
+    onToggleExpanded: (Boolean) -> Unit,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = QoreTheme.colors
     val isDarkBar = colors.canvas.red * 0.299f + colors.canvas.green * 0.587f + colors.canvas.blue * 0.114f < 0.5f
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(30.dp),
-        color = if (isDarkBar) colors.surfaceHighest else colors.card,
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            color = colors.textPrimary.copy(alpha = if (isDarkBar) 0.08f else 0.06f)
-        ),
-        shadowElevation = 10.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            QoreDestination.entries.forEach { dest ->
-                val selected = currentRoute == dest.route
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) colors.accentPrimary else colors.card.copy(alpha = 0f),
-                    animationSpec = QoreMotion.effectsDefault(220),
-                    label = "navPillBg"
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) colors.onAccentPrimary else colors.textSecondary,
-                    animationSpec = QoreMotion.effectsDefault(220),
-                    label = "navIconTint"
-                )
-                val labelTint by animateColorAsState(
-                    targetValue = if (selected) colors.textPrimary else colors.textSecondary,
-                    animationSpec = QoreMotion.effectsDefault(220),
-                    label = "navLabelTint"
-                )
-                val indicatorWidth by animateDpAsState(
-                    targetValue = if (selected) 56.dp else 36.dp,
-                    animationSpec = QoreMotion.spatialDefault(),
-                    label = "navIndicatorW"
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.03f else 0.98f,
-                    animationSpec = QoreMotion.spatialDefault(),
-                    label = "navIconScale"
-                )
+    val activeDest = QoreDestination.entries.firstOrNull { it.route == currentRoute } ?: QoreDestination.HOME
+    val triggerBg by animateColorAsState(
+        targetValue = if (expanded) {
+            if (isDarkBar) colors.surfaceHighest else colors.card
+        } else {
+            colors.accentPrimary
+        },
+        animationSpec = QoreMotion.effectsDefault(180),
+        label = "navTriggerBg"
+    )
+    val triggerTint by animateColorAsState(
+        targetValue = if (expanded) colors.textPrimary else colors.onAccentPrimary,
+        animationSpec = QoreMotion.effectsDefault(180),
+        label = "navTriggerTint"
+    )
 
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(QoreMotion.effectsEnter()) +
+                slideInVertically(QoreMotion.spatialDefault()) { it / 4 } +
+                scaleIn(QoreMotion.spatialDefault(), initialScale = 0.90f, transformOrigin = TransformOrigin(1f, 1f)),
+            exit = fadeOut(tween(130)) +
+                slideOutVertically(tween(130)) { it / 5 } +
+                scaleOut(tween(130), targetScale = 0.92f, transformOrigin = TransformOrigin(1f, 1f))
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = if (isDarkBar) colors.surfaceHighest else colors.card,
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = colors.textPrimary.copy(alpha = if (isDarkBar) 0.08f else 0.06f)
+                ),
+                shadowElevation = 12.dp
+            ) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onSelect(dest.route) }
-                        )
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .width(192.dp)
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = indicatorWidth, height = 32.dp)
-                            .clip(ExpressiveShapes.Pill)
-                            .background(pillBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = dest.icon,
-                            contentDescription = dest.label,
-                            tint = iconTint,
-                            modifier = Modifier
-                                .size(21.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                }
+                    QoreDestination.entries.forEach { dest ->
+                        val selected = currentRoute == dest.route
+                        val rowBg by animateColorAsState(
+                            targetValue = if (selected) colors.accentPrimary else Color.Transparent,
+                            animationSpec = QoreMotion.effectsDefault(180),
+                            label = "navRowBg"
                         )
+                        val rowTint by animateColorAsState(
+                            targetValue = if (selected) colors.onAccentPrimary else colors.textPrimary,
+                            animationSpec = QoreMotion.effectsDefault(180),
+                            label = "navRowTint"
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ExpressiveShapes.Pill)
+                                .background(rowBg)
+                                .clickable { onSelect(dest.route) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = dest.icon,
+                                contentDescription = null,
+                                tint = rowTint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = dest.label,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = rowTint,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
-                    Text(
-                        text = dest.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = labelTint,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(top = 3.dp)
+                }
+            }
+        }
+
+        Surface(
+            onClick = { onToggleExpanded(!expanded) },
+            modifier = Modifier.size(58.dp),
+            shape = ExpressiveShapes.Pill,
+            color = triggerBg,
+            border = if (expanded) {
+                androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = colors.textPrimary.copy(alpha = if (isDarkBar) 0.10f else 0.08f)
+                )
+            } else {
+                null
+            },
+            shadowElevation = 10.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = if (expanded) Icons.Rounded.Close else activeDest.icon,
+                    transitionSpec = {
+                        (fadeIn(tween(140)) + scaleIn(tween(140), 0.85f)) togetherWith
+                            (fadeOut(tween(110)) + scaleOut(tween(110), 0.85f))
+                    },
+                    label = "navTriggerIcon"
+                ) { icon ->
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = if (expanded) "Close navigation" else "Open navigation, ${activeDest.label}",
+                        tint = triggerTint,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }

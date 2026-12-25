@@ -2,11 +2,14 @@ package com.qorehealth.android.ui.screens
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
 import androidx.compose.animation.core.animateDpAsState
 import androidx.core.content.FileProvider
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -109,6 +113,7 @@ import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
+import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.protocol.BleConnectionState
@@ -124,6 +129,7 @@ fun MoreScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onToggleBackgroundSync: (Boolean) -> Unit,
     onUpdateGoals: (UserGoals) -> Unit,
+    onUpdateReminders: (ReminderPrefs) -> Unit,
     onReplayOnboarding: () -> Unit,
     onSyncHealthConnect: () -> Unit,
     onHealthConnectPermissionsResult: (Set<String>) -> Unit,
@@ -148,6 +154,15 @@ fun MoreScreen(
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showUpdateSheet by remember { mutableStateOf(false) }
     var showHealthSheet by remember { mutableStateOf(false) }
+    var showRemindersSheet by remember { mutableStateOf(false) }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            onShowError("Allow notifications so reminders can appear.")
+        }
+    }
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
@@ -323,23 +338,37 @@ fun MoreScreen(
                     icon = Icons.Rounded.Flag,
                     title = "Daily Goals",
                     index = 0,
-                    totalCount = 4,
+                    totalCount = 5,
                     onClick = { showGoalsSheet = true }
                 )
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
                     title = "Auto Sync",
                     index = 1,
-                    totalCount = 4,
+                    totalCount = 5,
                     trailingContent = {
                         ExpressiveSwitch(checked = state.backgroundSyncEnabled, onCheckedChange = onToggleBackgroundSync)
                     }
                 )
                 ExpressiveGroupRow(
+                    icon = Icons.Rounded.Notifications,
+                    title = "Reminders",
+                    trailingText = run {
+                        val cnt = (if (state.reminderPrefs.morningSleepEnabled) 1 else 0) +
+                            (if (state.reminderPrefs.eveningStepsEnabled) 1 else 0)
+                        if (cnt == 0) "Off" else "$cnt on"
+                    },
+                    index = 2,
+                    totalCount = 5,
+                    iconBgColor = colors.cardTintedAmber,
+                    iconTint = colors.calorieAccent,
+                    onClick = { showRemindersSheet = true }
+                )
+                ExpressiveGroupRow(
                     icon = Icons.Rounded.HealthAndSafety,
                     title = "Health Connect",
-                    index = 2,
-                    totalCount = 4,
+                    index = 3,
+                    totalCount = 5,
                     iconBgColor = colors.cardTintedMint,
                     iconTint = colors.positiveGreen,
                     onClick = {
@@ -397,8 +426,8 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "Welcome Tour",
-                    index = 3,
-                    totalCount = 4,
+                    index = 4,
+                    totalCount = 5,
                     onClick = onReplayOnboarding
                 )
             }
@@ -651,6 +680,130 @@ fun MoreScreen(
                     shape = ExpressiveShapes.Pill
                 ) { Text("Save changes", style = MaterialTheme.typography.labelLarge) }
                 Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+
+    if (showRemindersSheet) {
+        var rem by remember { mutableStateOf(state.reminderPrefs) }
+        fun ensureNotifPermission() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showRemindersSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surfaceLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Reminders", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+
+                QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Morning sleep check-in", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                            Text("Daily at %02d:%02d".format(rem.morningHour, rem.morningMinute), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        }
+                        ExpressiveSwitch(
+                            checked = rem.morningSleepEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) ensureNotifPermission()
+                                rem = rem.copy(morningSleepEnabled = checked)
+                            }
+                        )
+                    }
+                    if (rem.morningSleepEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(7 to 30, 8 to 30, 9 to 30).forEach { (h, m) ->
+                                val active = rem.morningHour == h && rem.morningMinute == m
+                                Surface(
+                                    shape = ExpressiveShapes.Pill,
+                                    color = if (active) colors.accentPrimary else colors.surfaceContainer,
+                                    modifier = Modifier.weight(1f).clip(ExpressiveShapes.Pill).clickable {
+                                        rem = rem.copy(morningHour = h, morningMinute = m)
+                                    }
+                                ) {
+                                    Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            "%02d:%02d".format(h, m),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (active) colors.onAccentPrimary else colors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Evening step check-in", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                            Text("Daily at %02d:%02d".format(rem.eveningHour, rem.eveningMinute), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        }
+                        ExpressiveSwitch(
+                            checked = rem.eveningStepsEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) ensureNotifPermission()
+                                rem = rem.copy(eveningStepsEnabled = checked)
+                            }
+                        )
+                    }
+                    if (rem.eveningStepsEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(18 to 0, 20 to 0, 21 to 30).forEach { (h, m) ->
+                                val active = rem.eveningHour == h && rem.eveningMinute == m
+                                Surface(
+                                    shape = ExpressiveShapes.Pill,
+                                    color = if (active) colors.accentPrimary else colors.surfaceContainer,
+                                    modifier = Modifier.weight(1f).clip(ExpressiveShapes.Pill).clickable {
+                                        rem = rem.copy(eveningHour = h, eveningMinute = m)
+                                    }
+                                ) {
+                                    Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            "%02d:%02d".format(h, m),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (active) colors.onAccentPrimary else colors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        onUpdateReminders(rem)
+                        showRemindersSheet = false
+                    },
+                    shape = ExpressiveShapes.Pill,
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Text("Save reminders", style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.height(14.dp))
             }
         }
     }

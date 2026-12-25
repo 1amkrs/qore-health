@@ -285,4 +285,77 @@ object HealthMath {
             "Reports active kcal as small decimal (1,000x low). Auto-corrected."
         else -> null
     }
+
+    /**
+     * Merges multiple ActivityRecord entries for the same date (e.g. Health Connect + MANUAL quick log)
+     * so manual entries add onto synced stats cleanly without losing either source.
+     */
+    fun mergeActivitiesByDate(records: List<ActivityRecord>): List<ActivityRecord> {
+        if (records.isEmpty()) return emptyList()
+        return records
+            .groupBy { it.date }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (_, dayRecords) ->
+                if (dayRecords.size == 1) return@map dayRecords.first()
+                val primary = dayRecords.firstOrNull { it.source != com.qorehealth.core.domain.model.DataSource.MANUAL }
+                    ?: dayRecords.first()
+                val extras = dayRecords.filter { it.id != primary.id }
+                val mergedHourly = (primary.hourlyBreakdown + extras.flatMap { it.hourlyBreakdown })
+                    .groupBy { it.hour }
+                    .entries
+                    .sortedBy { it.key }
+                    .map { (h, list) -> HourlySteps(h, list.sumOf { it.steps }) }
+                primary.copy(
+                    steps = primary.steps + extras.sumOf { it.steps },
+                    distanceMeters = primary.distanceMeters + extras.sumOf { it.distanceMeters },
+                    caloriesKcal = primary.caloriesKcal + extras.sumOf { it.caloriesKcal },
+                    activeMinutes = primary.activeMinutes + extras.sumOf { it.activeMinutes },
+                    hourlyBreakdown = mergedHourly
+                )
+            }
+    }
+
+    /**
+     * Current consecutive step-goal streak ending at [today] (or [today - 1] if today is still in progress).
+     */
+    fun currentStepStreak(activities: List<ActivityRecord>, dailyGoal: Int, today: LocalDate): Int {
+        if (dailyGoal <= 0) return 0
+        val metDates = mergeActivitiesByDate(activities)
+            .filter { it.steps >= dailyGoal }
+            .map { it.date }
+            .toSet()
+        if (metDates.isEmpty()) return 0
+        var cursor = if (today in metDates) today else today.minus(DatePeriod(days = 1))
+        if (cursor !in metDates) return 0
+        var streak = 0
+        while (cursor in metDates) {
+            streak++
+            cursor = cursor.minus(DatePeriod(days = 1))
+        }
+        return streak
+    }
+
+    /**
+     * Current consecutive sleep-goal streak ending at [today] (or [today - 1]).
+     */
+    fun currentSleepStreak(sessions: List<SleepSession>, goalMinutes: Int, today: LocalDate): Int {
+        if (goalMinutes <= 0) return 0
+        val metDates = sessions
+            .filter { it.totalDurationMinutes >= goalMinutes }
+            .map { it.date }
+            .toSet()
+        if (metDates.isEmpty()) return 0
+        var cursor = if (today in metDates) today else today.minus(DatePeriod(days = 1))
+        if (cursor !in metDates) return 0
+        var streak = 0
+        while (cursor in metDates) {
+            streak++
+            cursor = cursor.minus(DatePeriod(days = 1))
+        }
+        return streak
+    }
+
+    fun personalBestSteps(activities: List<ActivityRecord>): Int =
+        mergeActivitiesByDate(activities).maxOfOrNull { it.steps } ?: 0
 }

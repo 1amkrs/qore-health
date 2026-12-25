@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 enum class DataSource {
     DEVICE_BLE,
     HEALTH_CONNECT,
+    MANUAL,
     DEMO_FIXTURE
 }
 
@@ -35,6 +36,16 @@ data class UserGoals(
     val dailyActiveMinutes: Int = 45,
     val dailySleepMinutes: Int = 480,
     val userName: String = "Friend"
+)
+
+@Serializable
+data class ReminderPrefs(
+    val morningSleepEnabled: Boolean = false,
+    val morningHour: Int = 8,
+    val morningMinute: Int = 30,
+    val eveningStepsEnabled: Boolean = false,
+    val eveningHour: Int = 20,
+    val eveningMinute: Int = 0
 )
 
 @Serializable

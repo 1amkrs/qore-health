@@ -1,21 +1,26 @@
 package com.qorehealth.android.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
 import com.qorehealth.android.data.HealthConnectAvailability
 import com.qorehealth.android.data.HealthConnectBridge
+import com.qorehealth.android.data.ReminderScheduler
 import com.qorehealth.android.ui.components.QoreToastMessage
 import com.qorehealth.android.ui.components.ToastTone
+import com.qorehealth.android.widget.QoreWidgetProvider
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.CalorieMode
+import com.qorehealth.core.domain.model.DataSource
 import com.qorehealth.core.domain.model.HealthConnectMetricPermission
 import com.qorehealth.core.domain.model.HealthConnectSourceSummary
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.PairedDeviceInfo
+import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
@@ -26,6 +31,8 @@ import com.qorehealth.core.domain.model.WorkoutSession
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
 import com.qorehealth.core.domain.repository.HealthRepository
 import com.qorehealth.core.domain.usecase.GenerateHealthInsightsUseCase
+import com.qorehealth.core.domain.usecase.HealthMath
+import kotlinx.coroutines.flow.map
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleDeviceTransport
 import com.qorehealth.core.protocol.BleError
@@ -94,6 +101,10 @@ data class QoreUiState(
     val healthConnectPrefs: HealthConnectSyncPrefs = HealthConnectSyncPrefs(),
     val healthConnectResolvedCalorieMode: CalorieMode = CalorieMode.ACTIVE,
     val healthConnectSources: List<HealthConnectSourceSummary> = emptyList(),
+    val reminderPrefs: ReminderPrefs = ReminderPrefs(),
+    val stepStreakDays: Int = 0,
+    val sleepStreakDays: Int = 0,
+    val personalBestSteps: Int = 0,
     val updateState: AppUpdateState = AppUpdateState.Idle,
     val appRepoUrl: String = "https://github.com/1amkrs/qore-health",
     val recordCount: Int = 0,
@@ -102,6 +113,7 @@ data class QoreUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class QoreViewModel(
+    private val appContext: Context,
     private val healthRepo: HealthRepository,
     private val prefsRepo: AppPreferencesRepository,
     private val bleTransport: BleDeviceTransport,
@@ -130,6 +142,7 @@ class QoreViewModel(
     private var updateDownloadJob: Job? = null
 
     private val activitiesFlow = healthRepo.observeActivities(includeDemo = false)
+        .map { HealthMath.mergeActivitiesByDate(it) }
     private val workoutsFlow = healthRepo.observeWorkouts(includeDemo = false)
     private val vitalsFlow = healthRepo.observeVitalsSummaries(includeDemo = false)
     private val sleepFlow = healthRepo.observeSleepSessions(includeDemo = false)
@@ -193,10 +206,10 @@ class QoreViewModel(
         prefsRepo.healthConnectPrefs,
         prefsRepo.healthConnectResolvedCalorieMode,
         prefsRepo.healthConnectSources,
-        _hcSyncStage,
-        _hcPermStatuses
-    ) { hcPrefs, calMode, sources, stage, statuses ->
-        HcMetaBundle(hcPrefs, calMode, sources, stage, statuses)
+        combine(_hcSyncStage, _hcPermStatuses) { stage, statuses -> stage to statuses },
+        prefsRepo.reminderPrefs
+    ) { hcPrefs, calMode, sources, (stage, statuses), remPrefs ->
+        HcMetaBundle(hcPrefs, calMode, sources, stage, statuses, remPrefs)
     }
 
     val uiState: StateFlow<QoreUiState> = combine(
@@ -280,6 +293,10 @@ class QoreViewModel(
             healthConnectPrefs = ex.hcMeta.prefs,
             healthConnectResolvedCalorieMode = ex.hcMeta.resolvedCalorieMode,
             healthConnectSources = ex.hcMeta.sources,
+            reminderPrefs = ex.hcMeta.reminderPrefs,
+            stepStreakDays = HealthMath.currentStepStreak(data.activities, prefs.goals.dailySteps, todayDate),
+            sleepStreakDays = HealthMath.currentSleepStreak(data.sleep, prefs.goals.dailySleepMinutes, todayDate),
+            personalBestSteps = HealthMath.personalBestSteps(data.activities),
             updateState = ex.updateState,
             appRepoUrl = updateChecker.repoHtmlUrl,
             recordCount = controls.recordCount,
@@ -368,7 +385,85 @@ class QoreViewModel(
     fun updateGoals(goals: UserGoals) {
         viewModelScope.launch {
             prefsRepo.updateGoals(goals)
+            QoreWidgetProvider.refreshAll(appContext)
             showToast("Goals saved", ToastTone.SUCCESS)
+        }
+    }
+
+    fun updateReminderPrefs(prefs: ReminderPrefs) {
+        viewModelScope.launch {
+            prefsRepo.updateReminderPrefs(prefs)
+            ReminderScheduler.applyPrefs(appContext, prefs)
+            val count = (if (prefs.morningSleepEnabled) 1 else 0) + (if (prefs.eveningStepsEnabled) 1 else 0)
+            showToast(if (count > 0) "Reminders saved ($count active)" else "Reminders turned off", ToastTone.SUCCESS)
+        }
+    }
+
+    fun logManualWorkout(
+        title: String,
+        category: String,
+        durationMinutes: Int,
+        distanceKm: Double?,
+        caloriesKcal: Int?,
+        date: LocalDate
+    ) {
+        viewModelScope.launch {
+            val tz = TimeZone.currentSystemDefault()
+            val nowMs = System.currentTimeMillis()
+            val startMs = if (date == _todayDate.value) {
+                nowMs - durationMinutes * 60_000L
+            } else {
+                kotlinx.datetime.LocalDateTime(date.year, date.monthNumber, date.dayOfMonth, 12, 0)
+                    .let {
+                        java.time.LocalDateTime.of(it.year, it.monthNumber, it.dayOfMonth, it.hour, it.minute)
+                            .atZone(java.time.ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli()
+                    }
+            }
+            val workout = WorkoutSession(
+                id = "manual-workout-$nowMs",
+                title = title.trim().ifBlank { category },
+                category = category,
+                startEpochMs = startMs,
+                durationMinutes = durationMinutes.coerceAtLeast(1),
+                distanceMeters = distanceKm?.takeIf { it > 0.0 }?.times(1000.0),
+                caloriesKcal = caloriesKcal?.takeIf { it > 0 },
+                avgHeartRateBpm = null,
+                timeZoneId = tz.id,
+                source = DataSource.MANUAL
+            )
+            healthRepo.upsertWorkout(workout)
+            refreshRecordCount()
+            QoreWidgetProvider.refreshAll(appContext)
+            showToast("Logged ${workout.title}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun logManualSteps(stepsToAdd: Int, date: LocalDate) {
+        if (stepsToAdd <= 0) return
+        viewModelScope.launch {
+            val tz = TimeZone.currentSystemDefault()
+            val existingManual = healthRepo.observeActivities(includeDemo = false).first()
+                .firstOrNull { it.date == date && it.source == DataSource.MANUAL }
+            val newSteps = (existingManual?.steps ?: 0) + stepsToAdd
+            healthRepo.upsertActivity(
+                ActivityRecord(
+                    id = "manual-activity-$date",
+                    timestampEpochMs = System.currentTimeMillis(),
+                    timeZoneId = tz.id,
+                    date = date,
+                    steps = newSteps,
+                    distanceMeters = existingManual?.distanceMeters ?: 0.0,
+                    caloriesKcal = existingManual?.caloriesKcal ?: 0,
+                    activeMinutes = existingManual?.activeMinutes ?: 0,
+                    hourlyBreakdown = existingManual?.hourlyBreakdown ?: emptyList(),
+                    source = DataSource.MANUAL
+                )
+            )
+            refreshRecordCount()
+            QoreWidgetProvider.refreshAll(appContext)
+            showToast("Added ${FormatUtils.steps(stepsToAdd)} steps", ToastTone.SUCCESS)
         }
     }
 
@@ -463,6 +558,7 @@ class QoreViewModel(
                     )
                 }
                 refreshRecordCount()
+                QoreWidgetProvider.refreshAll(appContext)
                 if (showEmptyToast || result.recordsSynced > 0 || !result.succeeded) {
                     val tone = when {
                         !result.succeeded -> ToastTone.ERROR
@@ -490,6 +586,7 @@ class QoreViewModel(
         viewModelScope.launch {
             healthRepo.deleteAllHealthData()
             refreshRecordCount()
+            QoreWidgetProvider.refreshAll(appContext)
             showToast("All data deleted", ToastTone.SUCCESS)
         }
     }
@@ -648,7 +745,8 @@ class QoreViewModel(
         val resolvedCalorieMode: CalorieMode,
         val sources: List<HealthConnectSourceSummary>,
         val syncStage: String?,
-        val permStatuses: List<HealthConnectMetricPermission>
+        val permStatuses: List<HealthConnectMetricPermission>,
+        val reminderPrefs: ReminderPrefs
     )
 
     private data class ExtraUiBundle(
