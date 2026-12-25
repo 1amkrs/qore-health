@@ -54,9 +54,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qorehealth.android.ui.components.ExerciseArtCanvas
 import com.qorehealth.android.ui.components.MuscleMapCanvas
 import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.components.exerciseEquipmentIcon
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreExtendedColors
 import com.qorehealth.android.ui.theme.QoreTheme
@@ -195,8 +197,8 @@ private fun ProgramGridContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -447,8 +449,8 @@ private fun ProgramDetailContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -481,7 +483,7 @@ private fun ProgramDetailContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -543,7 +545,7 @@ private fun ProgramDetailContent(
                 selectedMuscles = emptySet(),
                 onToggleMuscle = {},
                 heatLoad = heatLoad,
-                chartHeight = 134.dp,
+                chartHeight = 114.dp,
                 showCaption = false,
                 containerColor = colors.surfaceHigh
             )
@@ -584,7 +586,7 @@ private fun ProgramDetailContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -593,14 +595,20 @@ private fun ProgramDetailContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.accent)
+                            val exName = ex?.name ?: prettyExerciseFallback(plan.exerciseId)
+                            ExerciseArtCanvas(
+                                exerciseName = exName,
+                                animate = false,
+                                tint = palette.content,
+                                containerColor = palette.container,
+                                cornerRadius = 10.dp,
+                                contentPadding = 3.dp,
+                                showEmptyContainer = true,
+                                fallbackIcon = ex?.let { exerciseEquipmentIcon(it.equipment) },
+                                modifier = Modifier.size(36.dp)
                             )
                             Text(
-                                text = ex?.name ?: prettyExerciseFallback(plan.exerciseId),
+                                text = exName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.textPrimary,
                                 maxLines = 1,
@@ -629,7 +637,7 @@ private fun ProgramDetailContent(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(48.dp)
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -638,6 +646,6 @@ private fun ProgramDetailContent(
                 style = MaterialTheme.typography.labelLarge
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
     }
 }

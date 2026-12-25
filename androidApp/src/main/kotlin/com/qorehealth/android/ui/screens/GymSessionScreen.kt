@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.qorehealth.android.ui.components.ExerciseArtCanvas
+import com.qorehealth.android.ui.components.exerciseEquipmentIcon
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.QoreMotion
@@ -492,9 +493,10 @@ fun GymSessionScreen(
                             }
                             ExerciseArtCanvas(
                                 exerciseName = activeEntry.exerciseName,
+                                contentPadding = 12.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(148.dp)
+                                    .height(156.dp)
                             )
                             progression?.let { hint ->
                                 Surface(shape = RoundedCornerShape(14.dp), color = colors.cardTintedMint) {
@@ -1109,10 +1111,19 @@ fun ExercisePickerModal(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ExerciseArtCanvas(
+                                exerciseName = ex.name,
+                                animate = false,
+                                cornerRadius = 12.dp,
+                                contentPadding = 4.dp,
+                                showEmptyContainer = true,
+                                fallbackIcon = exerciseEquipmentIcon(ex.equipment),
+                                modifier = Modifier.size(44.dp)
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(ex.name, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
                                 Text(

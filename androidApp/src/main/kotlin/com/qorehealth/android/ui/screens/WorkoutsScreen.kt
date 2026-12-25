@@ -28,6 +28,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.launch
 import com.qorehealth.android.data.BackupZipHelper
 import com.qorehealth.android.ui.components.ExerciseArtCanvas
+import com.qorehealth.android.ui.components.exerciseEquipmentIcon
 import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.core.domain.model.BodyMeasureEntry
 import com.qorehealth.core.domain.model.BodyMeasureKey
@@ -610,6 +611,7 @@ fun WorkoutsScreen(
 
                 ExerciseArtCanvas(
                     exerciseName = ex.name,
+                    contentPadding = 12.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(176.dp)
@@ -1512,10 +1514,19 @@ private fun ExercisesTabContent(
             val isFav = ex.id in favouriteIds
             Surface(onClick = { onInspect(ex) }, shape = RoundedCornerShape(20.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    ExerciseArtCanvas(
+                        exerciseName = ex.name,
+                        animate = false,
+                        cornerRadius = 14.dp,
+                        contentPadding = 5.dp,
+                        showEmptyContainer = true,
+                        fallbackIcon = exerciseEquipmentIcon(ex.equipment),
+                        modifier = Modifier.size(48.dp)
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(ex.name, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
                         Text(
@@ -1760,14 +1771,24 @@ private fun RoutineEditorModal(
             }
 
             targets.forEachIndexed { idx, target ->
-                val exName = byId[target.exerciseId]?.name ?: target.exerciseId
+                val exDef = byId[target.exerciseId]
+                val exName = exDef?.name ?: target.exerciseId
                 Surface(shape = RoundedCornerShape(18.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ExerciseArtCanvas(
+                                exerciseName = exName,
+                                animate = false,
+                                cornerRadius = 10.dp,
+                                contentPadding = 4.dp,
+                                showEmptyContainer = true,
+                                fallbackIcon = exDef?.let { exerciseEquipmentIcon(it.equipment) },
+                                modifier = Modifier.size(36.dp)
+                            )
                             Text("${idx + 1}. $exName", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
                             Row {
                                 IconButton(
