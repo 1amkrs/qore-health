@@ -239,6 +239,78 @@ fun ActiveWorkoutMiniPill(
     }
 }
 
+/**
+ * Compact active strength-session pill shown cleanly between bottom corner controls
+ * while the user browses other tabs during a live gym session.
+ */
+@Composable
+fun ActiveGymMiniPill(
+    state: com.qorehealth.core.domain.model.LiveGymSessionState,
+    onOpen: () -> Unit,
+    onTogglePause: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = QoreTheme.colors
+    val dotColor = if (state.restRunning) colors.accentPrimary else if (!state.isPaused) colors.positiveGreen else colors.cautionAmber
+
+    Surface(
+        onClick = onOpen,
+        modifier = modifier.height(58.dp),
+        shape = ExpressiveShapes.Pill,
+        color = colors.heroCardBg,
+        shadowElevation = 10.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Column(verticalArrangement = Arrangement.Center) {
+                Text(
+                    text = if (state.restRunning) {
+                        "Rest ${HealthMath.formatTimer(state.restRemainingSeconds * 1000L)}"
+                    } else {
+                        HealthMath.formatTimer(state.elapsedMs)
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colors.heroCardText,
+                    maxLines = 1
+                )
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.heroCardSubtle,
+                    maxLines = 1
+                )
+            }
+            Surface(
+                onClick = onTogglePause,
+                shape = CircleShape,
+                color = colors.accentPrimary,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (!state.isPaused) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (!state.isPaused) "Pause session" else "Resume session",
+                        tint = colors.onAccentPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutDetailSheet(

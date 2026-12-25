@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.0 (2026-12-25)
+
+### Standalone Workouts Hub (M3 Expressive)
+- **Dedicated `Workouts` page in menu:** Added `Workouts` right inside the expandable bottom-right round pill menu (`Home`, `Activity`, `Workouts`, `Sleep`, `Device`, `Settings`).
+- **Activity FAB reverted:** Restored `ActivityScreen`'s bottom-left `+` FAB directly back to manual workout and quick step logging.
+- **Train tab & interactive Muscle Map:** Today's routine hero card, weekly training dots strip (`M`..`S`), original geometric Compose **Front / Back interactive Muscle Map** (`11` muscle groups) for building balanced focus sessions, Warm-up & Cardio/GPS quick tiles, and real weekly Volume/Sets/Sessions/PRs.
+- **Live Strength Session & Auto Rest Timer (`GymSessionScreen`):** Elapsed monotonic timer, exercise strip, same-muscle Swap modal, last performed sets line, set type cycling (`Working`, `Warm-up`, `Drop`, `Failure`), weight/rep steppers, live Epley 1RM PR detection, automatic vibrating rest timer countdown (`-15s`/`+15s`/`60s`/`90s`/`120s`/`Skip`), crash-safe draft recovery, and active mini-pill across tabs.
+- **Routines & Weekly Planner:** Starter templates (`Push`, `Pull`, `Legs`, `Full Body`), custom routine builder, delete support, and `Mon`..`Sun` weekly plan assignment.
+- **Offline Exercise Library & Progress History:** ~50 built-in exercises across all 11 muscle groups with search, muscle filters, favourites, custom exercises, form cues, Epley 1RM stats, 10-week consistency heatmap, and detailed session breakdown sheets backed by SQLDelight `v3` migration (`2.sqm`).
+
 ## v0.4.0 (2026-12-25)
 
 ### Live Workout Mode (Phase 1 & 2)

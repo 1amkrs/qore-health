@@ -23,6 +23,7 @@
 
     <!-- Optional notification access used strictly when user enables Daily Check-ins or Live Workout controls -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Optional on-device permissions used strictly during user-started Live Workouts -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

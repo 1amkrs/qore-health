@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Watch
@@ -42,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.qorehealth.android.ui.components.ActiveGymMiniPill
 import com.qorehealth.android.ui.components.ActiveWorkoutMiniPill
 import com.qorehealth.android.ui.components.ExpressiveFloatingToast
 import androidx.compose.runtime.Composable
@@ -71,12 +73,14 @@ import androidx.navigation.compose.rememberNavController
 import com.qorehealth.android.ui.screens.ActiveWorkoutScreen
 import com.qorehealth.android.ui.screens.ActivityScreen
 import com.qorehealth.android.ui.screens.DeviceScreen
+import com.qorehealth.android.ui.screens.GymSessionScreen
 import com.qorehealth.android.ui.screens.HeartHealthScreen
 import com.qorehealth.android.ui.screens.HomeScreen
 import com.qorehealth.android.ui.screens.MoreScreen
 import com.qorehealth.android.ui.screens.OnboardingScreen
 import com.qorehealth.android.ui.screens.SleepScreen
 import com.qorehealth.android.ui.screens.WorkoutSummaryScreen
+import com.qorehealth.android.ui.screens.WorkoutsScreen
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreHealthTheme
 import com.qorehealth.android.ui.theme.QoreTheme
@@ -89,6 +93,7 @@ private enum class QoreDestination(
 ) {
     HOME("home", "Home", Icons.Rounded.Home),
     ACTIVITY("activity", "Activity", Icons.AutoMirrored.Rounded.DirectionsWalk),
+    WORKOUTS("workouts", "Workouts", Icons.Rounded.FitnessCenter),
     SLEEP("sleep", "Sleep", Icons.Rounded.Bedtime),
     DEVICE("device", "Device", Icons.Rounded.Watch),
     MORE("more", "Settings", Icons.Rounded.MoreHoriz)
@@ -97,6 +102,7 @@ private enum class QoreDestination(
 private const val ROUTE_HEART_HEALTH = "heart_health"
 private const val ROUTE_ACTIVE_WORKOUT = "active_workout"
 private const val ROUTE_WORKOUT_SUMMARY = "workout_summary"
+private const val ROUTE_GYM_SESSION = "gym_session"
 
 @Composable
 fun QoreAppRoot(
@@ -105,7 +111,13 @@ fun QoreAppRoot(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val liveWorkout by viewModel.liveWorkout.collectAsStateWithLifecycle()
+    val liveGym by viewModel.liveGym.collectAsStateWithLifecycle()
     val workoutDetails by viewModel.workoutDetails.collectAsStateWithLifecycle()
+    val allExercises by viewModel.allExercises.collectAsStateWithLifecycle()
+    val favouriteIds by viewModel.favouriteExerciseIds.collectAsStateWithLifecycle()
+    val routines by viewModel.routines.collectAsStateWithLifecycle()
+    val weeklyPlan by viewModel.weeklyPlan.collectAsStateWithLifecycle()
+    val gymSessions by viewModel.gymSessions.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -114,7 +126,8 @@ fun QoreAppRoot(
 
     val isFullScreenOverlay = currentRoute == ROUTE_HEART_HEALTH ||
         currentRoute == ROUTE_ACTIVE_WORKOUT ||
-        currentRoute == ROUTE_WORKOUT_SUMMARY
+        currentRoute == ROUTE_WORKOUT_SUMMARY ||
+        currentRoute == ROUTE_GYM_SESSION
 
     LaunchedEffect(currentRoute) {
         navMenuExpanded = false
@@ -248,17 +261,75 @@ fun QoreAppRoot(
                                 ActivityScreen(
                                     state = state,
                                     workoutDetails = workoutDetails,
+                                    onSelectRange = viewModel::setActivityRange,
+                                    onSelectDate = viewModel::selectDate,
+                                    onLogWorkout = viewModel::logManualWorkout,
+                                    onLogSteps = viewModel::logManualSteps
+                                )
+                            }
+                            composable(QoreDestination.WORKOUTS.route) {
+                                WorkoutsScreen(
+                                    todayDate = state.todayDate,
+                                    exercises = allExercises,
+                                    favouriteIds = favouriteIds,
+                                    routines = routines,
+                                    weeklyPlan = weeklyPlan,
+                                    gymSessions = gymSessions,
+                                    allWorkouts = state.workouts,
+                                    workoutDetails = workoutDetails,
                                     hasStepSensor = viewModel.hasStepSensor(),
                                     hasLocationPermission = viewModel.hasLocationPermission(),
                                     hasActivityPermission = viewModel.hasActivityRecognitionPermission(),
-                                    onSelectRange = viewModel::setActivityRange,
-                                    onSelectDate = viewModel::selectDate,
-                                    onStartLiveWorkout = { category, goal, trackGps, trackSteps, useCountdown ->
+                                    onStartRoutine = { routine ->
+                                        viewModel.startRoutineSession(routine)
+                                        navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
+                                    },
+                                    onStartMuscleFocus = { muscles ->
+                                        viewModel.startMuscleFocusSession(muscles)
+                                        navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
+                                    },
+                                    onStartEmptyStrength = {
+                                        viewModel.startEmptyStrengthSession()
+                                        navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
+                                    },
+                                    onStartCardio = { category, goal, trackGps, trackSteps, useCountdown ->
                                         viewModel.startLiveWorkout(category, goal, trackGps, trackSteps, useCountdown)
                                         navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
                                     },
-                                    onLogWorkout = viewModel::logManualWorkout,
-                                    onLogSteps = viewModel::logManualSteps
+                                    onOpenActivity = { navigateTab(QoreDestination.ACTIVITY.route) },
+                                    onToggleFavourite = viewModel::toggleExerciseFavourite,
+                                    onAddCustomExercise = viewModel::addCustomExercise,
+                                    onSaveRoutine = viewModel::saveRoutine,
+                                    onDeleteRoutine = viewModel::deleteRoutine,
+                                    onSetWeeklyPlanDay = viewModel::setWeeklyPlanDay
+                                )
+                            }
+                            composable(ROUTE_GYM_SESSION) {
+                                GymSessionScreen(
+                                    state = liveGym,
+                                    allExercises = allExercises,
+                                    history = gymSessions,
+                                    onMinimize = { navController.popBackStack() },
+                                    onTogglePause = viewModel::toggleGymPause,
+                                    onSelectExercise = viewModel::selectGymExercise,
+                                    onAddExercise = viewModel::addGymExercise,
+                                    onSwapExercise = viewModel::swapGymExercise,
+                                    onRemoveExercise = viewModel::removeGymExercise,
+                                    onAddSet = viewModel::addGymSet,
+                                    onRemoveSet = viewModel::removeGymSet,
+                                    onUpdateSet = viewModel::updateGymSet,
+                                    onToggleSetComplete = viewModel::toggleGymSetComplete,
+                                    onAdjustRest = viewModel::adjustGymRest,
+                                    onSetRestPreset = viewModel::setGymRestPreset,
+                                    onSkipRest = viewModel::skipGymRest,
+                                    onFinish = { notes ->
+                                        viewModel.finishGymSession(notes)
+                                        navController.popBackStack()
+                                    },
+                                    onDiscard = {
+                                        viewModel.discardGymSession()
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
                             composable(ROUTE_ACTIVE_WORKOUT) {
@@ -361,7 +432,7 @@ fun QoreAppRoot(
                         }
 
                         AnimatedVisibility(
-                            visible = liveWorkout.isActive && !isFullScreenOverlay,
+                            visible = (liveWorkout.isActive || liveGym.isActive) && !isFullScreenOverlay,
                             enter = slideInVertically(QoreMotion.spatialDefault()) { it / 2 } + fadeIn(QoreMotion.effectsEnter()),
                             exit = slideOutVertically(tween(140)) { it / 2 } + fadeOut(tween(120)),
                             modifier = Modifier
@@ -369,13 +440,23 @@ fun QoreAppRoot(
                                 .navigationBarsPadding()
                                 .padding(bottom = 16.dp)
                         ) {
-                            ActiveWorkoutMiniPill(
-                                state = liveWorkout,
-                                onOpen = {
-                                    navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
-                                },
-                                onTogglePause = viewModel::toggleWorkoutPause
-                            )
+                            if (liveWorkout.isActive) {
+                                ActiveWorkoutMiniPill(
+                                    state = liveWorkout,
+                                    onOpen = {
+                                        navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
+                                    },
+                                    onTogglePause = viewModel::toggleWorkoutPause
+                                )
+                            } else if (liveGym.isActive) {
+                                ActiveGymMiniPill(
+                                    state = liveGym,
+                                    onOpen = {
+                                        navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
+                                    },
+                                    onTogglePause = viewModel::toggleGymPause
+                                )
+                            }
                         }
 
                         if (!isFullScreenOverlay) {

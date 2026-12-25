@@ -11,28 +11,40 @@ import com.qorehealth.android.data.ReminderScheduler
 import com.qorehealth.android.ui.components.QoreToastMessage
 import com.qorehealth.android.ui.components.ToastTone
 import com.qorehealth.android.widget.QoreWidgetProvider
+import com.qorehealth.android.workout.LiveGymController
 import com.qorehealth.android.workout.LiveWorkoutController
+import com.qorehealth.core.data.SqlDelightGymRepository
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.CalorieMode
 import com.qorehealth.core.domain.model.DataSource
+import com.qorehealth.core.domain.model.EquipmentType
+import com.qorehealth.core.domain.model.ExerciseDef
+import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.HealthConnectMetricPermission
 import com.qorehealth.core.domain.model.HealthConnectSourceSummary
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
+import com.qorehealth.core.domain.model.LiveGymSessionState
 import com.qorehealth.core.domain.model.LiveWorkoutState
+import com.qorehealth.core.domain.model.MuscleGroup
 import com.qorehealth.core.domain.model.PairedDeviceInfo
 import com.qorehealth.core.domain.model.ReminderPrefs
+import com.qorehealth.core.domain.model.RoutineDef
+import com.qorehealth.core.domain.model.SetType
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.TimeRange
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WeeklyPlanDay
 import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutGoal
 import com.qorehealth.core.domain.model.WorkoutSession
+import com.qorehealth.core.domain.usecase.GymMath
+import kotlinx.datetime.DayOfWeek
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
 import com.qorehealth.core.domain.repository.HealthRepository
 import com.qorehealth.core.domain.usecase.GenerateHealthInsightsUseCase
@@ -120,15 +132,18 @@ data class QoreUiState(
 class QoreViewModel(
     private val appContext: Context,
     private val healthRepo: HealthRepository,
+    private val gymRepo: SqlDelightGymRepository,
     private val prefsRepo: AppPreferencesRepository,
     private val bleTransport: BleDeviceTransport,
     private val protocolDecoder: QoreProtocolDecoder,
     private val healthConnectBridge: HealthConnectBridge,
     private val updateChecker: AppUpdateChecker,
-    private val liveWorkoutController: LiveWorkoutController
+    private val liveWorkoutController: LiveWorkoutController,
+    private val liveGymController: LiveGymController
 ) : ViewModel() {
 
     val liveWorkout: StateFlow<LiveWorkoutState> = liveWorkoutController.state
+    val liveGym: StateFlow<LiveGymSessionState> = liveGymController.state
 
     val workoutDetails: StateFlow<Map<String, WorkoutDetail>> = healthRepo.observeWorkoutDetails()
         .stateIn(
@@ -136,6 +151,21 @@ class QoreViewModel(
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = emptyMap()
         )
+
+    val allExercises: StateFlow<List<ExerciseDef>> = gymRepo.observeAllExercises()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val favouriteExerciseIds: StateFlow<Set<String>> = gymRepo.observeFavouriteExerciseIds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptySet())
+
+    val routines: StateFlow<List<RoutineDef>> = gymRepo.observeRoutines()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val weeklyPlan: StateFlow<List<WeeklyPlanDay>> = gymRepo.observeWeeklyPlan()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val gymSessions: StateFlow<List<GymSessionRecord>> = gymRepo.observeGymSessions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     private val _todayDate = MutableStateFlow(
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
@@ -330,6 +360,7 @@ class QoreViewModel(
         viewModelScope.launch {
             healthRepo.deleteDemoFixtures()
             prefsRepo.setDemoModeEnabled(false)
+            gymRepo.ensureStarterRoutinesSeeded()
             refreshRecordCount()
             refreshHealthConnectOnResume(forceCheck = true)
         }
@@ -600,6 +631,8 @@ class QoreViewModel(
     fun deleteAllData() {
         viewModelScope.launch {
             healthRepo.deleteAllHealthData()
+            gymRepo.deleteAllGymData()
+            gymRepo.ensureStarterRoutinesSeeded()
             refreshRecordCount()
             QoreWidgetProvider.refreshAll(appContext)
             showToast("All data deleted", ToastTone.SUCCESS)
@@ -744,6 +777,110 @@ class QoreViewModel(
     fun discardLiveWorkout() {
         liveWorkoutController.discardWorkout()
         showToast("Workout discarded", ToastTone.INFO)
+    }
+
+    // --- Standalone Workouts (Gym / Strength) controls ---
+    fun startRoutineSession(routine: RoutineDef) {
+        viewModelScope.launch {
+            val catalog = gymRepo.observeAllExercises().first()
+            val history = gymRepo.observeGymSessions().first()
+            liveGymController.startFromRoutine(routine, catalog, history)
+        }
+    }
+
+    fun startMuscleFocusSession(muscles: Set<MuscleGroup>) {
+        viewModelScope.launch {
+            val catalog = gymRepo.observeAllExercises().first()
+            val history = gymRepo.observeGymSessions().first()
+            val picked = GymMath.buildMuscleFocusExercises(muscles, catalog)
+            val title = muscles.take(2).joinToString(" & ") { it.displayName }.ifBlank { "Strength session" }
+            liveGymController.startFromExercises(title = title, exercises = picked, history = history)
+        }
+    }
+
+    fun startEmptyStrengthSession() = liveGymController.startEmpty()
+    fun toggleGymPause() = liveGymController.togglePause()
+    fun selectGymExercise(index: Int) = liveGymController.selectExercise(index)
+
+    fun addGymExercise(exercise: ExerciseDef) {
+        viewModelScope.launch {
+            val history = gymRepo.observeGymSessions().first()
+            liveGymController.addExercise(exercise, history)
+        }
+    }
+
+    fun swapGymExercise(index: Int, replacement: ExerciseDef) {
+        viewModelScope.launch {
+            val history = gymRepo.observeGymSessions().first()
+            liveGymController.swapExercise(index, replacement, history)
+        }
+    }
+
+    fun removeGymExercise(index: Int) = liveGymController.removeExercise(index)
+    fun addGymSet(exerciseIndex: Int) = liveGymController.addSet(exerciseIndex)
+    fun removeGymSet(exerciseIndex: Int, setIndex: Int) = liveGymController.removeSet(exerciseIndex, setIndex)
+    fun updateGymSet(exerciseIndex: Int, setIndex: Int, reps: Int?, weightKg: Double?, type: SetType?) =
+        liveGymController.updateSet(exerciseIndex, setIndex, reps, weightKg, type)
+
+    fun toggleGymSetComplete(exerciseIndex: Int, setIndex: Int, priorBest1RmKg: Double?) =
+        liveGymController.toggleSetCompleted(exerciseIndex, setIndex, priorBest1RmKg)
+
+    fun adjustGymRest(deltaSeconds: Int) = liveGymController.adjustRest(deltaSeconds)
+    fun setGymRestPreset(seconds: Int) = liveGymController.startRestTimer(seconds)
+    fun skipGymRest() = liveGymController.skipRest()
+
+    fun finishGymSession(notes: String) {
+        viewModelScope.launch {
+            val saved = liveGymController.finishSession(notes)
+            if (saved != null) {
+                refreshRecordCount()
+                val prSuffix = if (saved.prCount > 0) " (${saved.prCount} PR)" else ""
+                showToast("Saved ${saved.title}$prSuffix", ToastTone.SUCCESS)
+            }
+        }
+    }
+
+    fun discardGymSession() {
+        liveGymController.discardSession()
+        showToast("Session discarded", ToastTone.INFO)
+    }
+
+    fun toggleExerciseFavourite(exerciseId: String, favourite: Boolean) {
+        viewModelScope.launch { gymRepo.setExerciseFavourite(exerciseId, favourite) }
+    }
+
+    fun addCustomExercise(name: String, primary: MuscleGroup, equipment: EquipmentType, cue: String) {
+        viewModelScope.launch {
+            gymRepo.upsertCustomExercise(
+                ExerciseDef(
+                    id = "custom-${System.currentTimeMillis()}",
+                    name = name,
+                    primaryMuscle = primary,
+                    equipment = equipment,
+                    cue = cue,
+                    isCustom = true
+                )
+            )
+            showToast("Added $name", ToastTone.SUCCESS)
+        }
+    }
+
+    fun saveRoutine(routine: RoutineDef) {
+        viewModelScope.launch {
+            gymRepo.upsertRoutine(routine)
+            showToast("Saved ${routine.name}", ToastTone.SUCCESS)
+        }
+    }
+
+    fun deleteRoutine(routineId: String) {
+        viewModelScope.launch {
+            gymRepo.deleteRoutine(routineId)
+            showToast("Routine deleted", ToastTone.INFO)
+        }
+    }
+
+    fun setWeeklyPlanDay(day: DayOfWeek, routineId: String?) {
+        viewModelScope.launch { gymRepo.setWeeklyPlanDay(day, routineId) }
     }
 
     private fun refreshRecordCount() {

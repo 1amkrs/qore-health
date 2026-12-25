@@ -85,6 +85,49 @@ CREATE TABLE workout_detail (
     route_json TEXT NOT NULL
 );
 
+CREATE TABLE custom_exercise (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    primary_muscle TEXT NOT NULL,
+    secondary_muscles_json TEXT NOT NULL,
+    equipment TEXT NOT NULL,
+    cue TEXT NOT NULL
+);
+
+CREATE TABLE exercise_favourite (
+    exercise_id TEXT NOT NULL PRIMARY KEY
+);
+
+CREATE TABLE routine_def (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    folder TEXT NOT NULL,
+    exercises_json TEXT NOT NULL,
+    is_starter INTEGER NOT NULL
+);
+
+CREATE TABLE weekly_plan_day (
+    day_of_week TEXT NOT NULL PRIMARY KEY,
+    routine_id TEXT
+);
+
+CREATE TABLE gym_session_detail (
+    workout_id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    started_at_epoch_ms INTEGER NOT NULL,
+    duration_minutes INTEGER NOT NULL,
+    entries_json TEXT NOT NULL,
+    total_volume_kg REAL NOT NULL,
+    total_sets INTEGER NOT NULL,
+    pr_count INTEGER NOT NULL,
+    notes TEXT NOT NULL
+);
+
+CREATE TABLE gym_meta (
+    meta_key TEXT NOT NULL PRIMARY KEY,
+    meta_value TEXT NOT NULL
+);
+
 CREATE INDEX idx_hr_date ON heart_rate_sample(date_iso, timestamp_epoch_ms);
 CREATE INDEX idx_activity_date ON activity_record(date_iso);
 CREATE INDEX idx_sleep_date ON sleep_session(date_iso);
@@ -255,3 +298,69 @@ upsertWorkoutDetail:
 INSERT OR REPLACE INTO workout_detail(
     workout_id, steps, avg_pace_sec_per_km, splits_json, route_json
 ) VALUES (?, ?, ?, ?, ?);
+
+-- Gym queries
+selectCustomExercises:
+SELECT * FROM custom_exercise
+ORDER BY name ASC;
+
+upsertCustomExercise:
+INSERT OR REPLACE INTO custom_exercise(
+    id, name, primary_muscle, secondary_muscles_json, equipment, cue
+) VALUES (?, ?, ?, ?, ?, ?);
+
+selectFavouriteExercises:
+SELECT exercise_id FROM exercise_favourite;
+
+insertFavouriteExercise:
+INSERT OR IGNORE INTO exercise_favourite(exercise_id) VALUES (?);
+
+deleteFavouriteExercise:
+DELETE FROM exercise_favourite WHERE exercise_id = ?;
+
+selectRoutines:
+SELECT * FROM routine_def
+ORDER BY folder ASC, name ASC;
+
+upsertRoutine:
+INSERT OR REPLACE INTO routine_def(
+    id, name, folder, exercises_json, is_starter
+) VALUES (?, ?, ?, ?, ?);
+
+deleteRoutineById:
+DELETE FROM routine_def WHERE id = ?;
+
+selectWeeklyPlan:
+SELECT * FROM weekly_plan_day;
+
+upsertWeeklyPlanDay:
+INSERT OR REPLACE INTO weekly_plan_day(day_of_week, routine_id) VALUES (?, ?);
+
+selectGymSessions:
+SELECT * FROM gym_session_detail
+ORDER BY started_at_epoch_ms DESC;
+
+upsertGymSession:
+INSERT OR REPLACE INTO gym_session_detail(
+    workout_id, title, started_at_epoch_ms, duration_minutes,
+    entries_json, total_volume_kg, total_sets, pr_count, notes
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectGymMeta:
+SELECT meta_value FROM gym_meta WHERE meta_key = ? LIMIT 1;
+
+upsertGymMeta:
+INSERT OR REPLACE INTO gym_meta(meta_key, meta_value) VALUES (?, ?);
+
+deleteAllCustomExercises:
+DELETE FROM custom_exercise;
+deleteAllFavouriteExercises:
+DELETE FROM exercise_favourite;
+deleteAllRoutines:
+DELETE FROM routine_def;
+deleteAllWeeklyPlan:
+DELETE FROM weekly_plan_day;
+deleteAllGymSessions:
+DELETE FROM gym_session_detail;
+deleteAllGymMeta:
+DELETE FROM gym_meta;

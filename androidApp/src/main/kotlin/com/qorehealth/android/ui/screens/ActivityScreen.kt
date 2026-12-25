@@ -90,9 +90,7 @@ import com.qorehealth.android.ui.components.workoutCategoryIconByName
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.TimeRange
-import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.model.WorkoutDetail
-import com.qorehealth.core.domain.model.WorkoutGoal
 import com.qorehealth.core.domain.model.WorkoutSession
 import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.datetime.DatePeriod
@@ -108,24 +106,13 @@ import kotlinx.datetime.toLocalDateTime
 fun ActivityScreen(
     state: QoreUiState,
     workoutDetails: Map<String, WorkoutDetail>,
-    hasStepSensor: Boolean,
-    hasLocationPermission: Boolean,
-    hasActivityPermission: Boolean,
     onSelectRange: (TimeRange) -> Unit,
     onSelectDate: (LocalDate) -> Unit,
-    onStartLiveWorkout: (
-        category: WorkoutCategory,
-        goal: WorkoutGoal,
-        trackGps: Boolean,
-        trackSteps: Boolean,
-        useCountdown: Boolean
-    ) -> Unit,
     onLogWorkout: (title: String, category: String, durationMin: Int, distanceKm: Double?, caloriesKcal: Int?, date: LocalDate) -> Unit,
     onLogSteps: (stepsToAdd: Int, date: LocalDate) -> Unit
 ) {
     val colors = QoreTheme.colors
     val activity = state.selectedActivity
-    var showSetupSheet by remember { mutableStateOf(false) }
     var showLogSheet by remember { mutableStateOf(false) }
     var selectedWorkout by remember { mutableStateOf<WorkoutSession?>(null) }
 
@@ -454,9 +441,9 @@ fun ActivityScreen(
         }
         }
 
-        // Tactile Material 3 Expressive FAB opposite the right-side nav pill
+        // Tactile Material 3 Expressive FAB opposite the right-side nav pill for manual workout & step logging
         FloatingActionButton(
-            onClick = { showSetupSheet = true },
+            onClick = { showLogSheet = true },
             shape = RoundedCornerShape(18.dp),
             containerColor = colors.accentPrimary,
             contentColor = colors.onAccentPrimary,
@@ -467,25 +454,8 @@ fun ActivityScreen(
                 .padding(start = 18.dp, bottom = 16.dp)
                 .size(58.dp)
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Start or log workout", modifier = Modifier.size(26.dp))
+            Icon(Icons.Rounded.Add, contentDescription = "Log workout or steps", modifier = Modifier.size(26.dp))
         }
-    }
-
-    if (showSetupSheet) {
-        WorkoutSetupSheet(
-            hasStepSensor = hasStepSensor,
-            hasLocationPermission = hasLocationPermission,
-            hasActivityPermission = hasActivityPermission,
-            onStart = { category, goal, trackGps, trackSteps, useCountdown ->
-                showSetupSheet = false
-                onStartLiveWorkout(category, goal, trackGps, trackSteps, useCountdown)
-            },
-            onOpenManualLog = {
-                showSetupSheet = false
-                showLogSheet = true
-            },
-            onDismiss = { showSetupSheet = false }
-        )
     }
 
     selectedWorkout?.let { workout ->

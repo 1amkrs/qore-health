@@ -1,19 +1,24 @@
 package com.qorehealth.core.domain.repository
 
 import com.qorehealth.core.domain.model.ActivityRecord
+import com.qorehealth.core.domain.model.ExerciseDef
+import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.HealthConnectSourceSummary
 import com.qorehealth.core.domain.model.HealthConnectSyncPrefs
 import com.qorehealth.core.domain.model.HealthExportBundle
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.PairedDeviceInfo
 import com.qorehealth.core.domain.model.ReminderPrefs
+import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.UserGoals
 import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.WeeklyPlanDay
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutSession
+import kotlinx.datetime.DayOfWeek
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 
@@ -84,4 +89,20 @@ interface AppPreferencesRepository {
     )
     suspend fun updateReminderPrefs(prefs: ReminderPrefs)
     suspend fun clearAllPreferences()
+}
+
+interface GymRepository {
+    fun observeAllExercises(): Flow<List<ExerciseDef>>
+    fun observeFavouriteExerciseIds(): Flow<Set<String>>
+    fun observeRoutines(): Flow<List<RoutineDef>>
+    fun observeWeeklyPlan(): Flow<List<WeeklyPlanDay>>
+    fun observeGymSessions(): Flow<List<GymSessionRecord>>
+
+    suspend fun upsertCustomExercise(exercise: ExerciseDef)
+    suspend fun setExerciseFavourite(exerciseId: String, favourite: Boolean)
+    suspend fun upsertRoutine(routine: RoutineDef)
+    suspend fun deleteRoutine(routineId: String)
+    suspend fun setWeeklyPlanDay(dayOfWeek: DayOfWeek, routineId: String?)
+    suspend fun saveGymSession(record: GymSessionRecord)
+    suspend fun deleteAllGymData()
 }
