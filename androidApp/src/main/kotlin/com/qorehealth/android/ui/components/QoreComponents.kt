@@ -26,8 +26,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +61,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +95,7 @@ import com.qorehealth.core.domain.model.SleepStageType
 import com.qorehealth.core.domain.model.TimeRange
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -495,7 +503,9 @@ fun ExpressiveWavyLinearProgress(
 data class BarDatum(
     val label: String,
     val value: Float,
-    val highlight: Boolean = false
+    val highlight: Boolean = false,
+    val detailLabel: String = label,
+    val valueText: String? = null
 )
 
 @Composable
@@ -505,14 +515,76 @@ fun ExpressiveBarChart(
     barColor: Color = QoreTheme.colors.accentPrimary.copy(alpha = 0.40f),
     highlightColor: Color = QoreTheme.colors.accentPrimary,
     trackColor: Color = QoreTheme.colors.surfaceHigh.copy(alpha = 0.65f),
-    height: Dp = 140.dp
+    height: Dp = 140.dp,
+    formatValue: (Float) -> String = { it.roundToInt().toString() }
 ) {
     val maxVal = (data.maxOfOrNull { it.value } ?: 1f).coerceAtLeast(1f)
+    val haptics = LocalHapticFeedback.current
+    var selectedIdx by remember(data) { mutableStateOf<Int?>(null) }
+
+    fun indexForX(x: Float, widthPx: Float): Int? {
+        if (data.isEmpty() || widthPx <= 0f) return null
+        return ((x / widthPx) * data.size).toInt().coerceIn(0, data.lastIndex)
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
+        selectedIdx?.let { idx ->
+            val d = data.getOrNull(idx)
+            if (d != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        shape = ExpressiveShapes.Pill,
+                        color = highlightColor.copy(alpha = 0.14f)
+                    ) {
+                        val lbl = d.detailLabel.ifBlank { d.label }
+                        val valStr = d.valueText ?: formatValue(d.value)
+                        Text(
+                            text = if (lbl.isNotBlank()) "$lbl · $valStr" else valStr,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = highlightColor,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
+                .pointerInput(data) {
+                    detectTapGestures { offset ->
+                        val hit = indexForX(offset.x, size.width.toFloat())
+                        selectedIdx = if (hit == selectedIdx) null else hit
+                        if (hit != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+                .pointerInput(data) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            val hit = indexForX(offset.x, size.width.toFloat())
+                            if (hit != null && hit != selectedIdx) {
+                                selectedIdx = hit
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            val hit = indexForX(change.position.x, size.width.toFloat())
+                            if (hit != null && hit != selectedIdx) {
+                                selectedIdx = hit
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    )
+                }
         ) {
             if (data.isEmpty()) return@Canvas
             val count = data.size
@@ -521,6 +593,7 @@ fun ExpressiveBarChart(
             val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
 
             data.forEachIndexed { idx, datum ->
+                val isSelected = selectedIdx == idx
                 val x = idx * slot + (slot - barWidth) / 2f
                 drawRoundRect(
                     color = trackColor,
@@ -530,16 +603,22 @@ fun ExpressiveBarChart(
                 )
                 val barHeight = (datum.value / maxVal) * size.height
                 if (barHeight > 0f) {
+                    val drawColor = when {
+                        isSelected -> highlightColor
+                        selectedIdx != null -> barColor.copy(alpha = 0.35f)
+                        datum.highlight -> highlightColor
+                        else -> barColor
+                    }
                     drawRoundRect(
-                        color = if (datum.highlight) highlightColor else barColor,
+                        color = drawColor,
                         topLeft = Offset(x, size.height - barHeight),
                         size = Size(barWidth, barHeight),
                         cornerRadius = corner
                     )
-                    if (datum.highlight && barHeight > 22f) {
+                    if ((datum.highlight || isSelected) && barHeight > 22f) {
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.9f),
-                            radius = (barWidth * 0.16f).coerceAtLeast(3f),
+                            color = Color.White.copy(alpha = 0.92f),
+                            radius = (barWidth * 0.17f).coerceAtLeast(3f),
                             center = Offset(x + barWidth / 2f, size.height - barHeight + barWidth * 0.45f)
                         )
                     }
@@ -551,13 +630,14 @@ fun ExpressiveBarChart(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            data.forEach { datum ->
+            data.forEachIndexed { idx, datum ->
+                val active = selectedIdx == idx || (selectedIdx == null && datum.highlight)
                 Text(
                     text = datum.label,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (datum.highlight) FontWeight.ExtraBold else FontWeight.SemiBold
+                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold
                     ),
-                    color = if (datum.highlight) highlightColor else QoreTheme.colors.textSecondary,
+                    color = if (active) highlightColor else QoreTheme.colors.textSecondary,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
@@ -573,17 +653,84 @@ fun ExpressiveHeartCurveChart(
     labels: List<String>,
     modifier: Modifier = Modifier,
     lineColor: Color = QoreTheme.colors.heartAccent,
-    height: Dp = 166.dp
+    height: Dp = 166.dp,
+    pointLabels: List<String> = emptyList(),
+    formatValue: (Float) -> String = { "${it.roundToInt()} bpm" }
 ) {
+    val haptics = LocalHapticFeedback.current
+    var scrubbedIdx by remember(values) { mutableStateOf<Int?>(null) }
+
+    fun indexForX(x: Float, widthPx: Float): Int? {
+        if (values.size < 2 || widthPx <= 0f) return null
+        val frac = (x / widthPx).coerceIn(0f, 1f)
+        return (frac * values.lastIndex).roundToInt().coerceIn(0, values.lastIndex)
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
+        scrubbedIdx?.let { idx ->
+            val v = values.getOrNull(idx)
+            if (v != null) {
+                val pLabel = pointLabels.getOrNull(idx).orEmpty()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        shape = ExpressiveShapes.Pill,
+                        color = lineColor.copy(alpha = 0.14f)
+                    ) {
+                        val text = if (pLabel.isNotBlank()) "$pLabel · ${formatValue(v)}" else formatValue(v)
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = lineColor,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
+                .pointerInput(values) {
+                    detectTapGestures { offset ->
+                        val hit = indexForX(offset.x, size.width.toFloat())
+                        scrubbedIdx = if (hit == scrubbedIdx) null else hit
+                        if (hit != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+                .pointerInput(values) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            val hit = indexForX(offset.x, size.width.toFloat())
+                            if (hit != null && hit != scrubbedIdx) {
+                                scrubbedIdx = hit
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            val hit = indexForX(change.position.x, size.width.toFloat())
+                            if (hit != null && hit != scrubbedIdx) {
+                                scrubbedIdx = hit
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    )
+                }
         ) {
             if (values.size < 2) return@Canvas
-            val minV = (values.minOrNull() ?: 40f) - 8f
-            val maxV = (values.maxOrNull() ?: 120f) + 8f
+            val minRaw = values.minOrNull() ?: 40f
+            val maxRaw = values.maxOrNull() ?: 120f
+            val pad = ((maxRaw - minRaw) * 0.18f).coerceAtLeast(3f)
+            val minV = minRaw - pad
+            val maxV = maxRaw + pad
             val span = (maxV - minV).coerceAtLeast(1f)
             val stepX = size.width / (values.size - 1)
 
@@ -629,12 +776,20 @@ fun ExpressiveHeartCurveChart(
                 style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Peak callout ring
-            val peakIdx = values.indices.maxByOrNull { values[it] } ?: points.lastIndex
-            val peak = points[peakIdx]
-            drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 12.dp.toPx(), center = peak)
-            drawCircle(color = Color.White, radius = 6.5.dp.toPx(), center = peak)
-            drawCircle(color = lineColor, radius = 4.dp.toPx(), center = peak)
+            // Active scrubbed point vertical guide or peak callout ring
+            val focusIdx = scrubbedIdx ?: (values.indices.maxByOrNull { values[it] } ?: points.lastIndex)
+            val focus = points[focusIdx]
+            if (scrubbedIdx != null) {
+                drawLine(
+                    color = lineColor.copy(alpha = 0.40f),
+                    start = Offset(focus.x, 0f),
+                    end = Offset(focus.x, size.height),
+                    strokeWidth = 1.5.dp.toPx()
+                )
+            }
+            drawCircle(color = lineColor.copy(alpha = 0.24f), radius = 12.dp.toPx(), center = focus)
+            drawCircle(color = Color.White, radius = 6.5.dp.toPx(), center = focus)
+            drawCircle(color = lineColor, radius = 4.dp.toPx(), center = focus)
         }
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

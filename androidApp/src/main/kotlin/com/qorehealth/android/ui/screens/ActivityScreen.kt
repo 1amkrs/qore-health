@@ -203,29 +203,43 @@ fun ActivityScreen(
                                     else -> "6P"
                                 }
                             } else ""
+                            val detailLabel = when (hour) {
+                                0 -> "12 AM–2 AM"
+                                in 2..10 -> "${hour} AM–${hour + 2} AM"
+                                12 -> "12 PM–2 PM"
+                                else -> "${hour - 12} PM–${if (hour == 22) "12 AM" else "${hour - 10} PM"}"
+                            }
                             BarDatum(
                                 label = label,
                                 value = total.toFloat(),
-                                highlight = peakTotal > 0 && total == peakTotal
+                                highlight = peakTotal > 0 && total == peakTotal,
+                                detailLabel = detailLabel,
+                                valueText = "${FormatUtils.steps(total)} steps"
                             )
                         }
                     }
                 }
                 TimeRange.WEEK -> {
                     weekWindow.mapIndexed { idx, (date, rec) ->
+                        val s = rec?.steps ?: 0
                         BarDatum(
                             label = date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
-                            value = (rec?.steps ?: 0).toFloat(),
-                            highlight = idx == weekWindow.lastIndex
+                            value = s.toFloat(),
+                            highlight = idx == weekWindow.lastIndex,
+                            detailLabel = FormatUtils.shortDate(date),
+                            valueText = "${FormatUtils.steps(s)} steps"
                         )
                     }
                 }
                 TimeRange.MONTH -> {
                     monthWindow.mapIndexed { idx, (date, rec) ->
+                        val s = rec?.steps ?: 0
                         BarDatum(
                             label = if (idx % 6 == 0 || idx == monthWindow.lastIndex) date.dayOfMonth.toString() else "",
-                            value = (rec?.steps ?: 0).toFloat(),
-                            highlight = idx == monthWindow.lastIndex
+                            value = s.toFloat(),
+                            highlight = idx == monthWindow.lastIndex,
+                            detailLabel = FormatUtils.shortDate(date),
+                            valueText = "${FormatUtils.steps(s)} steps"
                         )
                     }
                 }

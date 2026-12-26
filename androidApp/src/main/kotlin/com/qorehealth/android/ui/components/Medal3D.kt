@@ -1066,59 +1066,215 @@ private fun shareMedalCardPng(context: Context, badge: AwardBadge, tier: MedalTi
         val h = 1080
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = AndroidCanvas(bmp)
-        c.drawColor(android.graphics.Color.parseColor("#120F24"))
+        c.drawColor(android.graphics.Color.parseColor("#110E22"))
 
         val cx = w / 2f
-        val cy = 440f
-        val r = 210f
+        val cy = 432f
+        val r = 224f
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = RadialGradient(
-            cx - 70f, cy - 80f, r * 1.45f,
-            intArrayOf(tier.highlight.toArgb(), tier.mid.toArgb(), tier.shadow.toArgb(), tier.edgeDark.toArgb()),
-            floatArrayOf(0f, 0.42f, 0.8f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        val path = android.graphics.Path()
-        val steps = 160
-        for (i in 0..steps) {
-            val a = (i.toFloat() / steps) * (2.0 * PI)
-            val rad = r * (1f - 0.055f + 0.055f * cos(12 * a).toFloat())
-            val x = cx + rad * cos(a).toFloat()
-            val y = cy + rad * sin(a).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+
+        // Subtle celebratory glow rays behind the coin
+        val rays = 12
+        for (i in 0 until rays) {
+            val a0 = i * (2.0 * PI / rays) - 0.11
+            val a1 = a0 + 0.22
+            val rayR = 520f
+            val rayPath = android.graphics.Path().apply {
+                moveTo(cx, cy)
+                lineTo(cx + cos(a0).toFloat() * rayR, cy + sin(a0).toFloat() * rayR)
+                lineTo(cx + cos(a1).toFloat() * rayR, cy + sin(a1).toFloat() * rayR)
+                close()
+            }
+            p.shader = RadialGradient(
+                cx, cy, rayR,
+                intArrayOf(
+                    android.graphics.Color.argb(65, android.graphics.Color.red(tier.highlight.toArgb()), android.graphics.Color.green(tier.highlight.toArgb()), android.graphics.Color.blue(tier.highlight.toArgb())),
+                    android.graphics.Color.TRANSPARENT
+                ),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            c.drawPath(rayPath, p)
         }
-        path.close()
-        c.drawPath(path, p)
         p.shader = null
 
+        fun scallopPath(centerX: Float, centerY: Float, radius: Float): android.graphics.Path {
+            val path = android.graphics.Path()
+            val steps = 160
+            for (i in 0..steps) {
+                val a = (i.toFloat() / steps) * (2.0 * PI)
+                val rad = radius * (1f - 0.055f + 0.055f * cos(12 * a).toFloat())
+                val x = centerX + rad * cos(a).toFloat()
+                val y = centerY + rad * sin(a).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            return path
+        }
+
+        // Ground shadow oval
+        p.shader = RadialGradient(cx, cy + 265f, 190f, intArrayOf(android.graphics.Color.argb(120, 0, 0, 0), android.graphics.Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        c.save()
+        c.scale(1f, 0.22f, cx, cy + 265f)
+        c.drawCircle(cx, cy + 265f, 190f, p)
+        c.restore()
+        p.shader = null
+
+        // Extruded dark metallic 3D thickness layers offset slightly down-right
+        for (layer in 14 downTo 1) {
+            val shade = if (layer % 2 == 0) tier.edgeDark.toArgb() else tier.shadow.toArgb()
+            p.color = shade
+            p.style = Paint.Style.FILL
+            c.drawPath(scallopPath(cx + layer * 1.4f, cy + layer * 1.8f, r), p)
+        }
+
+        // Main brushed metallic coin face
+        val facePath = scallopPath(cx, cy, r)
+        p.shader = RadialGradient(
+            cx - 78f, cy - 86f, r * 1.55f,
+            intArrayOf(tier.highlight.toArgb(), tier.mid.toArgb(), tier.shadow.toArgb(), tier.edgeDark.toArgb()),
+            floatArrayOf(0f, 0.40f, 0.80f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        c.drawPath(facePath, p)
+        p.shader = null
+
+        // Diagonal specular sheen sweep clipped to face
+        c.save()
+        c.clipPath(facePath)
+        p.shader = android.graphics.LinearGradient(
+            cx - r, cy - r * 0.65f, cx + r, cy + r * 0.65f,
+            intArrayOf(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.argb(95, 255, 255, 255),
+                android.graphics.Color.TRANSPARENT
+            ),
+            floatArrayOf(0.28f, 0.50f, 0.72f),
+            Shader.TileMode.CLAMP
+        )
+        c.drawRect(cx - r, cy - r, cx + r, cy + r, p)
+        p.shader = null
+        // Subtle radial lathe grooves
         p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.5f
+        p.color = android.graphics.Color.argb(24, 255, 255, 255)
+        for (gr in listOf(0.50f, 0.58f, 0.66f, 0.74f)) {
+            c.drawCircle(cx, cy, r * gr, p)
+        }
+        c.restore()
+
+        // Outer machined bevel lip + recessed inner ring + 24 reeding ticks
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 5f
+        p.color = android.graphics.Color.argb(170, 255, 255, 255)
+        c.drawPath(facePath, p)
+
         p.strokeWidth = 6f
-        p.color = android.graphics.Color.argb(95, 255, 255, 255)
-        c.drawCircle(cx, cy, r * 0.78f, p)
-
-        p.style = Paint.Style.FILL
-        p.textAlign = Paint.Align.CENTER
         p.color = tier.inkOnFace.toArgb()
-        p.isFakeBoldText = true
-        p.textSize = 54f
-        c.drawText(tier.label, cx, cy + 18f, p)
+        p.alpha = 72
+        c.drawCircle(cx, cy, r * 0.84f, p)
 
+        p.strokeWidth = 4f
+        p.color = android.graphics.Color.argb(120, 255, 255, 255)
+        c.drawCircle(cx, cy, r * 0.72f, p)
+
+        p.strokeWidth = 4f
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = tier.inkOnFace.toArgb()
+        p.alpha = 72
+        for (i in 0 until 24) {
+            val a = i * (2.0 * PI / 24.0)
+            c.drawLine(
+                cx + cos(a).toFloat() * r * 0.76f,
+                cy + sin(a).toFloat() * r * 0.76f,
+                cx + cos(a).toFloat() * r * 0.81f,
+                cy + sin(a).toFloat() * r * 0.81f,
+                p
+            )
+        }
+
+        // Embossed geometric emblem inside the coin face matching badge category
+        p.style = Paint.Style.FILL
+        p.alpha = 255
+        val emblemCy = cy - 22f
+        val emblemPath = android.graphics.Path()
+        when (badge.category) {
+            AwardCategory.RECORDS, AwardCategory.EXPLORE -> {
+                // Crisp 5-point star emblem
+                for (i in 0 until 10) {
+                    val a = -PI / 2.0 + i * (PI / 5.0)
+                    val rr = if (i % 2 == 0) 68f else 28f
+                    val px = cx + cos(a).toFloat() * rr
+                    val py = emblemCy + sin(a).toFloat() * rr
+                    if (i == 0) emblemPath.moveTo(px, py) else emblemPath.lineTo(px, py)
+                }
+                emblemPath.close()
+            }
+            AwardCategory.VOLUME -> {
+                // Lightning bolt emblem
+                emblemPath.moveTo(cx + 14f, emblemCy - 66f)
+                emblemPath.lineTo(cx - 38f, emblemCy + 6f)
+                emblemPath.lineTo(cx - 2f, emblemCy + 6f)
+                emblemPath.lineTo(cx - 18f, emblemCy + 68f)
+                emblemPath.lineTo(cx + 40f, emblemCy - 10f)
+                emblemPath.lineTo(cx + 4f, emblemCy - 10f)
+                emblemPath.close()
+            }
+            AwardCategory.CONSISTENCY -> {
+                // Flame teardrop emblem
+                emblemPath.moveTo(cx, emblemCy - 68f)
+                emblemPath.cubicTo(cx + 56f, emblemCy - 14f, cx + 52f, emblemCy + 58f, cx, emblemCy + 64f)
+                emblemPath.cubicTo(cx - 52f, emblemCy + 58f, cx - 56f, emblemCy - 14f, cx, emblemCy - 68f)
+                emblemPath.close()
+            }
+            AwardCategory.SESSIONS -> {
+                // Barbell emblem
+                emblemPath.addRoundRect(cx - 64f, emblemCy - 9f, cx + 64f, emblemCy + 9f, 6f, 6f, android.graphics.Path.Direction.CW)
+                emblemPath.addRoundRect(cx - 56f, emblemCy - 36f, cx - 34f, emblemCy + 36f, 8f, 8f, android.graphics.Path.Direction.CW)
+                emblemPath.addRoundRect(cx + 34f, emblemCy - 36f, cx + 56f, emblemCy + 36f, 8f, 8f, android.graphics.Path.Direction.CW)
+                emblemPath.addRoundRect(cx - 72f, emblemCy - 24f, cx - 58f, emblemCy + 24f, 6f, 6f, android.graphics.Path.Direction.CW)
+                emblemPath.addRoundRect(cx + 58f, emblemCy - 24f, cx + 72f, emblemCy + 24f, 6f, 6f, android.graphics.Path.Direction.CW)
+            }
+        }
+        // Raised specular highlight + dark stamped ink face
+        c.save()
+        c.translate(-3f, -3f)
+        p.color = android.graphics.Color.argb(120, 255, 255, 255)
+        c.drawPath(emblemPath, p)
+        c.restore()
+        p.color = tier.inkOnFace.toArgb()
+        p.alpha = 225
+        c.drawPath(emblemPath, p)
+
+        // Embossed tier label under emblem
+        p.textAlign = Paint.Align.CENTER
+        p.isFakeBoldText = true
+        p.textSize = 34f
+        p.letterSpacing = 0.14f
+        p.color = tier.inkOnFace.toArgb()
+        p.alpha = 210
+        c.drawText(tier.label, cx, cy + 92f, p)
+        p.letterSpacing = 0f
+
+        p.alpha = 255
         p.color = android.graphics.Color.parseColor(tier.accentHex)
-        p.textSize = 42f
-        c.drawText("QORE HEALTH · ACHIEVEMENT", cx, 130f, p)
+        p.textSize = 36f
+        p.letterSpacing = 0.10f
+        c.drawText("QORE HEALTH · ACHIEVEMENT", cx, 118f, p)
+        p.letterSpacing = 0f
 
         p.color = android.graphics.Color.WHITE
-        p.textSize = 84f
-        c.drawText(badge.title, cx, 760f, p)
+        p.textSize = 78f
+        c.drawText(badge.title, cx, 772f, p)
 
         p.color = android.graphics.Color.parseColor("#B9AEE0")
         p.isFakeBoldText = false
-        p.textSize = 42f
-        c.drawText(badge.description.take(46), cx, 842f, p)
+        p.textSize = 40f
+        c.drawText(badge.description.take(48), cx, 846f, p)
 
         p.color = android.graphics.Color.parseColor("#8D83B8")
-        p.textSize = 36f
-        c.drawText("Track. Understand. Improve.", cx, 980f, p)
+        p.textSize = 34f
+        c.drawText("Track. Understand. Improve.", cx, 982f, p)
 
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val f = File(dir, "qore_medal_${badge.id}.png")

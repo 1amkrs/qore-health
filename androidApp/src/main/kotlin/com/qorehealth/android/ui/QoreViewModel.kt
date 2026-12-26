@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
+import com.qorehealth.android.data.BackgroundSyncScheduler
 import com.qorehealth.android.data.BackupZipHelper
 import com.qorehealth.android.data.DeviceBatteryNotifier
 import com.qorehealth.android.data.GymExtrasPrefs
@@ -437,6 +438,7 @@ class QoreViewModel(
             gymRepo.setBundledLibrary(ExerciseAssetLoader.loadBundledExercises(appContext))
             seedAwardsBaselineIfNeeded()
             refreshRecordCount()
+            BackgroundSyncScheduler.applyEnabled(appContext, prefsRepo.backgroundSyncEnabled.first())
         }
         observeLiveSensorReadings()
         observeSyncedActivitySlots()
@@ -492,7 +494,11 @@ class QoreViewModel(
     }
 
     fun setBackgroundSyncEnabled(enabled: Boolean) {
-        viewModelScope.launch { prefsRepo.setBackgroundSyncEnabled(enabled) }
+        viewModelScope.launch {
+            prefsRepo.setBackgroundSyncEnabled(enabled)
+            BackgroundSyncScheduler.applyEnabled(appContext, enabled)
+            showToast(if (enabled) "Auto sync on (every 30 min)" else "Auto sync off", ToastTone.INFO)
+        }
     }
 
     fun updateGoals(goals: UserGoals) {
@@ -630,6 +636,7 @@ class QoreViewModel(
         }
         if (!hasConnect) return
         viewModelScope.launch {
+            if (!prefsRepo.backgroundSyncEnabled.first()) return@launch
             val paired = prefsRepo.pairedDevice.first() ?: return@launch
             if (manualDisconnectActive || !bleTransport.isBluetoothEnabled.value) return@launch
             if (bleTransport.connectionState.value != BleConnectionState.DISCONNECTED) return@launch
@@ -664,6 +671,7 @@ class QoreViewModel(
         }
         _lowBatteryPrompt.value = null
         DeviceBatteryNotifier.cancel(appContext)
+        BackgroundSyncScheduler.cancel(appContext)
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
             showToast("Device removed", ToastTone.INFO)

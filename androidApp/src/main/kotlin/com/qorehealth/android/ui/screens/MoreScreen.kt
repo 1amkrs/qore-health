@@ -381,6 +381,7 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Sync,
                     title = "Auto Sync",
+                    subtitle = "Reconnect & sync every 30 min",
                     index = 2,
                     totalCount = 6,
                     trailingContent = {

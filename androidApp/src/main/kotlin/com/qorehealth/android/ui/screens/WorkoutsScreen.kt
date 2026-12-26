@@ -953,6 +953,8 @@ fun WorkoutsScreen(
         WorkoutToolDest.CALCULATORS -> CalculatorsModal(
             unit = weightUnit,
             activePlace = activePlace,
+            bodyMeasures = bodyMeasures,
+            gymSessions = gymSessions,
             onDismiss = { activeTool = null }
         )
         WorkoutToolDest.PLACES -> CustomPlacesModal(

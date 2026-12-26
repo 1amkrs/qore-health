@@ -92,11 +92,14 @@ import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.BodyMeasureEntry
+import com.qorehealth.core.domain.model.BodyMeasureKey
 import com.qorehealth.core.domain.model.CircuitDef
 import com.qorehealth.core.domain.model.CircuitStep
 import com.qorehealth.core.domain.model.CustomPlace
 import com.qorehealth.core.domain.model.EffortScale
 import com.qorehealth.core.domain.model.EquipmentType
+import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.RecoveryProtocol
 import com.qorehealth.core.domain.model.RecoverySessionRecord
 import com.qorehealth.core.domain.model.WeightUnit
@@ -284,23 +287,75 @@ fun ToolsHubModal(
 fun CalculatorsModal(
     unit: WeightUnit,
     activePlace: CustomPlace?,
+    bodyMeasures: List<BodyMeasureEntry> = emptyList(),
+    gymSessions: List<GymSessionRecord> = emptyList(),
     onDismiss: () -> Unit
 ) {
     val colors = QoreTheme.colors
     val names = listOf("1RM", "Plates", "Warm-up", "RPE/RIR", "BMI", "Body Fat", "TDEE", "DOTS", "Wilks", "FFMI", "Protein", "Water")
     var selected by remember { mutableIntStateOf(0) }
 
-    var weightStr by remember { mutableStateOf("80") }
-    var repsStr by remember { mutableStateOf("8") }
+    val autoFill = remember(bodyMeasures, gymSessions) {
+        fun latestVal(key: BodyMeasureKey): Double? =
+            bodyMeasures.filter { it.key == key && it.value > 0.0 }.maxByOrNull { it.dateEpochMs }?.value
+        val bestSet = gymSessions
+            .flatMap { it.entries }
+            .flatMap { it.sets }
+            .filter { it.completed && it.weightKg > 0.0 && it.reps > 0 }
+            .maxByOrNull {
+                GymCalculators.oneRepMax(it.weightKg, it.reps).averageKg
+            }
+        val bestLiftByName = gymSessions
+            .flatMap { it.entries }
+            .mapNotNull { ex ->
+                val max1Rm = ex.sets
+                    .filter { it.completed && it.weightKg > 0.0 && it.reps > 0 }
+                    .maxOfOrNull { GymCalculators.oneRepMax(it.weightKg, it.reps).averageKg }
+                if (max1Rm != null) ex.exerciseName.lowercase() to max1Rm else null
+            }
+        val squat = bestLiftByName.filter { "squat" in it.first }.maxOfOrNull { it.second } ?: 0.0
+        val bench = bestLiftByName.filter { "bench" in it.first }.maxOfOrNull { it.second } ?: 0.0
+        val deadlift = bestLiftByName.filter { "deadlift" in it.first }.maxOfOrNull { it.second } ?: 0.0
+        val sbdTotal = if (squat > 0 && bench > 0 && deadlift > 0) squat + bench + deadlift else null
+        CalcAutoFill(
+            weightKg = latestVal(BodyMeasureKey.WEIGHT),
+            waistCm = latestVal(BodyMeasureKey.WAIST),
+            neckCm = latestVal(BodyMeasureKey.NECK),
+            hipsCm = latestVal(BodyMeasureKey.HIPS),
+            bodyFatPct = latestVal(BodyMeasureKey.BODY_FAT),
+            bestSetWeightKg = bestSet?.weightKg,
+            bestSetReps = bestSet?.reps,
+            sbdTotalKg = sbdTotal
+        )
+    }
+
+    var weightStr by remember(autoFill.bestSetWeightKg) {
+        mutableStateOf(autoFill.bestSetWeightKg?.let { GymMath.formatWeight(it) } ?: "80")
+    }
+    var repsStr by remember(autoFill.bestSetReps) {
+        mutableStateOf(autoFill.bestSetReps?.toString() ?: "8")
+    }
     var barStr by remember { mutableStateOf(GymMath.formatWeight(activePlace?.barWeightKg ?: unit.barDefault)) }
     var heightStr by remember { mutableStateOf("175") }
-    var bwStr by remember { mutableStateOf("75") }
+    var bwStr by remember(autoFill.weightKg) {
+        mutableStateOf(autoFill.weightKg?.let { GymMath.formatWeight(it) } ?: "75")
+    }
     var ageStr by remember { mutableStateOf("26") }
-    var waistStr by remember { mutableStateOf("82") }
-    var neckStr by remember { mutableStateOf("38") }
-    var hipStr by remember { mutableStateOf("95") }
-    var bfStr by remember { mutableStateOf("16") }
-    var totalStr by remember { mutableStateOf("400") }
+    var waistStr by remember(autoFill.waistCm) {
+        mutableStateOf(autoFill.waistCm?.let { GymMath.formatWeight(it) } ?: "82")
+    }
+    var neckStr by remember(autoFill.neckCm) {
+        mutableStateOf(autoFill.neckCm?.let { GymMath.formatWeight(it) } ?: "38")
+    }
+    var hipStr by remember(autoFill.hipsCm) {
+        mutableStateOf(autoFill.hipsCm?.let { GymMath.formatWeight(it) } ?: "95")
+    }
+    var bfStr by remember(autoFill.bodyFatPct) {
+        mutableStateOf(autoFill.bodyFatPct?.let { String.format(Locale.US, "%.1f", it) } ?: "16")
+    }
+    var totalStr by remember(autoFill.sbdTotalKg) {
+        mutableStateOf(autoFill.sbdTotalKg?.let { GymMath.formatWeight(it) } ?: "400")
+    }
     var trainMinStr by remember { mutableStateOf("60") }
     var isMale by remember { mutableStateOf(true) }
 
@@ -316,7 +371,23 @@ fun CalculatorsModal(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Calculators (12)", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Calculators (12)", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+                if (autoFill.hasAny) {
+                    Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedMint) {
+                        Text(
+                            text = "From your logs",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.onCardMint,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(names.indices.toList()) { i ->
                     val active = selected == i
@@ -461,6 +532,21 @@ fun CalculatorsModal(
             Spacer(Modifier.height(14.dp))
         }
     }
+}
+
+private data class CalcAutoFill(
+    val weightKg: Double? = null,
+    val waistCm: Double? = null,
+    val neckCm: Double? = null,
+    val hipsCm: Double? = null,
+    val bodyFatPct: Double? = null,
+    val bestSetWeightKg: Double? = null,
+    val bestSetReps: Int? = null,
+    val sbdTotalKg: Double? = null
+) {
+    val hasAny: Boolean
+        get() = weightKg != null || waistCm != null || neckCm != null ||
+            hipsCm != null || bodyFatPct != null || bestSetWeightKg != null || sbdTotalKg != null
 }
 
 @Composable

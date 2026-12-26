@@ -42,6 +42,10 @@ import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.RealTimeReadingType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +79,13 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlin.math.roundToInt
 
+private enum class VitalsChartMetric(val label: String, val unit: String) {
+    HR("HR", "bpm"),
+    SPO2("SpO₂", "%"),
+    HRV("HRV", "ms"),
+    STRESS("Stress", "")
+}
+
 @Composable
 fun HeartHealthScreen(
     state: QoreUiState,
@@ -89,6 +100,7 @@ fun HeartHealthScreen(
     val colors = QoreTheme.colors
     val vitals = state.selectedVitals
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var chartMetric by remember { mutableStateOf(VitalsChartMetric.HR) }
 
     LazyColumn(
         modifier = Modifier
@@ -299,55 +311,86 @@ fun HeartHealthScreen(
             }
         }
 
-        // Prominent spline heart-rate curve card with real labels + range Min / Avg / Max
+        // Prominent spline trend card (HR, SpO2, HRV, Stress) with interactive scrubbing + Min / Avg / Max
         item {
-            val minVal = rangeMin
-            val avgVal = rangeAvg
-            val maxVal = rangeMax
-
-            val values = when (state.heartRange) {
-                TimeRange.DAY -> state.heartRateSamples.map { it.bpm.toFloat() }
-                TimeRange.WEEK -> weekWindow.mapNotNull { it.second?.avgHeartRateBpm?.toFloat() }
-                TimeRange.MONTH -> monthWindow.mapNotNull { it.second?.avgHeartRateBpm?.toFloat() }
+            val activeColor = when (chartMetric) {
+                VitalsChartMetric.HR -> colors.heartAccent
+                VitalsChartMetric.SPO2 -> colors.distanceAccent
+                VitalsChartMetric.HRV -> colors.accentPrimary
+                VitalsChartMetric.STRESS -> colors.calorieAccent
             }
+            val activeBg = when (chartMetric) {
+                VitalsChartMetric.HR -> colors.cardTintedRose
+                VitalsChartMetric.SPO2 -> colors.cardTintedSky
+                VitalsChartMetric.HRV -> colors.cardTintedLavender
+                VitalsChartMetric.STRESS -> colors.cardTintedAmber
+            }
+            val activeFg = when (chartMetric) {
+                VitalsChartMetric.HR -> colors.onCardRose
+                VitalsChartMetric.SPO2 -> colors.onCardSky
+                VitalsChartMetric.HRV -> colors.onCardLavender
+                VitalsChartMetric.STRESS -> colors.onCardAmber
+            }
+            val window = when (state.heartRange) {
+                TimeRange.WEEK -> weekWindow
+                TimeRange.MONTH -> monthWindow
+                TimeRange.DAY -> emptyList()
+            }
+            fun metricOf(v: com.qorehealth.core.domain.model.VitalsSummary?): Int? = when (chartMetric) {
+                VitalsChartMetric.HR -> v?.avgHeartRateBpm
+                VitalsChartMetric.SPO2 -> v?.spo2Percent
+                VitalsChartMetric.HRV -> v?.hrvMs
+                VitalsChartMetric.STRESS -> v?.stressScore
+            }
+
+            val dayPoints = if (chartMetric == VitalsChartMetric.HR && state.heartRange == TimeRange.DAY) {
+                state.heartRateSamples.map {
+                    FormatUtils.timeOfDay(it.timestampEpochMs, it.timeZoneId) to it.bpm.toFloat()
+                }
+            } else {
+                emptyList()
+            }
+            val rangePoints = if (state.heartRange != TimeRange.DAY) {
+                window.mapNotNull { (d, v) ->
+                    metricOf(v)?.let { FormatUtils.shortDate(d) to it.toFloat() }
+                }
+            } else {
+                emptyList()
+            }
+            val values = if (state.heartRange == TimeRange.DAY) dayPoints.map { it.second } else rangePoints.map { it.second }
+            val pointLabels = if (state.heartRange == TimeRange.DAY) dayPoints.map { it.first } else rangePoints.map { it.first }
             val labels = when (state.heartRange) {
                 TimeRange.DAY -> {
-                    val samples = state.heartRateSamples
-                    if (samples.size >= 3) {
-                        val firstLbl = FormatUtils.timeOfDay(samples.first().timestampEpochMs, samples.first().timeZoneId)
-                        val mid = samples[samples.size / 2]
-                        val midLbl = FormatUtils.timeOfDay(mid.timestampEpochMs, mid.timeZoneId)
-                        val lastLbl = FormatUtils.timeOfDay(samples.last().timestampEpochMs, samples.last().timeZoneId)
-                        if (midLbl == firstLbl || midLbl == lastLbl) {
-                            listOf(firstLbl, lastLbl).distinct()
-                        } else {
-                            listOf(firstLbl, midLbl, lastLbl)
-                        }
-                    } else if (samples.size == 2) {
-                        listOf(
-                            FormatUtils.timeOfDay(samples.first().timestampEpochMs, samples.first().timeZoneId),
-                            FormatUtils.timeOfDay(samples.last().timestampEpochMs, samples.last().timeZoneId)
-                        ).distinct()
-                    } else {
-                        emptyList()
-                    }
+                    if (pointLabels.size >= 3) {
+                        val firstLbl = pointLabels.first()
+                        val midLbl = pointLabels[pointLabels.size / 2]
+                        val lastLbl = pointLabels.last()
+                        if (midLbl == firstLbl || midLbl == lastLbl) listOf(firstLbl, lastLbl).distinct()
+                        else listOf(firstLbl, midLbl, lastLbl)
+                    } else pointLabels.distinct()
                 }
-                TimeRange.WEEK -> weekWindow.filter { it.second?.avgHeartRateBpm != null }.map { (d, _) ->
+                TimeRange.WEEK -> window.filter { metricOf(it.second) != null }.map { (d, _) ->
                     d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { c -> c.uppercase() }
                 }
                 TimeRange.MONTH -> {
-                    val pts = monthWindow.filter { it.second?.avgHeartRateBpm != null }
+                    val pts = window.filter { metricOf(it.second) != null }
                     if (pts.size >= 3) {
-                        listOf(
-                            "${pts.first().first.dayOfMonth}",
-                            "${pts[pts.size / 2].first.dayOfMonth}",
-                            "${pts.last().first.dayOfMonth}"
-                        )
-                    } else {
-                        pts.map { "${it.first.dayOfMonth}" }
-                    }
+                        listOf("${pts.first().first.dayOfMonth}", "${pts[pts.size / 2].first.dayOfMonth}", "${pts.last().first.dayOfMonth}")
+                    } else pts.map { "${it.first.dayOfMonth}" }
                 }
             }
+            val minVal = if (chartMetric == VitalsChartMetric.HR) rangeMin else values.minOrNull()?.roundToInt()
+            val avgVal = if (chartMetric == VitalsChartMetric.HR) rangeAvg else values.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+            val maxVal = if (chartMetric == VitalsChartMetric.HR) rangeMax else values.maxOrNull()?.roundToInt()
+            val fmt: (Float) -> String = { v ->
+                when (chartMetric) {
+                    VitalsChartMetric.HR -> "${v.roundToInt()} bpm"
+                    VitalsChartMetric.SPO2 -> "${v.roundToInt()}%"
+                    VitalsChartMetric.HRV -> "${v.roundToInt()} ms"
+                    VitalsChartMetric.STRESS -> "${v.roundToInt()}"
+                }
+            }
+
             QoreCard(
                 modifier = Modifier.expressiveEnter(index = 1),
                 shape = RoundedCornerShape(28.dp),
@@ -355,15 +398,39 @@ fun HeartHealthScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    VitalsChartMetric.entries.forEach { m ->
+                        val selected = chartMetric == m
+                        Surface(
+                            onClick = { chartMetric = m },
+                            shape = ExpressiveShapes.Pill,
+                            color = if (selected) activeColor else colors.surfaceContainer,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = m.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) Color.White else colors.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    RangeStatChip("Min", minVal?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
-                    RangeStatChip("Avg", avgVal?.let { "$it" } ?: "–", colors.cardTintedRose, colors.onCardRose)
-                    RangeStatChip("Max", maxVal?.let { "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
+                    RangeStatChip("Min", minVal?.let { if (chartMetric == VitalsChartMetric.SPO2) "$it%" else "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
+                    RangeStatChip("Avg", avgVal?.let { if (chartMetric == VitalsChartMetric.SPO2) "$it%" else "$it" } ?: "–", activeBg, activeFg)
+                    RangeStatChip("Max", maxVal?.let { if (chartMetric == VitalsChartMetric.SPO2) "$it%" else "$it" } ?: "–", colors.surfaceContainer, colors.textPrimary)
                 }
                 Spacer(Modifier.height(14.dp))
                 AnimatedContent(
-                    targetState = state.heartRange,
+                    targetState = state.heartRange to chartMetric,
                     transitionSpec = {
                         (fadeIn(QoreMotion.effectsEnter()) + scaleIn(QoreMotion.spatialDefault(), 0.96f)) togetherWith fadeOut(QoreMotion.effectsDefault(140))
                     },
@@ -371,7 +438,13 @@ fun HeartHealthScreen(
                 ) { _ ->
                     if (values.size >= 2) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ExpressiveHeartCurveChart(values = values, labels = labels)
+                            ExpressiveHeartCurveChart(
+                                values = values,
+                                labels = labels,
+                                lineColor = activeColor,
+                                pointLabels = pointLabels,
+                                formatValue = fmt
+                            )
                             val expectedCount = when (state.heartRange) {
                                 TimeRange.WEEK -> 7
                                 TimeRange.MONTH -> 30
@@ -386,8 +459,13 @@ fun HeartHealthScreen(
                             }
                         }
                     } else {
+                        val hint = if (state.heartRange == TimeRange.DAY && chartMetric != VitalsChartMetric.HR) {
+                            "Switch to Week or Month to view ${chartMetric.label} trends."
+                        } else {
+                            "More readings needed to draw your curve."
+                        }
                         Text(
-                            text = "More readings needed to draw your curve.",
+                            text = hint,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
@@ -430,7 +508,8 @@ fun HeartHealthScreen(
                     bg = colors.cardTintedLavender,
                     fg = colors.onCardLavender,
                     shape = ExpressiveShapes.AsymmetricEnd,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = { chartMetric = VitalsChartMetric.HRV }
                 )
             }
         }
@@ -455,18 +534,20 @@ fun HeartHealthScreen(
                     bg = colors.cardTintedSky,
                     fg = colors.onCardSky,
                     shape = RoundedCornerShape(26.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = { chartMetric = VitalsChartMetric.SPO2 }
                 )
                 VitalsTonalTile(
                     icon = Icons.Rounded.SelfImprovement,
-                    iconTint = colors.accentPrimary,
+                    iconTint = colors.calorieAccent,
                     value = stressValue,
                     unit = stressUnit,
                     label = "Stress Level",
-                    bg = colors.cardTintedLavender,
-                    fg = colors.onCardLavender,
+                    bg = colors.cardTintedAmber,
+                    fg = colors.onCardAmber,
                     shape = RoundedCornerShape(26.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = { chartMetric = VitalsChartMetric.STRESS }
                 )
             }
         }
@@ -511,9 +592,10 @@ private fun VitalsTonalTile(
     bg: Color,
     fg: Color,
     shape: androidx.compose.ui.graphics.Shape,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
-    QoreCard(modifier = modifier, containerColor = bg, shape = shape, contentPadding = 15.dp) {
+    QoreCard(modifier = modifier, containerColor = bg, shape = shape, contentPadding = 15.dp, onClick = onClick) {
         Box(
             modifier = Modifier
                 .size(34.dp)

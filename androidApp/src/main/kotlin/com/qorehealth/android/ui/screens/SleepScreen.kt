@@ -292,10 +292,13 @@ fun SleepScreen(
                     } else {
                         if (idx % 6 == 0 || idx == window.lastIndex) date.dayOfMonth.toString() else ""
                     }
+                    val mins = s?.totalDurationMinutes ?: 0
                     BarDatum(
                         label = label,
-                        value = (s?.totalDurationMinutes ?: 0) / 60f,
-                        highlight = idx == window.lastIndex
+                        value = mins / 60f,
+                        highlight = idx == window.lastIndex,
+                        detailLabel = FormatUtils.shortDate(date),
+                        valueText = if (mins > 0) FormatUtils.durationHoursMinutes(mins) else "No sleep"
                     )
                 }
                 QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
