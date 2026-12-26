@@ -500,6 +500,7 @@ fun QoreAppRoot(
                                     onStartScan = viewModel::startBleScan,
                                     onStopScan = viewModel::stopBleScan,
                                     onConnectDevice = viewModel::connectDevice,
+                                    onReconnectDevice = viewModel::reconnectPairedDevice,
                                     onDisconnectDevice = viewModel::disconnectDevice,
                                     onUnpairDevice = viewModel::unpairDevice,
                                     onReadStandardInfo = viewModel::readStandardDeviceInfo,

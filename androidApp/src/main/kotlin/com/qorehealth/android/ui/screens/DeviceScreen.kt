@@ -88,6 +88,7 @@ fun DeviceScreen(
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
     onConnectDevice: (BleScanResult) -> Unit,
+    onReconnectDevice: () -> Unit = {},
     onDisconnectDevice: () -> Unit,
     onUnpairDevice: () -> Unit,
     onReadStandardInfo: () -> Unit,
@@ -178,18 +179,29 @@ fun DeviceScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            isConnected -> colors.positiveGreen
-                                            state.bleConnectionState == BleConnectionState.ERROR -> colors.heartAccent
-                                            else -> colors.textSecondary.copy(alpha = 0.55f)
-                                        }
-                                    )
-                            )
+                            if (state.bleConnectionState == BleConnectionState.RECONNECTING ||
+                                state.bleConnectionState == BleConnectionState.CONNECTING ||
+                                state.bleConnectionState == BleConnectionState.DISCOVERING_SERVICES
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(11.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = colors.accentPrimary
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                isConnected -> colors.positiveGreen
+                                                state.bleConnectionState == BleConnectionState.ERROR -> colors.heartAccent
+                                                else -> colors.textSecondary.copy(alpha = 0.55f)
+                                            }
+                                        )
+                                )
+                            }
                             Spacer(Modifier.width(7.dp))
                             Text(
                                 text = statusLabel,
@@ -446,6 +458,18 @@ fun DeviceScreen(
                         modifier = Modifier.height(54.dp),
                         shape = ExpressiveShapes.Pill
                     ) { Text("Disconnect") }
+                } else if (state.pairedDevice != null &&
+                    state.bleConnectionState != BleConnectionState.CONNECTING &&
+                    state.bleConnectionState != BleConnectionState.DISCOVERING_SERVICES &&
+                    state.bleConnectionState != BleConnectionState.RECONNECTING
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            if (hasAllBlePermissions()) onReconnectDevice() else showPermissionDialog = true
+                        },
+                        modifier = Modifier.height(54.dp),
+                        shape = ExpressiveShapes.Pill
+                    ) { Text("Reconnect") }
                 }
             }
         }

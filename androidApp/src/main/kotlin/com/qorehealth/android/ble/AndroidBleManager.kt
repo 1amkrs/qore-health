@@ -84,6 +84,14 @@ class AndroidBleManager(
     private var negotiatedMtu: Int? = null
     @Volatile
     private var opInFlight = false
+    @Volatile
+    private var userInitiatedDisconnect = false
+    @Volatile
+    private var lastTargetDevice: BleScanResult? = null
+    @Volatile
+    private var reconnectAttempt = 0
+    @Volatile
+    private var pendingConnectRunnable: Runnable? = null
     private val opQueue = ArrayDeque<GattOp>()
     private val readValues = ConcurrentHashMap<String, ByteArray>()
     private val readErrors = ConcurrentHashMap<String, String>()
@@ -123,6 +131,13 @@ class AndroidBleManager(
 
     override val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.PARTIALLY_VERIFIED
 
+    private val reconnectRunnable = Runnable {
+        val target = lastTargetDevice ?: return@Runnable
+        if (userInitiatedDisconnect || adapter?.isEnabled != true || !hasConnectPermission()) return@Runnable
+        val passive = reconnectAttempt >= MAX_DIRECT_RETRIES
+        Log.i(TAG, "Auto-reconnect attempt=$reconnectAttempt passive=$passive addr=${target.address}")
+        openGatt(target, autoConnect = passive, isReconnect = true)
+    }
     private val scanTimeoutRunnable = Runnable { stopScan() }
     private val liveTimeoutRunnable = Runnable {
         val active = _liveSensorStatus.value.activeType ?: return@Runnable
@@ -137,13 +152,26 @@ class AndroidBleManager(
 
     private val btStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
-                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
-                _isBluetoothEnabled.value = (state == BluetoothAdapter.STATE_ON)
-                if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
-                    closeGatt()
-                    _connectedDevice.value = null
-                    _connectionState.value = BleConnectionState.DISCONNECTED
+            when (intent?.action) {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                    val enabled = (state == BluetoothAdapter.STATE_ON)
+                    _isBluetoothEnabled.value = enabled
+                    if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                        mainHandler.removeCallbacks(reconnectRunnable)
+                        closeGatt()
+                        _connectedDevice.value = null
+                        _connectionState.value = BleConnectionState.DISCONNECTED
+                    } else if (enabled) {
+                        seedBondedAndConnectedDevices()
+                        if (!userInitiatedDisconnect && lastTargetDevice != null && activeGatt == null) {
+                            reconnectAttempt = 0
+                            scheduleReconnect(RECONNECT_BASE_DELAY_MS)
+                        }
+                    }
+                }
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    seedBondedAndConnectedDevices()
                 }
             }
         }
@@ -151,7 +179,10 @@ class AndroidBleManager(
 
     init {
         runCatching {
-            val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+            val filter = IntentFilter().apply {
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.registerReceiver(btStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
@@ -213,9 +244,35 @@ class AndroidBleManager(
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (gatt != activeGatt) return
-            Log.i(TAG, "onConnectionStateChange addr=${gatt.device.address} status=$status newState=$newState")
+            Log.i(TAG, "onConnectionStateChange addr=${gatt.device.address} status=$status newState=$newState userDisconnect=$userInitiatedDisconnect")
+            val isAuthError = status == BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION ||
+                status == BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 closeGatt()
+                if (isAuthError) {
+                    mainHandler.removeCallbacks(reconnectRunnable)
+                    _connectedDevice.value = null
+                    _connectionState.value = BleConnectionState.ERROR
+                    _lastError.value = BleError(
+                        code = "GATT_AUTH_$status",
+                        message = "Pairing encryption failed (status $status). Close any other companion app, toggle Bluetooth off/on, or re-pair in phone Settings."
+                    )
+                    return
+                }
+                val canRetry = !userInitiatedDisconnect && lastTargetDevice != null && adapter?.isEnabled == true
+                if (canRetry) {
+                    reconnectAttempt++
+                    val delayMs = (RECONNECT_BASE_DELAY_MS * reconnectAttempt).coerceAtMost(RECONNECT_MAX_DELAY_MS)
+                    _connectionState.value = BleConnectionState.RECONNECTING
+                    if (reconnectAttempt >= MAX_DIRECT_RETRIES) {
+                        _lastError.value = BleError(
+                            code = "GATT_STATUS_$status",
+                            message = "Waiting for device to come back in range (status $status)."
+                        )
+                    }
+                    scheduleReconnect(delayMs)
+                    return
+                }
                 _connectedDevice.value = null
                 _connectionState.value = BleConnectionState.ERROR
                 _lastError.value = BleError(
@@ -227,6 +284,9 @@ class AndroidBleManager(
 
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    mainHandler.removeCallbacks(reconnectRunnable)
+                    reconnectAttempt = 0
+                    _lastError.value = null
                     _connectionState.value = BleConnectionState.DISCOVERING_SERVICES
                     opQueue.clear()
                     opInFlight = false
@@ -244,8 +304,15 @@ class AndroidBleManager(
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     closeGatt()
-                    _connectedDevice.value = null
-                    _connectionState.value = BleConnectionState.DISCONNECTED
+                    val shouldReconnect = !userInitiatedDisconnect && lastTargetDevice != null && adapter?.isEnabled == true
+                    if (shouldReconnect) {
+                        reconnectAttempt = 0
+                        _connectionState.value = BleConnectionState.RECONNECTING
+                        scheduleReconnect(RECONNECT_BASE_DELAY_MS)
+                    } else {
+                        _connectedDevice.value = null
+                        _connectionState.value = BleConnectionState.DISCONNECTED
+                    }
                 }
             }
         }
@@ -691,6 +758,7 @@ class AndroidBleManager(
     @SuppressLint("MissingPermission")
     override fun refreshBluetoothState() {
         _isBluetoothEnabled.value = adapter?.isEnabled == true
+        seedBondedAndConnectedDevices()
     }
 
     @SuppressLint("MissingPermission")
@@ -754,27 +822,66 @@ class AndroidBleManager(
             _lastError.value = BleError("NO_CONNECT_PERMISSION", "Bluetooth connect permission is required.")
             return
         }
-        val btAdapter = adapter ?: return
-        val remote = runCatching { btAdapter.getRemoteDevice(device.address) }.getOrNull() ?: run {
-            _lastError.value = BleError("INVALID_ADDRESS", "Could not resolve Bluetooth address ${device.address}.")
-            return
-        }
-
-        closeGatt()
+        mainHandler.removeCallbacks(reconnectRunnable)
+        pendingConnectRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingConnectRunnable = null
+        userInitiatedDisconnect = false
+        reconnectAttempt = 0
+        lastTargetDevice = device
         _lastError.value = null
+
+        val hadActiveGatt = activeGatt != null
+        closeGatt()
         _connectedDevice.value = device
         _connectionState.value = BleConnectionState.CONNECTING
 
-        activeGatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            remote.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        if (hadActiveGatt) {
+            // Wait until the previous BluetoothGatt handle has finished closing to avoid status 133 races.
+            val r = Runnable {
+                pendingConnectRunnable = null
+                if (!userInitiatedDisconnect) {
+                    openGatt(device, autoConnect = false, isReconnect = false)
+                }
+            }
+            pendingConnectRunnable = r
+            mainHandler.postDelayed(r, REOPEN_DELAY_MS)
         } else {
-            remote.connectGatt(context, false, gattCallback)
+            openGatt(device, autoConnect = false, isReconnect = false)
+        }
+    }
+
+    private fun scheduleReconnect(delayMs: Long) {
+        mainHandler.removeCallbacks(reconnectRunnable)
+        mainHandler.postDelayed(reconnectRunnable, delayMs)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openGatt(device: BleScanResult, autoConnect: Boolean, isReconnect: Boolean) {
+        val btAdapter = adapter ?: return
+        if (!hasConnectPermission()) return
+        val remote = runCatching { btAdapter.getRemoteDevice(device.address) }.getOrNull() ?: run {
+            _connectionState.value = BleConnectionState.ERROR
+            _lastError.value = BleError("INVALID_ADDRESS", "Could not resolve Bluetooth address ${device.address}.")
+            return
+        }
+        closeGatt()
+        _connectedDevice.value = device
+        _connectionState.value = if (isReconnect) BleConnectionState.RECONNECTING else BleConnectionState.CONNECTING
+        Log.i(TAG, "openGatt addr=${device.address} autoConnect=$autoConnect isReconnect=$isReconnect")
+        activeGatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            remote.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        } else {
+            remote.connectGatt(context, autoConnect, gattCallback)
         }
     }
 
     @SuppressLint("MissingPermission")
     override fun disconnect() {
         stopScan()
+        userInitiatedDisconnect = true
+        mainHandler.removeCallbacks(reconnectRunnable)
+        pendingConnectRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingConnectRunnable = null
         closeGatt()
         _connectedDevice.value = null
         _connectionState.value = BleConnectionState.DISCONNECTED
@@ -950,6 +1057,10 @@ class AndroidBleManager(
         private const val SCAN_DURATION_MS = 12_000L
         private const val DISCOVER_DELAY_MS = 450L
         private const val CLOSE_DELAY_MS = 250L
+        private const val REOPEN_DELAY_MS = 450L
+        private const val RECONNECT_BASE_DELAY_MS = 1_500L
+        private const val RECONNECT_MAX_DELAY_MS = 6_000L
+        private const val MAX_DIRECT_RETRIES = 3
         private const val OP_TIMEOUT_MS = 2_500L
         private const val LIVE_CHECK_TIMEOUT_MS = 40_000L
 

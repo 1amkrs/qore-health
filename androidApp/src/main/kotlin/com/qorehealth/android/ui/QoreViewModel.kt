@@ -425,6 +425,7 @@ class QoreViewModel(
         observeSyncedActivitySlots()
         observeSleepSyncStatus()
         startAutoVitalsLoop()
+        maybeAutoReconnectPairedDevice()
     }
 
     fun onAppResumed() {
@@ -438,6 +439,7 @@ class QoreViewModel(
             }
         }
         refreshBluetoothState()
+        maybeAutoReconnectPairedDevice()
         maybeRunScheduledAutoVitals()
     }
 
@@ -564,7 +566,11 @@ class QoreViewModel(
     fun refreshBluetoothState() = bleTransport.refreshBluetoothState()
     fun clearBleError() = bleTransport.clearError()
 
+    @Volatile
+    private var manualDisconnectActive = false
+
     fun connectDevice(result: BleScanResult) {
+        manualDisconnectActive = false
         bleTransport.connect(result)
         viewModelScope.launch {
             prefsRepo.setPairedDevice(
@@ -577,11 +583,56 @@ class QoreViewModel(
         }
     }
 
+    fun reconnectPairedDevice() {
+        val paired = uiState.value.pairedDevice ?: return
+        manualDisconnectActive = false
+        bleTransport.connect(
+            BleScanResult(
+                address = paired.address,
+                name = paired.name,
+                rssi = 0,
+                lastSeenEpochMs = System.currentTimeMillis(),
+                isConnectable = true
+            )
+        )
+    }
+
+    private fun maybeAutoReconnectPairedDevice() {
+        if (manualDisconnectActive) return
+        if (!bleTransport.isBluetoothEnabled.value) return
+        if (bleTransport.connectionState.value != BleConnectionState.DISCONNECTED) return
+        val hasConnect = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                appContext,
+                android.Manifest.permission.BLUETOOTH_CONNECT
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        if (!hasConnect) return
+        viewModelScope.launch {
+            val paired = prefsRepo.pairedDevice.first() ?: return@launch
+            if (manualDisconnectActive || !bleTransport.isBluetoothEnabled.value) return@launch
+            if (bleTransport.connectionState.value != BleConnectionState.DISCONNECTED) return@launch
+            bleTransport.connect(
+                BleScanResult(
+                    address = paired.address,
+                    name = paired.name,
+                    rssi = 0,
+                    lastSeenEpochMs = System.currentTimeMillis(),
+                    isConnectable = true
+                )
+            )
+        }
+    }
+
     fun disconnectDevice() {
+        manualDisconnectActive = true
         bleTransport.disconnect()
     }
 
     fun unpairDevice() {
+        manualDisconnectActive = true
         bleTransport.disconnect()
         bleTransport.clearError()
         viewModelScope.launch {
