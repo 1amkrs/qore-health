@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.qorehealth.core.protocol.BigDataFrameAssembler
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleDeviceTransport
 import com.qorehealth.core.protocol.BleError
@@ -33,10 +34,12 @@ import com.qorehealth.core.protocol.GattServiceInfo
 import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.PacketDirection
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
+import com.qorehealth.core.protocol.QoreActivitySlot
 import com.qorehealth.core.protocol.QoreCommandFrames
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
+import com.qorehealth.core.protocol.SleepSyncStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -108,6 +111,15 @@ class AndroidBleManager(
 
     private val _liveSensorStatus = MutableStateFlow(LiveSensorStatus())
     override val liveSensorStatus: StateFlow<LiveSensorStatus> = _liveSensorStatus.asStateFlow()
+
+    private val _syncedActivitySlots = MutableStateFlow<List<QoreActivitySlot>>(emptyList())
+    override val syncedActivitySlots: StateFlow<List<QoreActivitySlot>> = _syncedActivitySlots.asStateFlow()
+
+    private val _sleepSyncStatus = MutableStateFlow(SleepSyncStatus())
+    override val sleepSyncStatus: StateFlow<SleepSyncStatus> = _sleepSyncStatus.asStateFlow()
+
+    private val activitySlotsByKey = ConcurrentHashMap<String, QoreActivitySlot>()
+    private val bigDataAssembler = BigDataFrameAssembler()
 
     override val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.PARTIALLY_VERIFIED
 
@@ -386,28 +398,40 @@ class AndroidBleManager(
                         QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_BATTERY_OR_STATE)
                     )
                 )
-                opQueue.addLast(
-                    GattOp.WriteChar(
-                        writeChar,
-                        QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_ACTIVITY_DAY, byteArrayOf(0))
+                for (dayOffset in 0..6) {
+                    opQueue.addLast(
+                        GattOp.WriteChar(
+                            writeChar,
+                            QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_ACTIVITY_DAY, byteArrayOf(dayOffset.toByte()))
+                        )
                     )
-                )
+                }
+            }
+        }
+
+        // 4. Subscribe on bulk data channel and send strictly read-only sleep (0x27) & SpO2 (0x2A) probes
+        val bigSvc = gatt.services.firstOrNull {
+            it.uuid.toString().equals(QoreCommandFrames.BIG_DATA_SERVICE_UUID, ignoreCase = true)
+        }
+        if (bigSvc != null) {
+            val bigNotify = bigSvc.characteristics.firstOrNull {
+                (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+            }
+            val bigWrite = bigSvc.characteristics.firstOrNull {
+                (it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0
+            }
+            if (bigNotify != null) {
+                opQueue.addLast(GattOp.EnableNotify(bigNotify))
+            }
+            if (bigWrite != null) {
                 opQueue.addLast(
                     GattOp.WriteChar(
-                        writeChar,
-                        QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_ACTIVITY_DAY, byteArrayOf(1))
+                        bigWrite,
+                        QoreCommandFrames.buildBigDataRequest(QoreCommandFrames.BIG_DATA_ID_SLEEP)
                     )
                 )
             }
         }
-
-        // 4. Subscribe (listen-only) on bulk data channel if present
-        val bigSvc = gatt.services.firstOrNull {
-            it.uuid.toString().equals(QoreCommandFrames.BIG_DATA_SERVICE_UUID, ignoreCase = true)
-        }
-        bigSvc?.characteristics?.firstOrNull {
-            (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
-        }?.let { opQueue.addLast(GattOp.EnableNotify(it)) }
 
         if (!opInFlight) {
             advanceQueue(gatt)
@@ -538,6 +562,17 @@ class AndroidBleManager(
             )
         )
         if (lowerUuid == QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID) {
+            val activitySlot = QoreCommandFrames.parseActivitySlot(value)
+            if (activitySlot != null) {
+                activitySlotsByKey[activitySlot.dedupKey] = activitySlot
+                _syncedActivitySlots.value = activitySlotsByKey.values.sortedWith(
+                    compareBy({ it.year }, { it.month }, { it.day }, { it.slotIndex })
+                )
+                Log.i(
+                    TAG,
+                    "ACT ${activitySlot.dedupKey} steps=${activitySlot.steps} dist=${activitySlot.distanceMeters}m cal=${activitySlot.caloriesCal}"
+                )
+            }
             val rt = QoreCommandFrames.parseRealTimeResponse(value)
             if (rt != null) {
                 Log.i(TAG, "LIVE ${rt.type} err=${rt.errorCode} val=${rt.value} valid=${rt.isValidValue}")
@@ -575,6 +610,35 @@ class AndroidBleManager(
                             else "SpO₂: ${rt.value}%"
                         )
                     }
+                }
+            }
+        } else if (lowerUuid == QoreCommandFrames.BIG_DATA_NOTIFY_CHAR_UUID) {
+            val completedFrames = bigDataAssembler.append(value)
+            val now = System.currentTimeMillis()
+            for (frame in completedFrames) {
+                val payloadHex = BluetoothSigLabels.formatBytesHex(frame.payload)
+                Log.i(
+                    TAG,
+                    "RX BIGDATA id=0x%02x len=%d crcValid=%s payload=%s".format(
+                        frame.dataId,
+                        frame.dataLen,
+                        frame.crcValid,
+                        payloadHex
+                    )
+                )
+                if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SLEEP && frame.crcValid) {
+                    val nights = frame.payload.firstOrNull()?.let { it.toInt() and 0xFF }
+                    val msg = when {
+                        frame.dataLen == 1 && nights == 0 -> "Band reports 0 sleep nights stored."
+                        nights != null && nights > 0 -> "Received $nights sleep ${if (nights == 1) "night" else "nights"} (raw ${frame.dataLen}B logged for verification)."
+                        else -> "Sleep response received (${frame.dataLen}B)."
+                    }
+                    _sleepSyncStatus.value = SleepSyncStatus(
+                        lastCheckedEpochMs = now,
+                        nightsReported = nights,
+                        rawPayloadHex = payloadHex,
+                        statusMessage = msg
+                    )
                 }
             }
         }
@@ -839,6 +903,7 @@ class AndroidBleManager(
         mainHandler.removeCallbacks(opTimeoutRunnable)
         mainHandler.removeCallbacks(liveTimeoutRunnable)
         _liveSensorStatus.update { it.copy(activeType = null) }
+        bigDataAssembler.reset()
         opQueue.clear()
         opInFlight = false
         readValues.clear()

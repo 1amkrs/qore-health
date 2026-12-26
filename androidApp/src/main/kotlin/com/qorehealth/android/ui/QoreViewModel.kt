@@ -42,6 +42,7 @@ import com.qorehealth.core.domain.usecase.GymBackupAndImport
 import com.qorehealth.core.domain.usecase.GymProgramsCatalog
 import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
+import com.qorehealth.core.domain.model.HourlySteps
 import com.qorehealth.core.domain.model.LiveGymSessionState
 import com.qorehealth.core.domain.model.LiveWorkoutState
 import com.qorehealth.core.domain.model.MuscleGroup
@@ -79,6 +80,8 @@ import com.qorehealth.core.protocol.QoreProtocolDecoder
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
+import com.qorehealth.core.protocol.SleepSyncStatus
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -137,6 +140,7 @@ data class QoreUiState(
     val personalBestSteps: Int = 0,
     val updateState: AppUpdateState = AppUpdateState.Idle,
     val appRepoUrl: String = "https://github.com/1amkrs/qore-health",
+    val sleepSyncNote: String? = null,
     val recordCount: Int = 0,
     val toast: QoreToastMessage? = null
 )
@@ -290,9 +294,9 @@ class QoreViewModel(
         bleTransport.scanResults,
         bleTransport.connectedDevice,
         bleTransport.latestGattCapture,
-        bleTransport.lastError
-    ) { state, results, connected, gatt, error ->
-        BleBundle(state, results, connected, gatt, error)
+        combine(bleTransport.lastError, bleTransport.sleepSyncStatus) { err, sleep -> err to sleep }
+    ) { state, results, connected, gatt, (error, sleepStatus) ->
+        BleBundle(state, results, connected, gatt, error, sleepStatus)
     }
 
     private val controlsFlow = combine(
@@ -391,6 +395,7 @@ class QoreViewModel(
             personalBestSteps = HealthMath.personalBestSteps(data.activities),
             updateState = ex.updateState,
             appRepoUrl = updateChecker.repoHtmlUrl,
+            sleepSyncNote = ble.sleepSyncStatus.statusMessage,
             recordCount = controls.recordCount,
             toast = ex.toast
         )
@@ -417,6 +422,8 @@ class QoreViewModel(
             refreshRecordCount()
         }
         observeLiveSensorReadings()
+        observeSyncedActivitySlots()
+        observeSleepSyncStatus()
         startAutoVitalsLoop()
     }
 
@@ -585,7 +592,7 @@ class QoreViewModel(
 
     fun readStandardDeviceInfo() {
         bleTransport.readStandardInfoIfPresent()
-        showToast("Syncing device info…", ToastTone.INFO)
+        showToast("Syncing band data…", ToastTone.INFO)
     }
 
     fun startManualHeartRateCheck() {
@@ -618,6 +625,78 @@ class QoreViewModel(
     private fun recordAutoVitalsCheckTimestamp(epochMs: Long) {
         lastAutoVitalsCheckEpochMs = epochMs
         gymExtrasPrefs.setLastAutoVitalsCheckEpochMs(epochMs)
+    }
+
+    private var lastPersistedActivitySig: String? = null
+    private var lastSeenSleepCheckEpochMs: Long = 0L
+
+    private fun observeSyncedActivitySlots() {
+        viewModelScope.launch {
+            bleTransport.syncedActivitySlots.collect { slots ->
+                if (slots.isEmpty()) return@collect
+                val sig = slots.joinToString("|") { "${it.dedupKey}:${it.steps}:${it.distanceMeters}:${it.caloriesCal}" }
+                if (sig == lastPersistedActivitySig) return@collect
+                lastPersistedActivitySig = sig
+
+                val tz = TimeZone.currentSystemDefault()
+                val now = Clock.System.now().toEpochMilliseconds()
+                val deviceAddr = bleTransport.connectedDevice.value?.address ?: "ble-band"
+                val byDate = slots.groupBy { slot ->
+                    runCatching { LocalDate(slot.year, slot.month, slot.day) }.getOrNull()
+                }
+                var daysSaved = 0
+                for ((date, daySlots) in byDate) {
+                    if (date == null) continue
+                    val totalSteps = daySlots.sumOf { it.steps }
+                    val totalDist = daySlots.sumOf { it.distanceMeters }.toDouble()
+                    val totalKcal = (daySlots.sumOf { it.caloriesCal } / 1000.0).roundToInt()
+                    val byHour = IntArray(24)
+                    daySlots.forEach { slot -> byHour[slot.hour] += slot.steps }
+                    val hourly = (0..23).mapNotNull { h -> if (byHour[h] > 0) HourlySteps(h, byHour[h]) else null }
+                    val existing = healthRepo.observeActivityForDate(date, includeDemo = false).first()
+                        ?.takeIf { it.source == DataSource.DEVICE_BLE }
+                    healthRepo.upsertActivity(
+                        ActivityRecord(
+                            id = existing?.id ?: "ble-act-$date",
+                            timestampEpochMs = now,
+                            timeZoneId = tz.id,
+                            date = date,
+                            steps = totalSteps,
+                            distanceMeters = totalDist,
+                            caloriesKcal = totalKcal,
+                            activeMinutes = existing?.activeMinutes ?: 0,
+                            hourlyBreakdown = hourly,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
+                    daysSaved++
+                }
+                if (daysSaved > 0) {
+                    healthRepo.saveSyncCheckpoint(
+                        SyncCheckpoint(
+                            deviceAddress = deviceAddr,
+                            lastSyncEpochMs = now,
+                            lastSyncTimeZoneId = tz.id,
+                            recordsSynced = slots.size,
+                            statusMessage = "Synced $daysSaved ${if (daysSaved == 1) "day" else "days"} of activity"
+                        )
+                    )
+                    refreshRecordCount()
+                }
+            }
+        }
+    }
+
+    private fun observeSleepSyncStatus() {
+        viewModelScope.launch {
+            bleTransport.sleepSyncStatus.collect { status ->
+                val ts = status.lastCheckedEpochMs ?: return@collect
+                if (ts <= lastSeenSleepCheckEpochMs) return@collect
+                lastSeenSleepCheckEpochMs = ts
+                val msg = status.statusMessage ?: return@collect
+                showToast(msg, ToastTone.INFO)
+            }
+        }
     }
 
     private fun observeLiveSensorReadings() {
@@ -1452,7 +1531,8 @@ class QoreViewModel(
         val scanResults: List<BleScanResult>,
         val connectedDevice: BleScanResult?,
         val gattCapture: RawGattCapture?,
-        val error: BleError?
+        val error: BleError?,
+        val sleepSyncStatus: SleepSyncStatus
     )
 
     private data class ControlsBundle(

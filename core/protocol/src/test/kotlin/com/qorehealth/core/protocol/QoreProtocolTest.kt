@@ -119,4 +119,67 @@ class QoreProtocolTest {
         assertTrue(QoreCommandFrames.verifyFrame16(QoreCommandFrames.hexToBytesOrNull("6a0165000000000000000000000000d0")!!))
         assertTrue(QoreCommandFrames.verifyFrame16(QoreCommandFrames.hexToBytesOrNull("6a0360000000000000000000000000cd")!!))
     }
+
+    @Test
+    fun activitySlotsAndBigDataSleepFrameParseLiveHardwareCaptures() {
+        // Live captures from PBL Qore_4A07 on 2026-12-26
+        val hdrToday = QoreCommandFrames.hexToBytesOrNull("43f00100000000000000000000000034")!!
+        assertEquals(1, QoreCommandFrames.parseActivityHeaderCount(hdrToday))
+        assertNull(QoreCommandFrames.parseActivitySlot(hdrToday))
+
+        val slotToday = QoreCommandFrames.parseActivitySlot(
+            QoreCommandFrames.hexToBytesOrNull("43261226000001262a5301da00000020")!!
+        )!!
+        assertEquals(2026, slotToday.year)
+        assertEquals(12, slotToday.month)
+        assertEquals(26, slotToday.day)
+        assertEquals(0, slotToday.slotIndex)
+        assertEquals(0, slotToday.hour)
+        assertEquals(339, slotToday.steps)
+        assertEquals(218, slotToday.distanceMeters)
+        assertEquals(10_790, slotToday.caloriesCal)
+
+        val hdrYesterday = QoreCommandFrames.hexToBytesOrNull("43f00400000000000000000000000037")!!
+        assertEquals(4, QoreCommandFrames.parseActivityHeaderCount(hdrYesterday))
+
+        val yesterdayHex = listOf(
+            "432612255000042a0315001000000046",
+            "43261225540104e0010c000a000000f0",
+            "432612255802040e38c401230100002d",
+            "432612255c0304cc10880058000000bf"
+        )
+        val parsed = yesterdayHex.map { QoreCommandFrames.parseActivitySlot(QoreCommandFrames.hexToBytesOrNull(it)!!)!! }
+        assertEquals(listOf(20, 21, 22, 23), parsed.map { it.hour })
+        assertEquals(621, parsed.sumOf { it.steps })
+        assertEquals(405, parsed.sumOf { it.distanceMeters })
+        assertEquals(19_940, parsed.sumOf { it.caloriesCal })
+
+        // Unsolicited 0x73 0x2C event frame checksum
+        assertTrue(QoreCommandFrames.verifyFrame16(QoreCommandFrames.hexToBytesOrNull("732c000000000000000000000000009f")!!))
+
+        // Corrupt checksum and invalid BCD month must return null
+        val badChecksum = QoreCommandFrames.hexToBytesOrNull("43261226000001262a5301da00000021")!!
+        assertNull(QoreCommandFrames.parseActivitySlot(badChecksum))
+
+        val badBcd = QoreCommandFrames.buildFrame16(
+            QoreCommandFrames.CMD_ACTIVITY_DAY,
+            byteArrayOf(0x26, 0x1A, 0x01, 0x00, 0x00, 0x01)
+        )
+        assertNull(QoreCommandFrames.parseActivitySlot(badBcd))
+
+        // Live Big Data sleep reply (0 nights stored): BC 27 01 00 BF 40 00
+        assertEquals(0x40BF, QoreCommandFrames.crc16Modbus(byteArrayOf(0x00)))
+        val assembler = BigDataFrameAssembler()
+        val part1 = QoreCommandFrames.hexToBytesOrNull("bc2701")!!
+        val part2 = QoreCommandFrames.hexToBytesOrNull("00bf4000")!!
+        assertTrue(assembler.append(part1).isEmpty())
+        val frames = assembler.append(part2)
+        assertEquals(1, frames.size)
+        val f = frames[0]
+        assertEquals(0xBC, f.magic)
+        assertEquals(0x27, f.dataId)
+        assertEquals(1, f.dataLen)
+        assertTrue(f.crcValid)
+        assertEquals(0, f.payload[0].toInt() and 0xFF)
+    }
 }

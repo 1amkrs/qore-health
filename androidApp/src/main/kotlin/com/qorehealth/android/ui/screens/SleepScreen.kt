@@ -137,10 +137,11 @@ fun SleepScreen(
 
         if (rangeSessions.isEmpty()) {
             item {
+                val baseMsg = "Wear your device overnight to track sleep and trends."
                 EmptyStateCard(
                     icon = Icons.Rounded.Bedtime,
                     title = if (state.sleepRange == TimeRange.DAY) "No sleep for this night" else "No sleep logged yet",
-                    message = "Wear your device overnight to track sleep and trends."
+                    message = state.sleepSyncNote?.let { "$it $baseMsg" } ?: baseMsg
                 )
             }
             return@LazyColumn

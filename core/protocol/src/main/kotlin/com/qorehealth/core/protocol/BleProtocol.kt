@@ -117,6 +117,8 @@ interface BleDeviceTransport {
     val lastError: StateFlow<BleError?>
     val isBluetoothEnabled: StateFlow<Boolean>
     val liveSensorStatus: StateFlow<LiveSensorStatus>
+    val syncedActivitySlots: StateFlow<List<QoreActivitySlot>>
+    val sleepSyncStatus: StateFlow<SleepSyncStatus>
     val protocolStatus: ProtocolVerificationStatus
 
     fun refreshBluetoothState()
@@ -241,6 +243,101 @@ data class LiveSensorStatus(
     val statusMessage: String? = null
 )
 
+@Serializable
+data class QoreActivitySlot(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val slotIndex: Int, // 0..95 (15-min intervals from local midnight)
+    val packetIndex: Int,
+    val totalPackets: Int,
+    val caloriesCal: Int, // small calories (divide by 1000.0 for kcal)
+    val steps: Int,
+    val distanceMeters: Int
+) {
+    val hour: Int get() = (slotIndex / 4).coerceIn(0, 23)
+    val dedupKey: String get() = "%04d-%02d-%02d#%02d".format(year, month, day, slotIndex)
+}
+
+@Serializable
+data class BigDataFrame(
+    val magic: Int,
+    val dataId: Int,
+    val dataLen: Int,
+    val crc16: Int,
+    val payload: ByteArray,
+    val crcValid: Boolean
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is BigDataFrame) return false
+        return magic == other.magic &&
+            dataId == other.dataId &&
+            dataLen == other.dataLen &&
+            crc16 == other.crc16 &&
+            crcValid == other.crcValid &&
+            payload.contentEquals(other.payload)
+    }
+
+    override fun hashCode(): Int {
+        var result = magic
+        result = 31 * result + dataId
+        result = 31 * result + dataLen
+        result = 31 * result + crc16
+        result = 31 * result + payload.contentHashCode()
+        result = 31 * result + crcValid.hashCode()
+        return result
+    }
+}
+
+@Serializable
+data class SleepSyncStatus(
+    val lastCheckedEpochMs: Long? = null,
+    val nightsReported: Int? = null,
+    val rawPayloadHex: String? = null,
+    val statusMessage: String? = null
+)
+
+/**
+ * Reassembles fragmented Oudmon/QRing Big Data frames (`0xBC <dataId> <lenLE16> <crc16LE16> <payload>`)
+ * streamed across BLE notifications (e.g., MTU 23 = 20-byte chunks).
+ */
+class BigDataFrameAssembler {
+    private val buffer = ArrayList<Byte>()
+
+    fun reset() {
+        buffer.clear()
+    }
+
+    fun append(chunk: ByteArray): List<BigDataFrame> {
+        val completed = mutableListOf<BigDataFrame>()
+        for (b in chunk) {
+            if (buffer.isEmpty() && (b.toInt() and 0xFF) != QoreCommandFrames.BIG_DATA_MAGIC) {
+                continue
+            }
+            buffer.add(b)
+            if (buffer.size >= 6) {
+                val len = (buffer[2].toInt() and 0xFF) or ((buffer[3].toInt() and 0xFF) shl 8)
+                val totalNeeded = 6 + len
+                if (len > MAX_FRAME_PAYLOAD_BYTES) {
+                    buffer.clear()
+                    continue
+                }
+                if (buffer.size >= totalNeeded) {
+                    val raw = ByteArray(totalNeeded) { i -> buffer[i] }
+                    repeat(totalNeeded) { buffer.removeAt(0) }
+                    QoreCommandFrames.parseBigDataFrame(raw)?.let { completed.add(it) }
+                }
+            }
+        }
+        return completed
+    }
+
+    companion object {
+        private const val MAX_FRAME_PAYLOAD_BYTES = 16_384
+    }
+}
+
 /**
  * Shared read-only frame builder and verified parsers for the Oudmon/QRing-family
  * 16-byte command channel (`6e40fff0-b5a3-f393-e0a9-e50e24dcca9e`), confirmed on
@@ -263,6 +360,20 @@ object QoreCommandFrames {
     const val CMD_START_REAL_TIME: Int = 0x69
     const val CMD_STOP_REAL_TIME: Int = 0x6A
     const val CMD_DEVICE_EVENT: Int = 0x73
+
+    // Oudmon/QRing Big Data framing over `de5bf72a` (write) / `de5bf729` (notify)
+    const val BIG_DATA_MAGIC: Int = 0xBC
+    const val BIG_DATA_ID_SLEEP: Int = 0x27
+    const val BIG_DATA_ID_SPO2: Int = 0x2A
+
+    fun buildBigDataRequest(dataId: Int): ByteArray = byteArrayOf(
+        BIG_DATA_MAGIC.toByte(),
+        (dataId and 0xFF).toByte(),
+        0x00,
+        0x00,
+        0xFF.toByte(),
+        0xFF.toByte()
+    )
 
     fun buildStartRealTime(type: RealTimeReadingType): ByteArray =
         buildFrame16(CMD_START_REAL_TIME, byteArrayOf(type.code.toByte(), 0x01))
@@ -333,4 +444,85 @@ object QoreCommandFrames {
         verifyFrame16(frame) &&
             (frame[0].toInt() and 0xFF) == CMD_ACTIVITY_DAY &&
             (frame[1].toInt() and 0xFF) == 0xFF
+
+    /** Verified against live `PBL Qore_4A07` headers `43 f0 01 ... 34` and `43 f0 04 ... 37`. */
+    fun parseActivityHeaderCount(frame: ByteArray): Int? {
+        if (!verifyFrame16(frame)) return null
+        if ((frame[0].toInt() and 0xFF) != CMD_ACTIVITY_DAY) return null
+        if ((frame[1].toInt() and 0xFF) != 0xF0) return null
+        return frame[2].toInt() and 0xFF
+    }
+
+    /**
+     * Verified against live `PBL Qore_4A07` 15-minute slot frames (`2026-12-25` and `2026-12-26`).
+     * Byte layout:
+     *   [0]=0x43, [1]=yy(BCD), [2]=mm(BCD), [3]=dd(BCD), [4]=slot15m(0..95),
+     *   [5]=pktIdx, [6]=totalPkts, [7..8]=caloriesCal(LE), [9..10]=steps(LE), [11..12]=distMeters(LE),
+     *   [15]=sum(bytes[0..14]) and 0xFF.
+     */
+    fun parseActivitySlot(frame: ByteArray): QoreActivitySlot? {
+        if (!verifyFrame16(frame)) return null
+        if ((frame[0].toInt() and 0xFF) != CMD_ACTIVITY_DAY) return null
+        val b1 = frame[1].toInt() and 0xFF
+        if (b1 == 0xF0 || b1 == 0xFF) return null
+        val yy = bcdToInt(b1) ?: return null
+        val mm = bcdToInt(frame[2].toInt() and 0xFF) ?: return null
+        val dd = bcdToInt(frame[3].toInt() and 0xFF) ?: return null
+        if (mm !in 1..12 || dd !in 1..31) return null
+        val slot = frame[4].toInt() and 0xFF
+        if (slot !in 0..95) return null
+        return QoreActivitySlot(
+            year = 2000 + yy,
+            month = mm,
+            day = dd,
+            slotIndex = slot,
+            packetIndex = frame[5].toInt() and 0xFF,
+            totalPackets = frame[6].toInt() and 0xFF,
+            caloriesCal = uint16Le(frame, 7),
+            steps = uint16Le(frame, 9),
+            distanceMeters = uint16Le(frame, 11)
+        )
+    }
+
+    /** Verified against live `PBL Qore_4A07` Big Data sleep reply `bc270100bf4000` (`CRC16([0x00]) = 0x40BF`). */
+    fun crc16Modbus(data: ByteArray, offset: Int = 0, length: Int = data.size - offset): Int {
+        var crc = 0xFFFF
+        for (i in offset until (offset + length)) {
+            crc = crc xor (data[i].toInt() and 0xFF)
+            repeat(8) {
+                crc = if ((crc and 1) != 0) (crc ushr 1) xor 0xA001 else (crc ushr 1)
+            }
+        }
+        return crc and 0xFFFF
+    }
+
+    fun parseBigDataFrame(bytes: ByteArray): BigDataFrame? {
+        if (bytes.size < 6) return null
+        val magic = bytes[0].toInt() and 0xFF
+        if (magic != BIG_DATA_MAGIC) return null
+        val dataId = bytes[1].toInt() and 0xFF
+        val dataLen = uint16Le(bytes, 2)
+        if (bytes.size != 6 + dataLen) return null
+        val crc16 = uint16Le(bytes, 4)
+        val payload = bytes.copyOfRange(6, 6 + dataLen)
+        val expected = crc16Modbus(payload)
+        return BigDataFrame(
+            magic = magic,
+            dataId = dataId,
+            dataLen = dataLen,
+            crc16 = crc16,
+            payload = payload,
+            crcValid = (crc16 == expected)
+        )
+    }
+
+    private fun uint16Le(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+    private fun bcdToInt(b: Int): Int? {
+        val hi = (b ushr 4) and 0x0F
+        val lo = b and 0x0F
+        if (hi > 9 || lo > 9) return null
+        return hi * 10 + lo
+    }
 }

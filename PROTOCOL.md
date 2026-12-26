@@ -40,9 +40,15 @@ No UUIDs, packet formats, commands, or sensor values in this document are guesse
 | :--- | :--- | :--- | :--- |
 | Battery / State (`0x03`) | TX | `03000000000000000000000000000003` | VERIFIED request |
 | Battery / State (`0x03`) | RX | `03640000000000000000000000000067` | VERIFIED: `byte[1]=0x64` (`100%`), `byte[2]=0x00` (not charging) |
-| Activity Day 0 (`0x43`) | TX | `43000000000000000000000000000043` | VERIFIED request |
-| Activity Day 0 (`0x43`) | RX | `43ff0000000000000000000000000042` | VERIFIED no-data / end marker (`0xFF`) |
+| Activity Day 0 (`0x43`) | TX | `43000000000000000000000000000043` | VERIFIED request (`dayOffset = 0`) |
+| Activity Header (`0x43 0xF0`) | RX | `43f00400000000000000000000000037` | VERIFIED: `byte[1]=0xF0`, `byte[2]=count` (`4` slot packets follow) |
+| Activity Slot (`0x43`) | RX | `43261226000001262a5301da00000020` | VERIFIED (`2026-12-26 00:00`, slot `0`, pkt `0/1`): `cal=10790` (`10.79 kcal`, LE `bytes[7..8]`), `steps=339` (LE `bytes[9..10]`), `dist=218m` (LE `bytes[11..12]`) |
+| Activity Slot (`0x43`) | RX | `432612255802040e38c401230100002d` | VERIFIED (`2026-12-25 22:00`, slot `88`, pkt `2/4`): `cal=14350` (`14.35 kcal`), `steps=452`, `dist=291m` |
+| Activity Day No-Data (`0x43`) | RX | `43ff0000000000000000000000000042` | VERIFIED no-data / end marker (`0xFF`) |
 | Unsolicited Event (`0x73`) | RX | `73010000000000000000000000000074` | CAPTURED: valid checksum, exact event meaning pending |
+| Unsolicited Event (`0x73`) | RX | `732c000000000000000000000000009f` | CAPTURED: valid checksum (`0x73 + 0x2C = 0x9F`), exact meaning pending |
+| Big Data Sleep (`0xBC 0x27`) | TX | `bc270000ffff` | VERIFIED request on `de5bf72a` (`magic=0xBC`, `dataId=0x27`, `len=0`, `crc=0xFFFF`) |
+| Big Data Sleep Empty (`0xBC 0x27`) | RX | `bc270100bf4000` | VERIFIED on `de5bf729`: `len=1`, `CRC16/MODBUS([0x00])=0x40BF` (LE `bf 40`), `payload=[0x00]` (`0` sleep nights stored) |
 | Live Heart Rate Start (`0x69`) | TX | `6901010000000000000000000000006b` | VERIFIED request (`type=0x01`, `action=0x01`) |
 | Live Heart Rate Warmup (`0x69`) | RX | `690100000000d8020000000000000044` | VERIFIED: `byte[2]=0` (ok), `byte[3]=0` (still measuring; `bytes[6..7]` vary while sampling, ~25s to lock) |
 | Live Heart Rate Result (`0x69`) | RX | `690100650000160200000000000000e7` | VERIFIED: `byte[2]=0`, `byte[3]=0x65` (`101 bpm`) |
@@ -54,7 +60,8 @@ No UUIDs, packet formats, commands, or sensor values in this document are guesse
 | Live SpO2 Stop ACK (`0x6A`) | RX | `6a0360000000000000000000000000cd` | VERIFIED stop ACK echoing final SpO2% in `byte[2]` (`0x60` = `96`) |
 
 ## 5. Pending verification (NOT YET DECODED)
-- Non-empty `0x43` activity/step slot responses (requires band wearing/steps recorded).
+- Non-empty `de5bf728` Bulk Data `0xBC 0x27` sleep payload (band currently returned `payload=[0x00]`, 0 nights stored).
+- `de5bf728` Bulk Data `0xBC 0x2A` SpO2 historical frames.
 - `0x15` heart rate log request & response layout.
-- `de5bf728` Bulk Data (`0xBC`) sleep (`0x27`) and SpO2 (`0x2A`) historical frames.
+- Exact event meanings of unsolicited `0x73` packets (`0x01`, `0x2C`).
 - Firmware / OTA writes are intentionally **never** attempted.
