@@ -37,6 +37,7 @@ import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreActivitySlot
 import com.qorehealth.core.protocol.QoreBatteryReading
 import com.qorehealth.core.protocol.QoreCommandFrames
+import com.qorehealth.core.protocol.QoreDayVitals
 import com.qorehealth.core.protocol.QoreHalfHourSeriesAssembler
 import com.qorehealth.core.protocol.QoreHeartRateLogAssembler
 import com.qorehealth.core.protocol.QoreSyncedVitals
@@ -46,6 +47,8 @@ import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
 import com.qorehealth.core.protocol.SleepSyncStatus
 import java.text.SimpleDateFormat
+import java.time.LocalDate as JavaLocalDate
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -149,6 +152,7 @@ class AndroidBleManager(
     private val stressAssembler = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_STRESS_LOG)
     private val hrvAssembler = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_HRV_LOG)
     private val vitalsRevision = AtomicLong(0L)
+    private val sleepRevision = AtomicLong(0L)
 
     @Volatile
     private var syncInProgress = false
@@ -484,7 +488,7 @@ class AndroidBleManager(
         receivedTodayActivityCount = 0
         latestTodayTotal = null
         // Reset per-sync vitals container so stale stress/HRV/SpO2 from a prior sync/day never carries over.
-        _syncedVitals.value = QoreSyncedVitals(revision = vitalsRevision.incrementAndGet(), dateIso = syncDateIso)
+        _syncedVitals.value = QoreSyncedVitals(revision = vitalsRevision.incrementAndGet())
         mainHandler.removeCallbacks(sleepSpo2FallbackRunnable)
         mainHandler.removeCallbacks(syncTimeoutRunnable)
         mainHandler.postDelayed(syncTimeoutRunnable, SYNC_GUARD_TIMEOUT_MS)
@@ -553,26 +557,38 @@ class AndroidBleManager(
                         )
                     )
                 }
-                opQueue.addLast(
-                    GattOp.WriteChar(
-                        writeChar,
-                        QoreCommandFrames.buildStressLogRequest(0)
+                for (dayOffset in 0..6) {
+                    opQueue.addLast(
+                        GattOp.WriteChar(
+                            writeChar,
+                            QoreCommandFrames.buildStressLogRequest(dayOffset)
+                        )
                     )
-                )
-                opQueue.addLast(
-                    GattOp.WriteChar(
-                        writeChar,
-                        QoreCommandFrames.buildHrvLogRequest(0)
+                }
+                for (dayOffset in 0..6) {
+                    opQueue.addLast(
+                        GattOp.WriteChar(
+                            writeChar,
+                            QoreCommandFrames.buildHrvLogRequest(dayOffset)
+                        )
                     )
-                )
+                }
                 val nowMs = System.currentTimeMillis()
-                val localEpochSec = (nowMs + TimeZone.getDefault().getOffset(nowMs)) / 1000L
-                opQueue.addLast(
-                    GattOp.WriteChar(
-                        writeChar,
-                        QoreCommandFrames.buildHeartRateLogRequest(localEpochSec)
+                val localToday = JavaLocalDate.parse(syncDateIso)
+                for (dayOffset in 0..6) {
+                    val localEpochSec = if (dayOffset == 0) {
+                        (nowMs + TimeZone.getDefault().getOffset(nowMs)) / 1000L
+                    } else {
+                        // Matches com.pebble.ring.app requesting historical days near local 00:01
+                        localToday.minusDays(dayOffset.toLong()).atStartOfDay(ZoneOffset.UTC).toEpochSecond() + 60L
+                    }
+                    opQueue.addLast(
+                        GattOp.WriteChar(
+                            writeChar,
+                            QoreCommandFrames.buildHeartRateLogRequest(localEpochSec)
+                        )
                     )
-                )
+                }
             }
         }
 
@@ -824,38 +840,29 @@ class AndroidBleManager(
                     }
                 }
             }
-            val capturedDate = syncDateIso
-            hrLogAssembler.accept(value)?.let { hrMap ->
-                Log.i(TAG, "HR_LOG date=$capturedDate count=${hrMap.size}")
-                _syncedVitals.update {
-                    it.copy(
-                        revision = vitalsRevision.incrementAndGet(),
-                        dateIso = capturedDate,
-                        updatedAtEpochMs = System.currentTimeMillis(),
-                        hrSamplesByMinuteSlot = hrMap
-                    )
+            hrLogAssembler.acceptBatch(value)?.let { batch ->
+                val dateIso = QoreCommandFrames.localEpochDateIso(batch.localEpochSeconds)
+                Log.i(TAG, "HR_LOG date=$dateIso count=${batch.samplesByFiveMinSlot.size}")
+                if (batch.samplesByFiveMinSlot.isNotEmpty()) {
+                    mergeDayVitals(dateIso) { it.copy(hrSamplesByMinuteSlot = batch.samplesByFiveMinSlot) }
                 }
             }
-            stressAssembler.accept(value)?.let { stressMap ->
-                Log.i(TAG, "STRESS_LOG date=$capturedDate count=${stressMap.size}")
-                _syncedVitals.update {
-                    it.copy(
-                        revision = vitalsRevision.incrementAndGet(),
-                        dateIso = capturedDate,
-                        updatedAtEpochMs = System.currentTimeMillis(),
-                        stressByHalfHourSlot = stressMap
-                    )
+            stressAssembler.acceptBatch(value)?.let { batch ->
+                val dateIso = QoreCommandFrames.offsetDateIso(syncDateIso, batch.dayOffset)
+                if (dateIso != null) {
+                    Log.i(TAG, "STRESS_LOG date=$dateIso offset=${batch.dayOffset} count=${batch.valuesByHalfHourSlot.size}")
+                    if (batch.valuesByHalfHourSlot.isNotEmpty()) {
+                        mergeDayVitals(dateIso) { it.copy(stressByHalfHourSlot = batch.valuesByHalfHourSlot) }
+                    }
                 }
             }
-            hrvAssembler.accept(value)?.let { hrvMap ->
-                Log.i(TAG, "HRV_LOG date=$capturedDate count=${hrvMap.size}")
-                _syncedVitals.update {
-                    it.copy(
-                        revision = vitalsRevision.incrementAndGet(),
-                        dateIso = capturedDate,
-                        updatedAtEpochMs = System.currentTimeMillis(),
-                        hrvByHalfHourSlot = hrvMap
-                    )
+            hrvAssembler.acceptBatch(value)?.let { batch ->
+                val dateIso = QoreCommandFrames.offsetDateIso(syncDateIso, batch.dayOffset)
+                if (dateIso != null) {
+                    Log.i(TAG, "HRV_LOG date=$dateIso offset=${batch.dayOffset} count=${batch.valuesByHalfHourSlot.size}")
+                    if (batch.valuesByHalfHourSlot.isNotEmpty()) {
+                        mergeDayVitals(dateIso) { it.copy(hrvByHalfHourSlot = batch.valuesByHalfHourSlot) }
+                    }
                 }
             }
             val rt = QoreCommandFrames.parseRealTimeResponse(value)
@@ -913,15 +920,31 @@ class AndroidBleManager(
                 )
                 if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SLEEP) {
                     if (frame.crcValid) {
-                        val nights = frame.payload.firstOrNull()?.let { it.toInt() and 0xFF }
+                        val nightsReported = frame.payload.firstOrNull()?.let { it.toInt() and 0xFF }
+                        val parsedNights = QoreCommandFrames.parseSleepBigDataPayload(frame.payload)
+                        val capturedDate = syncDateIso
+                        Log.i(
+                            TAG,
+                            "SLEEP_LOG date=$capturedDate reported=$nightsReported parsed=${parsedNights.size} len=${frame.dataLen}"
+                        )
+                        parsedNights.forEach { n ->
+                            Log.i(
+                                TAG,
+                                "  SLEEP daysAgo=${n.daysAgo} startMin=${n.sleepStartMin} endMin=${n.sleepEndMin} stages=${n.stages.joinToString { "${it.stage}:${it.durationMinutes}m" }}"
+                            )
+                        }
                         val msg = when {
-                            frame.dataLen == 1 && nights == 0 -> "Band reports 0 sleep nights stored."
-                            nights != null && nights > 0 -> "Received $nights sleep ${if (nights == 1) "night" else "nights"} (raw ${frame.dataLen}B logged for verification)."
+                            frame.dataLen == 1 && nightsReported == 0 -> "Band reports 0 sleep nights stored."
+                            parsedNights.isNotEmpty() -> "Synced ${parsedNights.size} sleep ${if (parsedNights.size == 1) "night" else "nights"}."
+                            nightsReported != null && nightsReported > 0 -> "Received sleep reply (${frame.dataLen}B), no valid stages found."
                             else -> "Sleep response received (${frame.dataLen}B)."
                         }
                         _sleepSyncStatus.value = SleepSyncStatus(
+                            revision = sleepRevision.incrementAndGet(),
+                            syncDateIso = capturedDate,
                             lastCheckedEpochMs = now,
-                            nightsReported = nights,
+                            nightsReported = nightsReported,
+                            parsedNights = parsedNights,
                             rawPayloadHex = payloadHex,
                             statusMessage = msg
                         )
@@ -938,15 +961,7 @@ class AndroidBleManager(
                         val spo2List = QoreCommandFrames.parseSpo2BigDataPayload(frame.payload)
                         Log.i(TAG, "SPO2_LOG date=$syncDateIso count=${spo2List.size} min=${spo2List.minOrNull()} max=${spo2List.maxOrNull()}")
                         if (spo2List.isNotEmpty()) {
-                            val capturedDate = syncDateIso
-                            _syncedVitals.update {
-                                it.copy(
-                                    revision = vitalsRevision.incrementAndGet(),
-                                    dateIso = capturedDate,
-                                    updatedAtEpochMs = now,
-                                    spo2ValuesPercent = spo2List
-                                )
-                            }
+                            mergeDayVitals(syncDateIso, now) { it.copy(spo2ValuesPercent = spo2List) }
                         }
                     } else {
                         Log.w(TAG, "Discarding BC 2A SpO2 frame with invalid CRC")
@@ -955,6 +970,23 @@ class AndroidBleManager(
                     syncInProgress = false
                 }
             }
+        }
+    }
+
+    private fun mergeDayVitals(
+        dateIso: String,
+        timestampMs: Long = System.currentTimeMillis(),
+        transform: (QoreDayVitals) -> QoreDayVitals
+    ) {
+        _syncedVitals.update { current ->
+            val updated = current.byDateIso.toMutableMap()
+            val prev = updated[dateIso] ?: QoreDayVitals()
+            updated[dateIso] = transform(prev)
+            current.copy(
+                revision = vitalsRevision.incrementAndGet(),
+                updatedAtEpochMs = timestampMs,
+                byDateIso = updated
+            )
         }
     }
 
@@ -1339,7 +1371,7 @@ class AndroidBleManager(
         private const val MAX_DIRECT_RETRIES = 3
         private const val OP_TIMEOUT_MS = 2_500L
         private const val SLEEP_SPO2_FALLBACK_MS = 2_000L
-        private const val SYNC_GUARD_TIMEOUT_MS = 12_000L
+        private const val SYNC_GUARD_TIMEOUT_MS = 20_000L
         private const val LIVE_CHECK_TIMEOUT_MS = 40_000L
 
         val REQUIRED_PERMISSIONS: Array<String>

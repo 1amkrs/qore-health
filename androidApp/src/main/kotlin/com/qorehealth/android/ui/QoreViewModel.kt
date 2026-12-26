@@ -51,6 +51,8 @@ import com.qorehealth.core.domain.model.ReminderPrefs
 import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.SetType
 import com.qorehealth.core.domain.model.SleepSession
+import com.qorehealth.core.domain.model.SleepStageSegment
+import com.qorehealth.core.domain.model.SleepStageType
 import com.qorehealth.core.domain.model.SyncCheckpoint
 import com.qorehealth.core.domain.model.ThemeMode
 import com.qorehealth.core.domain.model.TimeRange
@@ -78,6 +80,7 @@ import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreBatteryReading
 import com.qorehealth.core.protocol.QoreProtocolDecoder
+import com.qorehealth.core.protocol.QoreSleepStageKind
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
@@ -97,9 +100,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
@@ -645,7 +650,7 @@ class QoreViewModel(
         bleTransport.clearError()
         lastPersistedActivitySig = null
         lastPersistedVitalsRevision = 0L
-        lastSeenSleepCheckEpochMs = 0L
+        lastSeenSleepRevision = 0L
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
             showToast("Device removed", ToastTone.INFO)
@@ -691,7 +696,7 @@ class QoreViewModel(
 
     private var lastPersistedActivitySig: String? = null
     private var lastPersistedVitalsRevision: Long = 0L
-    private var lastSeenSleepCheckEpochMs: Long = 0L
+    private var lastSeenSleepRevision: Long = 0L
 
     private fun observeSyncedVitals() {
         viewModelScope.launch {
@@ -701,60 +706,66 @@ class QoreViewModel(
                 lastPersistedVitalsRevision = synced.revision
 
                 val tz = TimeZone.currentSystemDefault()
-                val targetDate = synced.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                    ?: Clock.System.now().toLocalDateTime(tz).date
-                if (synced.hrSamplesByMinuteSlot.isNotEmpty()) {
-                    val samples = synced.hrSamplesByMinuteSlot.map { (slot, bpm) ->
-                        val totalMin = slot * 5
-                        val localDt = LocalDateTime(
-                            year = targetDate.year,
-                            monthNumber = targetDate.monthNumber,
-                            dayOfMonth = targetDate.dayOfMonth,
-                            hour = (totalMin / 60).coerceIn(0, 23),
-                            minute = (totalMin % 60).coerceIn(0, 59)
-                        )
-                        val epochMs = localDt.toInstant(tz).toEpochMilliseconds()
-                        HeartRateSample(
-                            id = "ble-hr-log-$targetDate-$slot",
-                            timestampEpochMs = epochMs,
-                            timeZoneId = tz.id,
-                            bpm = bpm,
-                            source = DataSource.DEVICE_BLE
-                        )
+                var anyUpdated = false
+                for ((dateIso, dayVitals) in synced.byDateIso) {
+                    if (dayVitals.isEmpty) continue
+                    val targetDate = runCatching { LocalDate.parse(dateIso) }.getOrNull() ?: continue
+                    if (dayVitals.hrSamplesByMinuteSlot.isNotEmpty()) {
+                        val samples = dayVitals.hrSamplesByMinuteSlot.map { (slot, bpm) ->
+                            val totalMin = slot * 5
+                            val localDt = LocalDateTime(
+                                year = targetDate.year,
+                                monthNumber = targetDate.monthNumber,
+                                dayOfMonth = targetDate.dayOfMonth,
+                                hour = (totalMin / 60).coerceIn(0, 23),
+                                minute = (totalMin % 60).coerceIn(0, 59)
+                            )
+                            val epochMs = localDt.toInstant(tz).toEpochMilliseconds()
+                            HeartRateSample(
+                                id = "ble-hr-log-$targetDate-$slot",
+                                timestampEpochMs = epochMs,
+                                timeZoneId = tz.id,
+                                bpm = bpm,
+                                source = DataSource.DEVICE_BLE
+                            )
+                        }
+                        healthRepo.upsertHeartRateSamples(samples)
                     }
-                    healthRepo.upsertHeartRateSamples(samples)
-                }
 
-                val daySamples = healthRepo.observeHeartRateSamples(targetDate, includeDemo = false).first()
-                val existing = healthRepo.observeVitalsForDate(targetDate, includeDemo = false).first()
-                val avgHr = daySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
-                    ?: existing?.avgHeartRateBpm
-                val minHr = daySamples.minOfOrNull { it.bpm } ?: existing?.minHeartRateBpm
-                val maxHr = daySamples.maxOfOrNull { it.bpm } ?: existing?.maxHeartRateBpm
-                val avgHrv = synced.hrvByHalfHourSlot.values.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
-                    ?: existing?.hrvMs
-                val latestStress = synced.stressByHalfHourSlot.maxByOrNull { it.key }?.value
-                    ?: existing?.stressScore
-                val avgSpo2 = synced.spo2ValuesPercent.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
-                    ?: existing?.spo2Percent
+                    val daySamples = healthRepo.observeHeartRateSamples(targetDate, includeDemo = false).first()
+                    val existing = healthRepo.observeVitalsForDate(targetDate, includeDemo = false).first()
+                    val avgHr = daySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                        ?: existing?.avgHeartRateBpm
+                    val minHr = daySamples.minOfOrNull { it.bpm } ?: existing?.minHeartRateBpm
+                    val maxHr = daySamples.maxOfOrNull { it.bpm } ?: existing?.maxHeartRateBpm
+                    val avgHrv = dayVitals.hrvByHalfHourSlot.values.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                        ?: existing?.hrvMs
+                    val latestStress = dayVitals.stressByHalfHourSlot.maxByOrNull { it.key }?.value
+                        ?: existing?.stressScore
+                    val avgSpo2 = dayVitals.spo2ValuesPercent.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                        ?: existing?.spo2Percent
 
-                if (avgHr != null || avgHrv != null || latestStress != null || avgSpo2 != null) {
-                    healthRepo.upsertVitals(
-                        VitalsSummary(
-                            id = existing?.id ?: "ble-vitals-$targetDate",
-                            timestampEpochMs = ts,
-                            timeZoneId = tz.id,
-                            date = targetDate,
-                            avgHeartRateBpm = avgHr,
-                            restingHeartRateBpm = existing?.restingHeartRateBpm,
-                            minHeartRateBpm = minHr,
-                            maxHeartRateBpm = maxHr,
-                            hrvMs = avgHrv,
-                            spo2Percent = avgSpo2,
-                            stressScore = latestStress,
-                            source = DataSource.DEVICE_BLE
+                    if (avgHr != null || avgHrv != null || latestStress != null || avgSpo2 != null) {
+                        healthRepo.upsertVitals(
+                            VitalsSummary(
+                                id = existing?.id ?: "ble-vitals-$targetDate",
+                                timestampEpochMs = ts,
+                                timeZoneId = tz.id,
+                                date = targetDate,
+                                avgHeartRateBpm = avgHr,
+                                restingHeartRateBpm = existing?.restingHeartRateBpm,
+                                minHeartRateBpm = minHr,
+                                maxHeartRateBpm = maxHr,
+                                hrvMs = avgHrv,
+                                spo2Percent = avgSpo2,
+                                stressScore = latestStress,
+                                source = DataSource.DEVICE_BLE
+                            )
                         )
-                    )
+                        anyUpdated = true
+                    }
+                }
+                if (anyUpdated) {
                     refreshRecordCount()
                     QoreWidgetProvider.refreshAll(appContext)
                 }
@@ -823,11 +834,85 @@ class QoreViewModel(
     private fun observeSleepSyncStatus() {
         viewModelScope.launch {
             bleTransport.sleepSyncStatus.collect { status ->
-                val ts = status.lastCheckedEpochMs ?: return@collect
-                if (ts <= lastSeenSleepCheckEpochMs) return@collect
-                lastSeenSleepCheckEpochMs = ts
-                val msg = status.statusMessage ?: return@collect
-                showToast(msg, ToastTone.INFO)
+                if (status.lastCheckedEpochMs == null || status.revision <= lastSeenSleepRevision) return@collect
+                lastSeenSleepRevision = status.revision
+
+                val zoneId = java.time.ZoneId.systemDefault()
+                val tzId = TimeZone.currentSystemDefault().id
+                val baseDate = status.syncDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    ?: Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+                var savedCount = 0
+                for (night in status.parsedNights) {
+                    val nightDate = baseDate.minus(DatePeriod(days = night.daysAgo))
+                    val midnightZdt = java.time.LocalDate
+                        .of(nightDate.year, nightDate.monthNumber, nightDate.dayOfMonth)
+                        .atStartOfDay(zoneId)
+                    val startMin = night.sleepStartMin
+                    val endMin = if (night.sleepEndMin <= startMin) night.sleepEndMin + 1440 else night.sleepEndMin
+                    val startEpochMs = midnightZdt.plusMinutes(startMin.toLong()).toInstant().toEpochMilli()
+
+                    var cursorMs = startEpochMs
+                    var deepSum = 0
+                    var lightSum = 0
+                    var remSum = 0
+                    var awakeSum = 0
+                    val segments = mutableListOf<SleepStageSegment>()
+                    for (block in night.stages) {
+                        val stageType = when (block.stage) {
+                            QoreSleepStageKind.DEEP -> {
+                                deepSum += block.durationMinutes
+                                SleepStageType.DEEP
+                            }
+                            QoreSleepStageKind.LIGHT -> {
+                                lightSum += block.durationMinutes
+                                SleepStageType.LIGHT
+                            }
+                            QoreSleepStageKind.REM -> {
+                                remSum += block.durationMinutes
+                                SleepStageType.REM
+                            }
+                            QoreSleepStageKind.AWAKE -> {
+                                awakeSum += block.durationMinutes
+                                SleepStageType.AWAKE
+                            }
+                        }
+                        val segEndMs = cursorMs + block.durationMinutes * 60_000L
+                        segments.add(SleepStageSegment(stage = stageType, startEpochMs = cursorMs, endEpochMs = segEndMs))
+                        cursorMs = segEndMs
+                    }
+                    val asleepMinutes = deepSum + lightSum + remSum
+                    val totalDurationMinutes = if (asleepMinutes > 0) asleepMinutes else (endMin - startMin).coerceAtLeast(1)
+                    val endEpochMs = if (segments.isNotEmpty()) {
+                        segments.last().endEpochMs
+                    } else {
+                        midnightZdt.plusMinutes(endMin.toLong()).toInstant().toEpochMilli()
+                    }
+                    healthRepo.upsertSleep(
+                        SleepSession(
+                            id = "ble-sleep-$nightDate",
+                            date = nightDate,
+                            startEpochMs = startEpochMs,
+                            endEpochMs = endEpochMs,
+                            timeZoneId = tzId,
+                            totalDurationMinutes = totalDurationMinutes,
+                            deepMinutes = deepSum.takeIf { it > 0 },
+                            lightMinutes = lightSum.takeIf { it > 0 },
+                            remMinutes = remSum.takeIf { it > 0 },
+                            awakeMinutes = awakeSum.takeIf { it > 0 },
+                            sleepScore = null,
+                            stages = segments,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
+                    savedCount++
+                }
+                if (savedCount > 0) {
+                    refreshRecordCount()
+                    QoreWidgetProvider.refreshAll(appContext)
+                    showToast("Synced $savedCount sleep ${if (savedCount == 1) "night" else "nights"}", ToastTone.SUCCESS)
+                } else {
+                    status.statusMessage?.let { showToast(it, ToastTone.INFO) }
+                }
             }
         }
     }
@@ -989,7 +1074,7 @@ class QoreViewModel(
             bleTransport.clearSyncedCaches()
             lastPersistedActivitySig = null
             lastPersistedVitalsRevision = 0L
-            lastSeenSleepCheckEpochMs = 0L
+            lastSeenSleepRevision = 0L
             refreshRecordCount()
             QoreWidgetProvider.refreshAll(appContext)
             showToast("All data deleted", ToastTone.SUCCESS)

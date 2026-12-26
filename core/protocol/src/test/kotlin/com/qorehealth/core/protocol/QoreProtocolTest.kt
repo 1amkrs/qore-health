@@ -246,44 +246,85 @@ class QoreProtocolTest {
             "1516000000000000000000000000002b",
             "1517000000000000000000000000002c"
         )
-        var hrMap: Map<Int, Int>? = null
-        hrHex.forEach { hrMap = hrAssembler.accept(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: hrMap }
-        assertEquals(31, hrMap?.size)
-        assertEquals(92, hrMap?.get(0))
-        assertEquals(99, hrMap?.get(236))
+        var hrBatch: QoreHeartRateLogBatch? = null
+        hrHex.forEach { hrBatch = hrAssembler.acceptBatch(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: hrBatch }
+        assertEquals("2026-12-26", QoreCommandFrames.localEpochDateIso(hrBatch!!.localEpochSeconds))
+        assertEquals(31, hrBatch?.samplesByFiveMinSlot?.size)
+        assertEquals(92, hrBatch?.samplesByFiveMinSlot?.get(0))
+        assertEquals(99, hrBatch?.samplesByFiveMinSlot?.get(236))
 
-        // Firmware quirk on yesterday's 15 01 packet (checksum covers bytes[0..5] only)
+        // Real yesterday 0x15 burst from snoop (routes to 2026-12-25 + verifies bytes[0..5] checksum quirk)
         hrAssembler.reset()
-        assertNull(hrAssembler.accept(QoreCommandFrames.hexToBytesOrNull("15001805000000000000000000000032")!!))
-        assertNull(hrAssembler.accept(QoreCommandFrames.hexToBytesOrNull("15012eb22d6b5c00000000000000008e")!!))
+        var yHrBatch: QoreHeartRateLogBatch? = null
+        listOf(
+            "15001805000000000000000000000032",
+            "15012eb22d6b0000000000000000008e",
+            "1514000000000000000000520000007b",
+            "1515560000005a00000049000000587b",
+            "15160000005d00000072000000660060",
+            "15170000640000000000000000000090"
+        ).forEach { yHrBatch = hrAssembler.acceptBatch(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: yHrBatch }
+        assertEquals("2026-12-25", QoreCommandFrames.localEpochDateIso(yHrBatch!!.localEpochSeconds))
+        assertEquals(9, yHrBatch?.samplesByFiveMinSlot?.size)
+        assertEquals(82, yHrBatch?.samplesByFiveMinSlot?.get(252))
+        assertEquals(100, yHrBatch?.samplesByFiveMinSlot?.get(284))
 
-        // 0x37 Stress (30-min intervals; includes 19:30 -> 41)
+        // 0x37 Stress (30-min intervals; dayOffset=0 -> today, includes 19:30 -> 41)
         val stressAsm = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_STRESS_LOG)
-        var stressMap: Map<Int, Int>? = null
+        var stressBatch: QoreHalfHourSeriesBatch? = null
         listOf(
             "3700051e00000000000000000000005a",
             "3701003d41243f2f3330412a19251e72",
             "370226302529213c2f2d000000000096",
             "3703000000000000000000000000003a",
             "37040029000000000000000000000064"
-        ).forEach { stressMap = stressAsm.accept(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: stressMap }
-        assertEquals(21, stressMap?.size)
-        assertEquals(61, stressMap?.get(0))
-        assertEquals(41, stressMap?.get(39))
+        ).forEach { stressBatch = stressAsm.acceptBatch(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: stressBatch }
+        assertEquals(0, stressBatch?.dayOffset)
+        assertEquals(21, stressBatch?.valuesByHalfHourSlot?.size)
+        assertEquals(61, stressBatch?.valuesByHalfHourSlot?.get(0))
+        assertEquals(41, stressBatch?.valuesByHalfHourSlot?.get(39))
 
-        // 0x39 HRV (30-min intervals; 35..50 ms)
+        // Real yesterday 0x37 Stress burst from snoop (dayOffset=1 -> 2026-12-25)
+        stressAsm.reset()
+        var yStressBatch: QoreHalfHourSeriesBatch? = null
+        listOf(
+            "3700051e00000000000000000000005a",
+            "37010100000000000000000000000039",
+            "37020000000000000000000000000039",
+            "3703000000000000000000000000003a",
+            "3704000000001e1e1f2521300000000c"
+        ).forEach { yStressBatch = stressAsm.acceptBatch(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: yStressBatch }
+        assertEquals(1, yStressBatch?.dayOffset)
+        assertEquals("2026-12-25", QoreCommandFrames.offsetDateIso("2026-12-26", yStressBatch!!.dayOffset))
+        assertEquals(listOf(30, 30, 31, 37, 33, 48), yStressBatch?.valuesByHalfHourSlot?.values?.toList())
+
+        // 0x39 HRV (30-min intervals; dayOffset=0 -> 35..50 ms)
         val hrvAsm = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_HRV_LOG)
-        var hrvMap: Map<Int, Int>? = null
+        var hrvBatch: QoreHalfHourSeriesBatch? = null
         listOf(
             "3900051e00000000000000000000005c",
             "3901002d002400270030002300310036",
             "39022e002b002d0032000000000000f3",
             "3903000000000000000000000000003c",
             "3904000000000000000000000000003d"
-        ).forEach { hrvMap = hrvAsm.accept(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: hrvMap }
-        assertEquals(10, hrvMap?.size)
-        assertEquals(45, hrvMap?.get(0))
-        assertEquals(50, hrvMap?.get(18))
+        ).forEach { hrvBatch = hrvAsm.acceptBatch(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: hrvBatch }
+        assertEquals(0, hrvBatch?.dayOffset)
+        assertEquals(10, hrvBatch?.valuesByHalfHourSlot?.size)
+        assertEquals(45, hrvBatch?.valuesByHalfHourSlot?.get(0))
+        assertEquals(50, hrvBatch?.valuesByHalfHourSlot?.get(18))
+
+        // Real yesterday 0x39 HRV burst from snoop (dayOffset=1 -> 32, 40, 40 ms)
+        hrvAsm.reset()
+        var yHrvBatch: QoreHalfHourSeriesBatch? = null
+        listOf(
+            "3900051e00000000000000000000005c",
+            "3901010000000000000000000000003b",
+            "3902000000000000000000000000003b",
+            "3903000000000000000000000000003c",
+            "390400000000200028002800000000ad"
+        ).forEach { yHrvBatch = hrvAsm.acceptBatch(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: yHrvBatch }
+        assertEquals(1, yHrvBatch?.dayOffset)
+        assertEquals(listOf(32, 40, 40), yHrvBatch?.valuesByHalfHourSlot?.values?.toList())
 
         // 0xBC 0x2A SpO2 Big Data response
         val spo2Frame = QoreCommandFrames.parseBigDataFrame(
@@ -311,17 +352,70 @@ class QoreProtocolTest {
 
         // Regression: stray packet without header or pktIdx >= expectedPackets must be rejected
         val freshHr = QoreHeartRateLogAssembler()
-        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("15015419306b5c000000640000004b29")!!))
-        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("1517000000000000000000000000002c")!!))
-        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("1500020500000000000000000000001c")!!))
-        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("150200000042000000410000004b00e5")!!)) // >= 2
+        assertNull(freshHr.acceptBatch(QoreCommandFrames.hexToBytesOrNull("15015419306b5c000000640000004b29")!!))
+        assertNull(freshHr.acceptBatch(QoreCommandFrames.hexToBytesOrNull("1517000000000000000000000000002c")!!))
+        assertNull(freshHr.acceptBatch(QoreCommandFrames.hexToBytesOrNull("1500020500000000000000000000001c")!!))
+        assertNull(freshHr.acceptBatch(QoreCommandFrames.hexToBytesOrNull("150200000042000000410000004b00e5")!!)) // >= 2
 
         val freshStress = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_STRESS_LOG)
-        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("3701003d41243f2f3330412a19251e72")!!))
-        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("37040029000000000000000000000064")!!))
+        assertNull(freshStress.acceptBatch(QoreCommandFrames.hexToBytesOrNull("3701003d41243f2f3330412a19251e72")!!))
+        assertNull(freshStress.acceptBatch(QoreCommandFrames.hexToBytesOrNull("37040029000000000000000000000064")!!))
         // 0xFF resets state cleanly
-        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("3700051e00000000000000000000005a")!!))
-        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("37ff0000000000000000000000000036")!!))
-        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("37040029000000000000000000000064")!!))
+        assertNull(freshStress.acceptBatch(QoreCommandFrames.hexToBytesOrNull("3700051e00000000000000000000005a")!!))
+        assertNull(freshStress.acceptBatch(QoreCommandFrames.hexToBytesOrNull("37ff0000000000000000000000000036")!!))
+        assertNull(freshStress.acceptBatch(QoreCommandFrames.hexToBytesOrNull("37040029000000000000000000000064")!!))
+        // Missing pkt 0x01 (no dayOffset) must not emit
+        assertNull(freshStress.acceptBatch(QoreCommandFrames.hexToBytesOrNull("3700051e00000000000000000000005a")!!))
+        assertNull(freshStress.acceptBatch(QoreCommandFrames.hexToBytesOrNull("37040029000000000000000000000064")!!))
+    }
+
+    @Test
+    fun bc27SleepBigDataParserDecodesStagesSkipsPaddingAndHandlesEmpty() {
+        // Real empty payload from PBL Qore_4A07 (`bc270100bf4000`)
+        assertTrue(QoreCommandFrames.parseSleepBigDataPayload(byteArrayOf(0x00)).isEmpty())
+
+        // Single night with negative start (-60 = 23:00), end (420 = 07:00), all 4 stages + ignored codes
+        val singleNight = byteArrayOf(
+            0x01,       // sleepDays = 1
+            0x00, 0x10, // daysAgo = 0, curDayBytes = 16 (4 + 6*2)
+            0xC4.toByte(), 0xFF.toByte(), // sleepStartMin = -60
+            0xA4.toByte(), 0x01,          // sleepEndMin = 420
+            0x02, 0x3C, // LIGHT 60m
+            0x03, 0x5A, // DEEP 90m
+            0x04, 0x2D, // REM 45m
+            0x05, 0x0F, // AWAKE 15m
+            0x00, 0x0A, // NODATA (ignored)
+            0x01, 0x05  // ERROR (ignored)
+        )
+        val parsedSingle = QoreCommandFrames.parseSleepBigDataPayload(singleNight)
+        assertEquals(1, parsedSingle.size)
+        assertEquals(0, parsedSingle[0].daysAgo)
+        assertEquals(-60, parsedSingle[0].sleepStartMin)
+        assertEquals(420, parsedSingle[0].sleepEndMin)
+        assertEquals(
+            listOf(
+                QoreSleepStageBlock(QoreSleepStageKind.LIGHT, 60),
+                QoreSleepStageBlock(QoreSleepStageKind.DEEP, 90),
+                QoreSleepStageBlock(QoreSleepStageKind.REM, 45),
+                QoreSleepStageBlock(QoreSleepStageKind.AWAKE, 15)
+            ),
+            parsedSingle[0].stages
+        )
+
+        // Multi-night with empty padding record (`curDayBytes = 4`, no stages) must skip phantom night
+        val withPadding = byteArrayOf(
+            0x02,       // sleepDays = 2
+            0x00, 0x04, 0x00, 0x00, 0x00, 0x00, // phantom empty record
+            0x01, 0x08, // daysAgo = 1, curDayBytes = 8 (4 + 2*2)
+            0x64, 0x05, // sleepStartMin = 1380 (unsigned 23:00 wrap)
+            0xA4.toByte(), 0x01, // sleepEndMin = 420 (07:00)
+            0x02, 0x78, // LIGHT 120m
+            0x03, 0x3C  // DEEP 60m
+        )
+        val parsedPadded = QoreCommandFrames.parseSleepBigDataPayload(withPadding)
+        assertEquals(1, parsedPadded.size)
+        assertEquals(1, parsedPadded[0].daysAgo)
+        assertEquals(1380, parsedPadded[0].sleepStartMin)
+        assertEquals(2, parsedPadded[0].stages.size)
     }
 }

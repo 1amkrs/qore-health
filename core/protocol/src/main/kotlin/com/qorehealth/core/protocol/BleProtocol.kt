@@ -1,6 +1,12 @@
 package com.qorehealth.core.protocol
 
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -294,9 +300,35 @@ data class BigDataFrame(
 }
 
 @Serializable
+enum class QoreSleepStageKind {
+    LIGHT,
+    DEEP,
+    REM,
+    AWAKE
+}
+
+@Serializable
+data class QoreSleepStageBlock(
+    val stage: QoreSleepStageKind,
+    val durationMinutes: Int
+)
+
+@Serializable
+data class QoreSleepNight(
+    val daysAgo: Int,
+    /** Minutes relative to local midnight of the wake date (negative = before midnight, e.g. -60 = 23:00). */
+    val sleepStartMin: Int,
+    val sleepEndMin: Int,
+    val stages: List<QoreSleepStageBlock>
+)
+
+@Serializable
 data class SleepSyncStatus(
+    val revision: Long = 0L,
+    val syncDateIso: String? = null,
     val lastCheckedEpochMs: Long? = null,
     val nightsReported: Int? = null,
+    val parsedNights: List<QoreSleepNight> = emptyList(),
     val rawPayloadHex: String? = null,
     val statusMessage: String? = null
 )
@@ -309,14 +341,36 @@ data class QoreTodayTotal(
 )
 
 @Serializable
-data class QoreSyncedVitals(
-    val revision: Long = 0L,
-    val dateIso: String? = null,
-    val updatedAtEpochMs: Long? = null,
+data class QoreDayVitals(
     val hrSamplesByMinuteSlot: Map<Int, Int> = emptyMap(), // 0..287 (5-min intervals from local midnight)
     val stressByHalfHourSlot: Map<Int, Int> = emptyMap(), // 0..47 (30-min intervals)
     val hrvByHalfHourSlot: Map<Int, Int> = emptyMap(),    // 0..47 (30-min intervals, ms)
     val spo2ValuesPercent: List<Int> = emptyList()        // valid 70..100 readings from single-day BC 2A block
+) {
+    val isEmpty: Boolean
+        get() = hrSamplesByMinuteSlot.isEmpty() &&
+            stressByHalfHourSlot.isEmpty() &&
+            hrvByHalfHourSlot.isEmpty() &&
+            spo2ValuesPercent.isEmpty()
+}
+
+@Serializable
+data class QoreSyncedVitals(
+    val revision: Long = 0L,
+    val updatedAtEpochMs: Long? = null,
+    val byDateIso: Map<String, QoreDayVitals> = emptyMap()
+)
+
+@Serializable
+data class QoreHeartRateLogBatch(
+    val localEpochSeconds: Long,
+    val samplesByFiveMinSlot: Map<Int, Int>
+)
+
+@Serializable
+data class QoreHalfHourSeriesBatch(
+    val dayOffset: Int,
+    val valuesByHalfHourSlot: Map<Int, Int>
 )
 
 /**
@@ -329,13 +383,15 @@ data class QoreSyncedVitals(
 class QoreHeartRateLogAssembler {
     private val samples = LinkedHashMap<Int, Int>()
     private var expectedPackets = 0
+    private var echoedLocalEpochSec: Long? = null
 
     fun reset() {
         samples.clear()
         expectedPackets = 0
+        echoedLocalEpochSec = null
     }
 
-    fun accept(frame: ByteArray): Map<Int, Int>? {
+    fun acceptBatch(frame: ByteArray): QoreHeartRateLogBatch? {
         if (frame.size != 16 || (frame[0].toInt() and 0xFF) != QoreCommandFrames.CMD_HR_LOG) return null
         val pktIdx = frame[1].toInt() and 0xFF
         if (pktIdx == 0xFF) {
@@ -345,6 +401,7 @@ class QoreHeartRateLogAssembler {
         if (pktIdx == 0x00) {
             if (!QoreCommandFrames.verifyFrame16(frame)) return null
             samples.clear()
+            echoedLocalEpochSec = null
             expectedPackets = frame[2].toInt() and 0xFF
             return null
         }
@@ -354,6 +411,10 @@ class QoreHeartRateLogAssembler {
             val fullValid = QoreCommandFrames.verifyFrame16(frame)
             val tsOnlyValid = (frame.take(6).sumOf { it.toInt() and 0xFF } and 0xFF) == (frame[15].toInt() and 0xFF)
             if (!fullValid && !tsOnlyValid) return null
+            echoedLocalEpochSec = (frame[2].toLong() and 0xFFL) or
+                ((frame[3].toLong() and 0xFFL) shl 8) or
+                ((frame[4].toLong() and 0xFFL) shl 16) or
+                ((frame[5].toLong() and 0xFFL) shl 24)
             for (i in 0 until 9) {
                 val bpm = frame[6 + i].toInt() and 0xFF
                 if (bpm in 30..240) samples[i] = bpm
@@ -369,11 +430,14 @@ class QoreHeartRateLogAssembler {
             val bpm = frame[2 + i].toInt() and 0xFF
             if (bpm in 30..240) samples[slot] = bpm
         }
-        return if (pktIdx == expectedPackets - 1) {
-            samples.toMap()
-        } else {
-            null
+        if (pktIdx == expectedPackets - 1) {
+            val epoch = echoedLocalEpochSec ?: return null
+            return QoreHeartRateLogBatch(
+                localEpochSeconds = epoch,
+                samplesByFiveMinSlot = samples.toMap()
+            )
         }
+        return null
     }
 }
 
@@ -381,19 +445,21 @@ class QoreHeartRateLogAssembler {
  * Reassembles 30-minute Stress (`0x37`) and HRV (`0x39`) log frames.
  * Verified against `com.pebble.ring.app` HCI snoop capture on `PBL Qore_4A07`:
  * - `<cmd> 00 <totalPkts=5> <intervalMin=30> ...`
- * - `<cmd> 01 <dayOrFlag> <12 values>`
+ * - `<cmd> 01 <dayOffset> <12 values>` (`0` = today, `1` = yesterday, ...)
  * - `<cmd> 02..04 <13 values>`
  */
 class QoreHalfHourSeriesAssembler(private val commandId: Int) {
     private val values = LinkedHashMap<Int, Int>()
     private var expectedPackets = 0
+    private var dayOffset: Int? = null
 
     fun reset() {
         values.clear()
         expectedPackets = 0
+        dayOffset = null
     }
 
-    fun accept(frame: ByteArray): Map<Int, Int>? {
+    fun acceptBatch(frame: ByteArray): QoreHalfHourSeriesBatch? {
         if (frame.size != 16 || (frame[0].toInt() and 0xFF) != commandId) return null
         if (!QoreCommandFrames.verifyFrame16(frame)) return null
         val pktIdx = frame[1].toInt() and 0xFF
@@ -403,11 +469,13 @@ class QoreHalfHourSeriesAssembler(private val commandId: Int) {
         }
         if (pktIdx == 0x00) {
             values.clear()
+            dayOffset = null
             expectedPackets = frame[2].toInt() and 0xFF
             return null
         }
         if (pktIdx == 0x01) {
             if (expectedPackets <= 0) return null
+            dayOffset = frame[2].toInt() and 0xFF
             for (i in 0 until 12) {
                 val v = frame[3 + i].toInt() and 0xFF
                 if (v > 0) values[i] = v
@@ -422,11 +490,14 @@ class QoreHalfHourSeriesAssembler(private val commandId: Int) {
             val v = frame[2 + i].toInt() and 0xFF
             if (v > 0) values[slot] = v
         }
-        return if (pktIdx == expectedPackets - 1) {
-            values.toMap()
-        } else {
-            null
+        if (pktIdx == expectedPackets - 1) {
+            val offset = dayOffset ?: return null
+            return QoreHalfHourSeriesBatch(
+                dayOffset = offset,
+                valuesByHalfHourSlot = values.toMap()
+            )
         }
+        return null
     }
 }
 
@@ -567,6 +638,79 @@ object QoreCommandFrames {
         val cal = uint24Be(frame, 7)
         val dist = uint24Be(frame, 10)
         return QoreTodayTotal(steps = steps, caloriesCal = cal, distanceMeters = dist)
+    }
+
+    /**
+     * Converts a `0x15` echoed `localEpochSeconds` value (already shifted by local UTC offset)
+     * back to its calendar `yyyy-MM-dd` string.
+     */
+    fun localEpochDateIso(localEpochSeconds: Long): String =
+        Instant.fromEpochSeconds(localEpochSeconds).toLocalDateTime(TimeZone.UTC).date.toString()
+
+    /** Subtracts [daysAgo] from a `yyyy-MM-dd` date string, returning `null` if invalid. */
+    fun offsetDateIso(baseDateIso: String, daysAgo: Int): String? = runCatching {
+        LocalDate.parse(baseDateIso).minus(DatePeriod(days = daysAgo)).toString()
+    }.getOrNull()
+
+    /**
+     * Parses an Oudmon/QRing `0xBC 0x27` Big Data sleep payload.
+     * Layout verified across openring & Colmi BLE protocol docs (matches empty `0x00` reply `bc270100bf4000`):
+     * - `[0]`: `sleepDays`
+     * - Repeating per night:
+     *   - `[p]`: `daysAgo` (0 = last night / today, 1 = previous night, ...)
+     *   - `[p+1]`: `curDayBytes` (bytes following `[daysAgo, curDayBytes]`, i.e. `4 + stagePairs * 2`)
+     *   - `[p+2..p+3]`: `sleepStartMin` (signed int16 LE minutes from midnight; negative = before midnight)
+     *   - `[p+4..p+5]`: `sleepEndMin` (signed int16 LE minutes from midnight)
+     *   - `[p+6..p+2+curDayBytes)`: `(stageCode, durationMinutes)` pairs where `2=LIGHT, 3=DEEP, 4=REM, 5=AWAKE`.
+     *
+     * Drops empty/padding nights (`stages.isEmpty()`, implausible `daysAgo`, or total minutes outside `1..1440`)
+     * so phantom sleep records can never be persisted.
+     */
+    fun parseSleepBigDataPayload(payload: ByteArray): List<QoreSleepNight> {
+        if (payload.isEmpty()) return emptyList()
+        val sleepDays = payload[0].toInt() and 0xFF
+        if (sleepDays == 0) return emptyList()
+
+        val nights = mutableListOf<QoreSleepNight>()
+        var p = 1
+        var seen = 0
+        while (seen < sleepDays && p + 6 <= payload.size) {
+            val daysAgo = payload[p].toInt() and 0xFF
+            val curDayBytes = payload[p + 1].toInt() and 0xFF
+            val recordEnd = minOf(payload.size, p + 2 + curDayBytes)
+            val sleepStartMin = int16Le(payload, p + 2)
+            val sleepEndMin = int16Le(payload, p + 4)
+            val stages = mutableListOf<QoreSleepStageBlock>()
+            var q = p + 6
+            while (q + 1 < recordEnd && q + 1 < payload.size) {
+                val kind = when (payload[q].toInt() and 0xFF) {
+                    2 -> QoreSleepStageKind.LIGHT
+                    3 -> QoreSleepStageKind.DEEP
+                    4 -> QoreSleepStageKind.REM
+                    5 -> QoreSleepStageKind.AWAKE
+                    else -> null
+                }
+                val dur = payload[q + 1].toInt() and 0xFF
+                if (kind != null && dur > 0) {
+                    stages.add(QoreSleepStageBlock(stage = kind, durationMinutes = dur))
+                }
+                q += 2
+            }
+            val totalStageMin = stages.sumOf { it.durationMinutes }
+            if (stages.isNotEmpty() && daysAgo in 0..30 && totalStageMin in 1..1440) {
+                nights.add(
+                    QoreSleepNight(
+                        daysAgo = daysAgo,
+                        sleepStartMin = sleepStartMin,
+                        sleepEndMin = sleepEndMin,
+                        stages = stages
+                    )
+                )
+            }
+            p = if (recordEnd > p + 2) recordEnd else p + 6
+            seen++
+        }
+        return nights
     }
 
     /**
@@ -725,6 +869,11 @@ object QoreCommandFrames {
             payload = payload,
             crcValid = (crc16 == expected)
         )
+    }
+
+    private fun int16Le(bytes: ByteArray, offset: Int): Int {
+        val v = uint16Le(bytes, offset)
+        return if (v >= 0x8000) v - 0x10000 else v
     }
 
     private fun uint16Le(bytes: ByteArray, offset: Int): Int =
