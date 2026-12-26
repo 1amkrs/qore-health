@@ -3,15 +3,12 @@ package com.qorehealth.android.ui.screens
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,9 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Memory
@@ -55,7 +50,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -88,15 +82,11 @@ import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleScanResult
-import com.qorehealth.core.protocol.LiveSensorStatus
-import com.qorehealth.core.protocol.RealTimeReadingType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceScreen(
     state: QoreUiState,
-    liveSensor: LiveSensorStatus = LiveSensorStatus(),
-    autoVitalsEnabled: Boolean = true,
     bottomContentPadding: Dp = 108.dp,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
@@ -105,10 +95,6 @@ fun DeviceScreen(
     onDisconnectDevice: () -> Unit,
     onUnpairDevice: () -> Unit,
     onReadStandardInfo: () -> Unit,
-    onCheckHeartRate: () -> Unit = {},
-    onCheckSpo2: () -> Unit = {},
-    onStopLiveCheck: () -> Unit = {},
-    onToggleAutoVitals: (Boolean) -> Unit = {},
     onClearBleError: () -> Unit,
     onShowError: (String) -> Unit
 ) {
@@ -391,95 +377,6 @@ fun DeviceScreen(
                         modifier = Modifier.height(54.dp),
                         shape = ExpressiveShapes.Pill
                     ) { Text("Reconnect") }
-                }
-            }
-        }
-
-        // Live Heart Rate & SpO2 checks (shown when connected)
-        item {
-            AnimatedVisibility(visible = isConnected, enter = fadeIn(), exit = fadeOut()) {
-                val measuringHr = liveSensor.activeType == RealTimeReadingType.HEART_RATE
-                val measuringSpo2 = liveSensor.activeType == RealTimeReadingType.SPO2
-                QoreCard(
-                    containerColor = colors.card,
-                    shape = RoundedCornerShape(26.dp),
-                    contentPadding = 16.dp
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Quick Health Checks", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                onClick = { if (measuringHr) onStopLiveCheck() else onCheckHeartRate() },
-                                shape = ExpressiveShapes.Pill,
-                                color = if (measuringHr) colors.heartAccent else colors.cardTintedRose,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    if (measuringHr) {
-                                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = Color.White)
-                                    } else {
-                                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = colors.heartAccent, modifier = Modifier.size(18.dp))
-                                    }
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        if (measuringHr) "Stop HR" else (liveSensor.lastHrBpm?.let { "HR · $it bpm" } ?: "Check HR"),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (measuringHr) Color.White else colors.onCardRose
-                                    )
-                                }
-                            }
-                            Surface(
-                                onClick = { if (measuringSpo2) onStopLiveCheck() else onCheckSpo2() },
-                                shape = ExpressiveShapes.Pill,
-                                color = if (measuringSpo2) colors.distanceAccent else colors.cardTintedSky,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    if (measuringSpo2) {
-                                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = Color.White)
-                                    } else {
-                                        Icon(Icons.Rounded.Bloodtype, contentDescription = null, tint = colors.distanceAccent, modifier = Modifier.size(18.dp))
-                                    }
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        if (measuringSpo2) "Stop SpO₂" else (liveSensor.lastSpo2Percent?.let { "SpO₂ · $it%" } ?: "Check SpO₂"),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (measuringSpo2) Color.White else colors.onCardSky
-                                    )
-                                }
-                            }
-                        }
-                        liveSensor.statusMessage?.let { msg ->
-                            Text(msg, style = MaterialTheme.typography.bodySmall, color = colors.accentPrimary)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto check every 30 min", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                                Text("Runs while connected.", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                            }
-                            Switch(checked = autoVitalsEnabled, onCheckedChange = onToggleAutoVitals)
-                        }
-                        Text(
-                            "Wellness readings only, not for medical diagnosis.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textSecondary.copy(alpha = 0.72f)
-                        )
-                    }
                 }
             }
         }

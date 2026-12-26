@@ -152,7 +152,6 @@ fun QoreAppRoot(
     val nutritionEnabled by viewModel.nutritionEnabled.collectAsStateWithLifecycle()
     val fastingStartMs by viewModel.fastingStartMs.collectAsStateWithLifecycle()
     val liveSensorStatus by viewModel.liveSensorStatus.collectAsStateWithLifecycle()
-    val autoVitalsEnabled by viewModel.autoVitalsEnabled.collectAsStateWithLifecycle()
     val calcHeightCm by viewModel.calcHeightCm.collectAsStateWithLifecycle()
     val calcAge by viewModel.calcAge.collectAsStateWithLifecycle()
     val calcIsMale by viewModel.calcIsMale.collectAsStateWithLifecycle()
@@ -519,8 +518,6 @@ fun QoreAppRoot(
                             composable(QoreDestination.DEVICE.route) {
                                 DeviceScreen(
                                     state = state,
-                                    liveSensor = liveSensorStatus,
-                                    autoVitalsEnabled = autoVitalsEnabled,
                                     bottomContentPadding = tabBottomPadding,
                                     onStartScan = viewModel::startBleScan,
                                     onStopScan = viewModel::stopBleScan,
@@ -529,10 +526,6 @@ fun QoreAppRoot(
                                     onDisconnectDevice = viewModel::disconnectDevice,
                                     onUnpairDevice = viewModel::unpairDevice,
                                     onReadStandardInfo = viewModel::readStandardDeviceInfo,
-                                    onCheckHeartRate = viewModel::startManualHeartRateCheck,
-                                    onCheckSpo2 = viewModel::startManualSpo2Check,
-                                    onStopLiveCheck = viewModel::stopManualVitalCheck,
-                                    onToggleAutoVitals = viewModel::setAutoVitalsEnabled,
                                     onClearBleError = viewModel::clearBleError,
                                     onShowError = viewModel::notifyError
                                 )

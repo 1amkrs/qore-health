@@ -115,7 +115,7 @@ qore-health/
 ## Building From Source
 
 ```powershell
-# Run core unit tests (42 tests) and assemble debug APK
+# Run core unit tests (41 tests) and assemble debug APK
 .\gradlew.bat :core:domain:test :core:protocol:test :core:data:test :androidApp:assembleDebug
 ```
 
