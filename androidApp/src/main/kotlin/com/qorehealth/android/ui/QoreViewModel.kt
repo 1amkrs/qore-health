@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
 import com.qorehealth.android.data.BackupZipHelper
+import com.qorehealth.android.data.DeviceBatteryNotifier
 import com.qorehealth.android.data.GymExtrasPrefs
 import com.qorehealth.android.data.ReminderScheduler
 import com.qorehealth.android.ui.components.QoreToastMessage
@@ -134,6 +135,7 @@ data class QoreUiState(
     val insights: List<HealthInsight> = emptyList(),
     val latestCheckpoint: SyncCheckpoint? = null,
     val pairedDevice: PairedDeviceInfo? = null,
+    val batteryIsCharging: Boolean = false,
     val bleConnectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
     val bleScanResults: List<BleScanResult> = emptyList(),
     val bleConnectedDevice: BleScanResult? = null,
@@ -261,9 +263,12 @@ class QoreViewModel(
     private val _recordCount = MutableStateFlow(0)
     private val _pendingCelebrationMedals = MutableStateFlow<List<AwardBadge>>(emptyList())
     val pendingCelebrationMedals: StateFlow<List<AwardBadge>> = _pendingCelebrationMedals.asStateFlow()
+    private val _lowBatteryPrompt = MutableStateFlow<LowBatteryPrompt?>(null)
+    val lowBatteryPrompt: StateFlow<LowBatteryPrompt?> = _lowBatteryPrompt.asStateFlow()
     private val _toast = MutableStateFlow<QoreToastMessage?>(null)
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     private val tutorialPrefs = appContext.getSharedPreferences("qore_tutorial_hints", Context.MODE_PRIVATE)
+    private val batteryAlertPrefs = appContext.getSharedPreferences("qore_low_battery", Context.MODE_PRIVATE)
     private var updateDownloadJob: Job? = null
 
     private val activitiesFlow = healthRepo.observeActivities(includeDemo = false)
@@ -392,6 +397,7 @@ class QoreViewModel(
             insights = insights,
             latestCheckpoint = extra.checkpoint,
             pairedDevice = enrichedDevice,
+            batteryIsCharging = ble.batteryReading?.isCharging == true,
             bleConnectionState = ble.connectionState,
             bleScanResults = ble.scanResults,
             bleConnectedDevice = ble.connectedDevice,
@@ -436,6 +442,7 @@ class QoreViewModel(
         observeSyncedActivitySlots()
         observeSyncedVitals()
         observeSleepSyncStatus()
+        observeBatteryAlerts()
         startAutoVitalsLoop()
         maybeAutoReconnectPairedDevice()
     }
@@ -644,6 +651,7 @@ class QoreViewModel(
     }
 
     fun unpairDevice() {
+        val oldAddr = uiState.value.pairedDevice?.address ?: bleTransport.connectedDevice.value?.address
         manualDisconnectActive = true
         bleTransport.disconnect()
         bleTransport.clearSyncedCaches()
@@ -651,9 +659,59 @@ class QoreViewModel(
         lastPersistedActivitySig = null
         lastPersistedVitalsRevision = 0L
         lastSeenSleepRevision = 0L
+        if (oldAddr != null) {
+            batteryAlertPrefs.edit().remove("tier_$oldAddr").apply()
+        }
+        _lowBatteryPrompt.value = null
+        DeviceBatteryNotifier.cancel(appContext)
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
             showToast("Device removed", ToastTone.INFO)
+        }
+    }
+
+    fun dismissLowBatteryPrompt() {
+        _lowBatteryPrompt.value = null
+    }
+
+    private fun observeBatteryAlerts() {
+        viewModelScope.launch {
+            bleTransport.batteryReading.collect { reading ->
+                if (reading == null) return@collect
+                val addr = bleTransport.connectedDevice.value?.address
+                    ?: prefsRepo.pairedDevice.first()?.address
+                    ?: return@collect
+                val key = "tier_$addr"
+                if (reading.isCharging || reading.percent >= BATTERY_RECOVERY_RESET_PERCENT) {
+                    if (batteryAlertPrefs.getInt(key, 0) != 0) {
+                        batteryAlertPrefs.edit().remove(key).apply()
+                    }
+                    _lowBatteryPrompt.value = null
+                    DeviceBatteryNotifier.cancel(appContext)
+                    return@collect
+                }
+                if (reading.percent > LOW_BATTERY_PERCENT) return@collect
+                val nextTier = if (reading.percent <= CRITICAL_BATTERY_PERCENT) CRITICAL_BATTERY_PERCENT else LOW_BATTERY_PERCENT
+                val prevTier = batteryAlertPrefs.getInt(key, 0)
+                if (prevTier == 0 || (nextTier == CRITICAL_BATTERY_PERCENT && prevTier > CRITICAL_BATTERY_PERCENT)) {
+                    batteryAlertPrefs.edit().putInt(key, nextTier).apply()
+                    val deviceName = bleTransport.connectedDevice.value?.name
+                        ?: prefsRepo.pairedDevice.first()?.name
+                        ?: "Your device"
+                    val isCritical = nextTier == CRITICAL_BATTERY_PERCENT
+                    _lowBatteryPrompt.value = LowBatteryPrompt(
+                        deviceName = deviceName,
+                        percent = reading.percent,
+                        isCritical = isCritical
+                    )
+                    DeviceBatteryNotifier.notifyLowBattery(
+                        context = appContext,
+                        deviceName = deviceName,
+                        percent = reading.percent,
+                        isCritical = isCritical
+                    )
+                }
+            }
         }
     }
 
@@ -1770,7 +1828,16 @@ class QoreViewModel(
         val reminderPrefs: ReminderPrefs
     )
 
+    data class LowBatteryPrompt(
+        val deviceName: String,
+        val percent: Int,
+        val isCritical: Boolean
+    )
+
     companion object {
         private const val AUTO_VITALS_INTERVAL_MS = 30 * 60_000L
+        const val LOW_BATTERY_PERCENT = 20
+        const val CRITICAL_BATTERY_PERCENT = 10
+        const val BATTERY_RECOVERY_RESET_PERCENT = 25
     }
 }

@@ -35,21 +35,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.qorehealth.android.ui.components.ActiveGymMiniPill
 import com.qorehealth.android.ui.components.ActiveWorkoutMiniPill
 import com.qorehealth.android.ui.components.ExpressiveFloatingToast
 import com.qorehealth.android.ui.components.MedalCelebrationDialog
+import com.qorehealth.android.ui.components.ScallopCookieShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -147,6 +153,7 @@ fun QoreAppRoot(
     val liveSensorStatus by viewModel.liveSensorStatus.collectAsStateWithLifecycle()
     val autoVitalsEnabled by viewModel.autoVitalsEnabled.collectAsStateWithLifecycle()
     val pendingCelebrationMedals by viewModel.pendingCelebrationMedals.collectAsStateWithLifecycle()
+    val lowBatteryPrompt by viewModel.lowBatteryPrompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -637,6 +644,19 @@ fun QoreAppRoot(
                                 onDismiss = { viewModel.dismissCelebrationMedal(medal.id) }
                             )
                         }
+
+                        if (pendingCelebrationMedals.isEmpty()) {
+                            lowBatteryPrompt?.let { prompt ->
+                                LowBatteryPromptDialog(
+                                    prompt = prompt,
+                                    onOpenDevice = {
+                                        viewModel.dismissLowBatteryPrompt()
+                                        navigateTab(QoreDestination.DEVICE.route)
+                                    },
+                                    onDismiss = viewModel::dismissLowBatteryPrompt
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -777,4 +797,69 @@ private fun FloatingExpressiveNavPill(
             }
         }
     }
+}
+
+@Composable
+private fun LowBatteryPromptDialog(
+    prompt: QoreViewModel.LowBatteryPrompt,
+    onOpenDevice: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = QoreTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceLow,
+        shape = RoundedCornerShape(28.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                    .background(colors.heartAccent),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BatteryAlert,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+        },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "${prompt.percent}%",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = colors.heartAccent
+                )
+                Text(
+                    text = if (prompt.isCritical) "Critical battery" else "Low battery",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.textPrimary
+                )
+            }
+        },
+        text = {
+            Text(
+                text = "${prompt.deviceName} is running low. Charge it soon to keep tracking your steps, vitals, and sleep.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onOpenDevice,
+                shape = ExpressiveShapes.Pill,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.heartAccent, contentColor = Color.White)
+            ) {
+                Text("Open Device")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got it", color = colors.textPrimary)
+            }
+        }
+    )
 }

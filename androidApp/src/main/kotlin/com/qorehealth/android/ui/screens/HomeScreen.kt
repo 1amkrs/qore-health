@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
@@ -112,9 +113,15 @@ fun HomeScreen(
                         color = colors.textSecondary
                     )
                 }
+                val deviceBattery = state.pairedDevice?.batteryPercent
+                val isLowBattery = isConnected && deviceBattery != null && deviceBattery <= 20 && !state.batteryIsCharging
                 Surface(
                     shape = ExpressiveShapes.Pill,
-                    color = if (isConnected) colors.cardTintedMint else colors.surfaceContainer,
+                    color = when {
+                        isLowBattery -> colors.cardTintedRose
+                        isConnected -> colors.cardTintedMint
+                        else -> colors.surfaceContainer
+                    },
                     modifier = Modifier
                         .clip(ExpressiveShapes.Pill)
                         .clickable(onClick = onNavigateDevice)
@@ -123,25 +130,40 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(if (isConnected) colors.positiveGreen else colors.textSecondary.copy(alpha = 0.55f))
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Watch,
-                            contentDescription = "Device status",
-                            tint = if (isConnected) colors.onCardMint else colors.textPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = if (isConnected) "Online" else "Offline",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isConnected) colors.onCardMint else colors.textPrimary
-                        )
+                        if (isLowBattery) {
+                            Icon(
+                                imageVector = Icons.Rounded.BatteryAlert,
+                                contentDescription = "Low device battery",
+                                tint = colors.heartAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "$deviceBattery%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onCardRose
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isConnected) colors.positiveGreen else colors.textSecondary.copy(alpha = 0.55f))
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Watch,
+                                contentDescription = "Device status",
+                                tint = if (isConnected) colors.onCardMint else colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (isConnected) "Online" else "Offline",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isConnected) colors.onCardMint else colors.textPrimary
+                            )
+                        }
                     }
                 }
             }

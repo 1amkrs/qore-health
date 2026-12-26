@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.Code
@@ -217,6 +219,23 @@ fun DeviceScreen(
         // Battery & Last Sync pair
         item {
             val battery = state.pairedDevice?.batteryPercent
+            val isCharging = state.batteryIsCharging
+            val isLowBattery = battery != null && battery <= 20 && !isCharging
+            val isCriticalBattery = battery != null && battery <= 10 && !isCharging
+            val battBg = if (isLowBattery) colors.cardTintedRose else colors.cardTintedMint
+            val battFg = if (isLowBattery) colors.onCardRose else colors.onCardMint
+            val battAccent = if (isLowBattery) colors.heartAccent else colors.positiveGreen
+            val battIcon = when {
+                isCharging -> Icons.Rounded.BatteryChargingFull
+                isLowBattery -> Icons.Rounded.BatteryAlert
+                else -> Icons.Rounded.BatteryStd
+            }
+            val battLabel = when {
+                isCharging -> "Charging"
+                isCriticalBattery -> "Critical"
+                isLowBattery -> "Low battery"
+                else -> "Battery"
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -225,27 +244,27 @@ fun DeviceScreen(
             ) {
                 QoreCard(
                     modifier = Modifier.weight(1f),
-                    containerColor = colors.cardTintedMint,
+                    containerColor = battBg,
                     shape = ExpressiveShapes.AsymmetricStart,
                     contentPadding = 16.dp
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.BatteryStd, contentDescription = null, tint = colors.positiveGreen, modifier = Modifier.size(22.dp))
+                        Icon(battIcon, contentDescription = null, tint = battAccent, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Battery", style = MaterialTheme.typography.labelMedium, color = colors.onCardMint.copy(alpha = 0.78f))
+                        Text(battLabel, style = MaterialTheme.typography.labelMedium, color = battFg.copy(alpha = 0.82f))
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = battery?.let { "$it%" } ?: "–",
                         style = MaterialTheme.typography.displaySmall,
-                        color = colors.onCardMint
+                        color = battFg
                     )
                     if (battery != null) {
                         Spacer(Modifier.height(6.dp))
                         ExpressiveWavyLinearProgress(
                             progress = battery / 100f,
-                            trackColor = colors.positiveGreen.copy(alpha = 0.22f),
-                            progressColor = colors.positiveGreen
+                            trackColor = battAccent.copy(alpha = 0.22f),
+                            progressColor = battAccent
                         )
                     }
                 }
