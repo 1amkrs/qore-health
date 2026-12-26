@@ -388,19 +388,24 @@ fun Medal3DCanvas(
     var dragYaw by remember { mutableFloatStateOf(0f) }
     var dragPitch by remember { mutableFloatStateOf(0f) }
 
-    val idleYaw = if (!isDragging && badge.unlocked) sin(timeSec * 0.9f) * 14f else 0f
-    val idlePitch = if (!isDragging && badge.unlocked) cos(timeSec * 0.65f) * 7f else 0f
+    val idleYaw = if (!isDragging && badge.unlocked) sin(timeSec * 0.9f) * 22f else 0f
+    val idlePitch = if (!isDragging && badge.unlocked) cos(timeSec * 0.65f) * 11f else 0f
 
     val totalYaw = introSpin.value + (if (isDragging) dragYaw else yawAnim.value) + idleYaw
-    val totalPitch = ((if (isDragging) dragPitch else pitchAnim.value) + idlePitch).coerceIn(-38f, 38f)
+    val totalPitch = ((if (isDragging) dragPitch else pitchAnim.value) + idlePitch).coerceIn(-42f, 42f)
 
-    // Normalize yaw into [-180, 180] for clean front/back face swap
-    val normYaw = (((totalYaw % 360f) + 540f) % 360f) - 180f
-    val showBack = abs(normYaw) > 90f
     val ryRad = totalYaw * (PI / 180.0).toFloat()
     val rxRad = totalPitch * (PI / 180.0).toFloat()
-    val tiltNormX = (sin(ryRad)).coerceIn(-1f, 1f)
-    val tiltNormY = (sin(rxRad)).coerceIn(-1f, 1f)
+    val cosY = cos(ryRad)
+    val sinY = sin(ryRad)
+    val cosX = cos(rxRad)
+    val sinX = sin(rxRad)
+
+    // True rotated front normal Z component decides front vs back face accurately across yaw + pitch
+    val frontNormalZ = cosX * cosY
+    val showBack = frontNormalZ < 0f
+    val tiltNormX = sinY.coerceIn(-1f, 1f)
+    val tiltNormY = sinX.coerceIn(-1f, 1f)
 
     val cachedShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -413,12 +418,53 @@ fun Medal3DCanvas(
         } else null
     }
 
-    val thicknessDp = 16.dp
-    val slices = 10
+    // Match Compose's graphicsLayer cameraDistance formula (camera units * density * 72 px/in)
+    val camDistUnits = 12f
+    val camZPx = camDistUnits * density * 72f
+    val halfThickPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val faceZ = if (showBack) -halfThickPx else halfThickPx
+
+    // Screen-space offset & perspective scale of the visible cap center (rotated around coin center z=0)
+    val faceCenterZ = cosX * cosY * faceZ
+    val faceScale = (camZPx / (camZPx - faceCenterZ)).coerceIn(0.85f, 1.25f)
+    val faceCenterX = sinY * faceZ * faceScale
+    val faceCenterY = -sinX * cosY * faceZ * faceScale
+
+    // Precompute normalized scalloped unit perimeter matching ScallopCookieShape(lobes=12, depth=0.055f)
+    val rimSamples = 96
+    val rimAngles = remember {
+        FloatArray(rimSamples) { i -> (i.toFloat() / rimSamples) * (2.0 * PI).toFloat() }
+    }
+    val rimCos = remember { FloatArray(rimSamples) { i -> cos(rimAngles[i]) } }
+    val rimSin = remember { FloatArray(rimSamples) { i -> sin(rimAngles[i]) } }
+    val rimRad = remember {
+        FloatArray(rimSamples) { i -> 1f - 0.055f + 0.055f * cos(12f * rimAngles[i]) }
+    }
+    // Outward 2D normal angles in local XY plane (numerical tangent perpendicular for scalloped teeth)
+    val rimNx = remember {
+        FloatArray(rimSamples) { i ->
+            val prev = (i - 1 + rimSamples) % rimSamples
+            val next = (i + 1) % rimSamples
+            val tx = rimRad[next] * rimCos[next] - rimRad[prev] * rimCos[prev]
+            val ty = rimRad[next] * rimSin[next] - rimRad[prev] * rimSin[prev]
+            val len = kotlin.math.sqrt(tx * tx + ty * ty).coerceAtLeast(1e-5f)
+            ty / len
+        }
+    }
+    val rimNy = remember {
+        FloatArray(rimSamples) { i ->
+            val prev = (i - 1 + rimSamples) % rimSamples
+            val next = (i + 1) % rimSamples
+            val tx = rimRad[next] * rimCos[next] - rimRad[prev] * rimCos[prev]
+            val ty = rimRad[next] * rimSin[next] - rimRad[prev] * rimSin[prev]
+            val len = kotlin.math.sqrt(tx * tx + ty * ty).coerceAtLeast(1e-5f)
+            -tx / len
+        }
+    }
 
     Box(
         modifier = modifier
-            .size(size + 36.dp)
+            .size(size + 44.dp)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = {
@@ -456,209 +502,340 @@ fun Medal3DCanvas(
                 ) { change, dragAmount ->
                     change.consume()
                     dragYaw += dragAmount.x * 0.55f
-                    dragPitch = (dragPitch - dragAmount.y * 0.42f).coerceIn(-38f, 38f)
+                    dragPitch = (dragPitch - dragAmount.y * 0.42f).coerceIn(-42f, 42f)
                 }
             },
         contentAlignment = Alignment.Center
     ) {
-        // Soft ambient drop shadow shifting against tilt
+        // Soft ambient drop shadow shifting against tilt and widening across extruded thickness when edge-on
         Canvas(
             modifier = Modifier
                 .size(size)
                 .graphicsLayer {
-                    translationY = (size.toPx() * 0.54f)
+                    translationY = (size.toPx() * 0.55f)
                     translationX = -tiltNormX * 14.dp.toPx()
                     scaleY = 0.16f
-                    scaleX = (0.72f + 0.18f * abs(cos(ryRad)))
+                    scaleX = (0.26f + 0.64f * abs(cosY)).coerceIn(0.26f, 0.92f)
                 }
         ) {
             drawOval(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        (if (badge.unlocked) tier.edgeDark else Color.Black).copy(alpha = 0.42f),
+                        (if (badge.unlocked) tier.edgeDark else Color.Black).copy(alpha = 0.46f),
                         Color.Transparent
                     )
                 )
             )
         }
 
-        // 3D rotated stack: extruded coin rim slices + active face
+        // True watertight 3D extruded scalloped cylinder + milled metallic edge quads (always solid even at 90°)
+        Canvas(modifier = Modifier.size(size + 44.dp)) {
+            val cx = this.size.width * 0.5f
+            val cy = this.size.height * 0.5f
+            val radius = size.toPx() * 0.5f
+
+            fun projX(lx: Float, ly: Float, lz: Float): Float {
+                val x1 = lx * cosY + lz * sinY
+                val z1 = -lx * sinY + lz * cosY
+                val z2 = ly * sinX + z1 * cosX
+                val s = camZPx / (camZPx - z2)
+                return cx + x1 * s
+            }
+
+            fun projY(lx: Float, ly: Float, lz: Float): Float {
+                val z1 = -lx * sinY + lz * cosY
+                val y2 = ly * cosX - z1 * sinX
+                val z2 = ly * sinX + z1 * cosX
+                val s = camZPx / (camZPx - z2)
+                return cy + y2 * s
+            }
+
+            fun rotZ(lx: Float, ly: Float, lz: Float): Float {
+                val z1 = -lx * sinY + lz * cosY
+                return ly * sinX + z1 * cosX
+            }
+
+            val fx = FloatArray(rimSamples)
+            val fy = FloatArray(rimSamples)
+            val fz = FloatArray(rimSamples)
+            val bx = FloatArray(rimSamples)
+            val by = FloatArray(rimSamples)
+            val bz = FloatArray(rimSamples)
+
+            for (i in 0 until rimSamples) {
+                val lx = radius * rimRad[i] * rimCos[i]
+                val ly = radius * rimRad[i] * rimSin[i]
+                fx[i] = projX(lx, ly, halfThickPx)
+                fy[i] = projY(lx, ly, halfThickPx)
+                fz[i] = rotZ(lx, ly, halfThickPx)
+                bx[i] = projX(lx, ly, -halfThickPx)
+                by[i] = projY(lx, ly, -halfThickPx)
+                bz[i] = rotZ(lx, ly, -halfThickPx)
+            }
+
+            // Fill far cap behind rim quads so concave edges never reveal background gaps
+            val backCapPath = Path()
+            val farX = if (showBack) fx else bx
+            val farY = if (showBack) fy else by
+            for (i in 0 until rimSamples) {
+                if (i == 0) backCapPath.moveTo(farX[i], farY[i]) else backCapPath.lineTo(farX[i], farY[i])
+            }
+            backCapPath.close()
+            drawPath(
+                path = backCapPath,
+                color = if (badge.unlocked) tier.edgeDark else Color(0xFF232630)
+            )
+
+            // Key light normalized (-0.42, -0.46, 0.78)
+            val lxDir = -0.42f
+            val lyDir = -0.46f
+            val lzDir = 0.78f
+
+            val baseHi = if (badge.unlocked) tier.highlight else Color(0xFF6B7180)
+            val baseMid = if (badge.unlocked) tier.mid else Color(0xFF3E434E)
+            val baseDark = if (badge.unlocked) tier.edgeDark else Color(0xFF1E2129)
+
+            // Painter-sort rim quads back-to-front by average rotated depth
+            val indices = Array(rimSamples) { it }
+            indices.sortBy { i ->
+                val next = (i + 1) % rimSamples
+                (fz[i] + fz[next] + bz[i] + bz[next]) * 0.25f
+            }
+
+            val quadPath = Path()
+            for (i in indices) {
+                val next = (i + 1) % rimSamples
+                val nx0 = 0.5f * (rimNx[i] + rimNx[next])
+                val ny0 = 0.5f * (rimNy[i] + rimNy[next])
+                val nLen = kotlin.math.sqrt(nx0 * nx0 + ny0 * ny0).coerceAtLeast(1e-5f)
+                val lnx = nx0 / nLen
+                val lny = ny0 / nLen
+
+                // Rotate outward rim normal (lnx, lny, 0) by Ry then Rx
+                val rnx = lnx * cosY
+                val rz1 = -lnx * sinY
+                val rny = lny * cosX - rz1 * sinX
+                val rnz = lny * sinX + rz1 * cosX
+
+                val ndotl = (rnx * lxDir + rny * lyDir + rnz * lzDir).coerceIn(-1f, 1f)
+                val diff = (ndotl * 0.5f + 0.5f).coerceIn(0f, 1f)
+                val d = ndotl.coerceAtLeast(0f)
+                val d2 = d * d
+                val spec = d2 * d2 * d
+                // Coin edge milling/reeding ridges catching specular light
+                val reed = if (i % 2 == 0) 0.08f else -0.07f
+                val shade = (diff + reed).coerceIn(0f, 1f)
+
+                val rimColor = if (shade < 0.5f) {
+                    androidx.compose.ui.graphics.lerp(baseDark, baseMid, shade * 2f)
+                } else {
+                    androidx.compose.ui.graphics.lerp(baseMid, baseHi, (shade - 0.5f) * 2f)
+                }
+                val finalColor = androidx.compose.ui.graphics.lerp(
+                    rimColor,
+                    Color.White,
+                    (spec * if (badge.unlocked) 0.42f else 0.16f).coerceIn(0f, 0.55f)
+                )
+
+                quadPath.reset()
+                quadPath.moveTo(fx[i], fy[i])
+                quadPath.lineTo(fx[next], fy[next])
+                quadPath.lineTo(bx[next], by[next])
+                quadPath.lineTo(bx[i], by[i])
+                quadPath.close()
+                drawPath(path = quadPath, color = finalColor)
+                // Micro stroke closes subpixel antialiasing seams between adjacent milled ribs
+                drawPath(path = quadPath, color = finalColor, style = Stroke(width = 0.8f))
+            }
+
+            // Specular chamfer lip tracing the visible cap edge for crisp machined-metal thickness
+            val nearX = if (showBack) bx else fx
+            val nearY = if (showBack) by else fy
+            val bevelLipPath = Path()
+            for (i in 0 until rimSamples) {
+                if (i == 0) bevelLipPath.moveTo(nearX[i], nearY[i]) else bevelLipPath.lineTo(nearX[i], nearY[i])
+            }
+            bevelLipPath.close()
+            drawPath(
+                path = bevelLipPath,
+                color = baseHi.copy(alpha = if (badge.unlocked) 0.65f else 0.28f),
+                style = Stroke(width = 1.6.dp.toPx())
+            )
+        }
+
+        // Active coin face positioned strictly flush onto the extruded front or back cap
         Box(
             modifier = Modifier
                 .size(size)
                 .graphicsLayer {
+                    translationX = faceCenterX
+                    translationY = faceCenterY
+                    scaleX = (if (showBack) -1f else 1f) * faceScale
+                    scaleY = faceScale
                     rotationX = totalPitch
                     rotationY = totalYaw
-                    cameraDistance = 14f * density
-                },
+                    cameraDistance = camDistUnits * density
+                }
+                .clip(coinShape),
             contentAlignment = Alignment.Center
         ) {
-            // Extruded metallic rim slices behind face
-            val maxShiftPx = with(LocalDensity.current) { thicknessDp.toPx() }
-            val dirX = if (showBack) 1f else -1f
-            for (s in slices downTo 1) {
-                val frac = s.toFloat() / slices.toFloat()
-                val sliceColor = if (badge.unlocked) {
-                    if (s % 2 == 0) tier.edgeDark else tier.shadow
+            // Metallic AGSL shader (API 33+) or brushed gradient fallback
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (cachedShader != null && cachedBrush != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    cachedShader.setFloatUniform("uSize", this.size.width, this.size.height)
+                    cachedShader.setFloatUniform("uTilt", tiltNormX, tiltNormY)
+                    cachedShader.setFloatUniform("uTime", timeSec)
+                    cachedShader.setFloatUniform("uTier", tier.shaderIndex)
+                    cachedShader.setFloatUniform("uLocked", if (badge.unlocked) 0f else 1f)
+                    cachedShader.setFloatUniform("uHighlight", tier.highlight.red, tier.highlight.green, tier.highlight.blue, 1f)
+                    cachedShader.setFloatUniform("uMid", tier.mid.red, tier.mid.green, tier.mid.blue, 1f)
+                    cachedShader.setFloatUniform("uShadow", tier.shadow.red, tier.shadow.green, tier.shadow.blue, 1f)
+                    drawRect(brush = cachedBrush)
                 } else {
-                    Color(0xFF282B36)
+                    drawFallbackMetalFace(tier, badge.unlocked, tiltNormX, tiltNormY)
                 }
-                Box(
-                    modifier = Modifier
-                        .size(size)
-                        .graphicsLayer {
-                            translationX = dirX * tiltNormX * maxShiftPx * frac
-                            translationY = tiltNormY * maxShiftPx * frac * 0.7f + frac * 1.5f
-                        }
-                        .clip(coinShape)
-                        .background(sliceColor)
+
+                // Machined inner recessed step + 24 rim reeding ticks
+                val outerR = this.size.minDimension * 0.43f
+                val innerR = this.size.minDimension * 0.365f
+                val ringInk = if (badge.unlocked) tier.inkOnFace else Color.White
+                drawCircle(
+                    color = ringInk.copy(alpha = if (badge.unlocked) 0.28f else 0.16f),
+                    radius = outerR,
+                    style = Stroke(width = 2.4.dp.toPx())
                 )
+                drawCircle(
+                    color = Color.White.copy(alpha = if (badge.unlocked) 0.48f else 0.16f),
+                    radius = innerR,
+                    style = Stroke(width = 1.8.dp.toPx())
+                )
+                for (i in 0 until 24) {
+                    val a = i * (2.0 * PI / 24.0)
+                    val r0 = this.size.minDimension * 0.39f
+                    val r1 = this.size.minDimension * 0.415f
+                    drawLine(
+                        color = ringInk.copy(alpha = if (badge.unlocked) 0.26f else 0.12f),
+                        start = Offset(center.x + cos(a).toFloat() * r0, center.y + sin(a).toFloat() * r0),
+                        end = Offset(center.x + cos(a).toFloat() * r1, center.y + sin(a).toFloat() * r1),
+                        strokeWidth = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+                // Progress arc on locked medal front face
+                if (!showBack && !badge.unlocked && badge.target > 0) {
+                    val prog = (badge.current.toFloat() / badge.target.toFloat()).coerceIn(0f, 1f)
+                    drawArc(
+                        color = tier.highlight.copy(alpha = 0.85f),
+                        startAngle = -90f,
+                        sweepAngle = prog * 360f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - innerR, center.y - innerR),
+                        size = Size(innerR * 2f, innerR * 2f),
+                        style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
             }
 
-            // Active coin face (front or non-mirrored back)
-            Box(
-                modifier = Modifier
-                    .size(size)
-                    .graphicsLayer {
-                        if (showBack) scaleX = -1f
-                    }
-                    .clip(coinShape),
-                contentAlignment = Alignment.Center
-            ) {
-                // Metallic AGSL shader (API 33+) or brushed gradient fallback
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    if (cachedShader != null && cachedBrush != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        cachedShader.setFloatUniform("uSize", this.size.width, this.size.height)
-                        cachedShader.setFloatUniform("uTilt", tiltNormX, tiltNormY)
-                        cachedShader.setFloatUniform("uTime", timeSec)
-                        cachedShader.setFloatUniform("uTier", tier.shaderIndex)
-                        cachedShader.setFloatUniform("uLocked", if (badge.unlocked) 0f else 1f)
-                        cachedShader.setFloatUniform("uHighlight", tier.highlight.red, tier.highlight.green, tier.highlight.blue, 1f)
-                        cachedShader.setFloatUniform("uMid", tier.mid.red, tier.mid.green, tier.mid.blue, 1f)
-                        cachedShader.setFloatUniform("uShadow", tier.shadow.red, tier.shadow.green, tier.shadow.blue, 1f)
-                        drawRect(brush = cachedBrush)
-                    } else {
-                        drawFallbackMetalFace(tier, badge.unlocked, tiltNormX, tiltNormY)
-                    }
+            // Emboss parallax offset lifts emblem/engraving subtly above the recessed metal face
+            val embossX = (if (showBack) -1f else 1f) * tiltNormX * 4f
+            val embossY = -tiltNormY * 3f
 
-                    // Recessed inner ring + 24 rim reeding ticks
-                    val outerR = this.size.minDimension * 0.43f
-                    val innerR = this.size.minDimension * 0.365f
-                    val ringInk = if (badge.unlocked) tier.inkOnFace else Color.White
-                    drawCircle(
-                        color = ringInk.copy(alpha = if (badge.unlocked) 0.24f else 0.16f),
-                        radius = outerR,
-                        style = Stroke(width = 2.dp.toPx())
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = if (badge.unlocked) 0.42f else 0.14f),
-                        radius = innerR,
-                        style = Stroke(width = 1.6.dp.toPx())
-                    )
-                    for (i in 0 until 24) {
-                        val a = i * (2.0 * PI / 24.0)
-                        val r0 = this.size.minDimension * 0.39f
-                        val r1 = this.size.minDimension * 0.415f
-                        drawLine(
-                            color = ringInk.copy(alpha = if (badge.unlocked) 0.24f else 0.12f),
-                            start = Offset(center.x + cos(a).toFloat() * r0, center.y + sin(a).toFloat() * r0),
-                            end = Offset(center.x + cos(a).toFloat() * r1, center.y + sin(a).toFloat() * r1),
-                            strokeWidth = 1.5.dp.toPx(),
-                            cap = StrokeCap.Round
+            if (!showBack) {
+                // Front engraved emblem with layered cast shadow + raised relief
+                Column(
+                    modifier = Modifier.graphicsLayer {
+                        translationX = embossX.dp.toPx()
+                        translationY = embossY.dp.toPx()
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (badge.unlocked) icon else Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = (if (badge.unlocked) tier.edgeDark else Color.Black).copy(alpha = 0.36f),
+                            modifier = Modifier
+                                .size(size * 0.34f)
+                                .graphicsLayer {
+                                    translationX = (-embossX * 0.45f + 2f).dp.toPx()
+                                    translationY = (-embossY * 0.45f + 2.5f).dp.toPx()
+                                }
+                        )
+                        Icon(
+                            imageVector = if (badge.unlocked) icon else Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = if (badge.unlocked) 0.48f else 0.18f),
+                            modifier = Modifier
+                                .size(size * 0.34f)
+                                .graphicsLayer { translationX = -1.4.dp.toPx(); translationY = -1.4.dp.toPx() }
+                        )
+                        Icon(
+                            imageVector = if (badge.unlocked) icon else Icons.Rounded.Lock,
+                            contentDescription = badge.title,
+                            tint = if (badge.unlocked) tier.inkOnFace.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(size * 0.34f)
                         )
                     }
-                    // Progress arc on locked medal front face
-                    if (!showBack && !badge.unlocked && badge.target > 0) {
-                        val prog = (badge.current.toFloat() / badge.target.toFloat()).coerceIn(0f, 1f)
-                        drawArc(
-                            color = tier.highlight.copy(alpha = 0.85f),
-                            startAngle = -90f,
-                            sweepAngle = prog * 360f,
-                            useCenter = false,
-                            topLeft = Offset(center.x - innerR, center.y - innerR),
-                            size = Size(innerR * 2f, innerR * 2f),
-                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
+                    Text(
+                        text = if (badge.unlocked) tier.label else "${badge.current}/${badge.target}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.6.sp
+                        ),
+                        color = if (badge.unlocked) tier.inkOnFace.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.74f)
+                    )
                 }
-
-                if (!showBack) {
-                    // Front engraved emblem
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+            } else {
+                // Engraved back face (kept comfortably inside innerR = 0.365)
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 36.dp)
+                        .graphicsLayer {
+                            translationX = embossX.dp.toPx()
+                            translationY = embossY.dp.toPx()
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "QORE HEALTH",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            letterSpacing = 1.4.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = (if (badge.unlocked) tier.inkOnFace else Color.White).copy(alpha = 0.62f)
+                    )
+                    Text(
+                        text = badge.title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                        color = if (badge.unlocked) tier.inkOnFace else Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
+                    Text(
+                        text = badge.description,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                        color = (if (badge.unlocked) tier.inkOnFace else Color.White).copy(alpha = 0.78f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Surface(
+                        shape = ExpressiveShapes.Pill,
+                        color = (if (badge.unlocked) tier.inkOnFace else Color.White).copy(alpha = 0.16f)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (badge.unlocked) icon else Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = if (badge.unlocked) 0.46f else 0.18f),
-                                modifier = Modifier
-                                    .size(size * 0.34f)
-                                    .graphicsLayer { translationX = -1.5.dp.toPx(); translationY = -1.5.dp.toPx() }
-                            )
-                            Icon(
-                                imageVector = if (badge.unlocked) icon else Icons.Rounded.Lock,
-                                contentDescription = badge.title,
-                                tint = if (badge.unlocked) tier.inkOnFace.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier.size(size * 0.34f)
-                            )
-                        }
                         Text(
                             text = if (badge.unlocked) tier.label else "${badge.current}/${badge.target}",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.6.sp
-                            ),
-                            color = if (badge.unlocked) tier.inkOnFace.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.72f)
-                        )
-                    }
-                } else {
-                    // Engraved back face (kept comfortably inside innerR = 0.365)
-                    Column(
-                        modifier = Modifier.padding(horizontal = 36.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = "QORE HEALTH",
-                            style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 9.sp,
-                                letterSpacing = 1.4.sp,
-                                fontWeight = FontWeight.Bold
+                                letterSpacing = 1.1.sp,
+                                fontWeight = FontWeight.Black
                             ),
-                            color = (if (badge.unlocked) tier.inkOnFace else Color.White).copy(alpha = 0.6f)
-                        )
-                        Text(
-                            text = badge.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
                             color = if (badge.unlocked) tier.inkOnFace else Color.White,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
-                        Text(
-                            text = badge.description,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
-                            color = (if (badge.unlocked) tier.inkOnFace else Color.White).copy(alpha = 0.78f),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Surface(
-                            shape = ExpressiveShapes.Pill,
-                            color = (if (badge.unlocked) tier.inkOnFace else Color.White).copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = if (badge.unlocked) tier.label else "${badge.current}/${badge.target}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.sp,
-                                    letterSpacing = 1.1.sp,
-                                    fontWeight = FontWeight.Black
-                                ),
-                                color = if (badge.unlocked) tier.inkOnFace else Color.White,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
                     }
                 }
             }
