@@ -78,6 +78,7 @@ import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleDeviceTransport
 import com.qorehealth.core.protocol.BleError
 import com.qorehealth.core.protocol.BleScanResult
+import com.qorehealth.core.protocol.LiveFitnessTelemetry
 import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreBatteryReading
@@ -87,6 +88,7 @@ import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
 import com.qorehealth.core.protocol.SleepSyncStatus
+import com.qorehealth.core.protocol.WearableCapability
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -144,6 +146,9 @@ data class QoreUiState(
     val rawPackets: List<RawBlePacket> = emptyList(),
     val bleError: BleError? = null,
     val isBluetoothEnabled: Boolean = false,
+    val bleCapabilities: Set<WearableCapability> = emptySet(),
+    val bleProtocolName: String? = null,
+    val liveTelemetry: LiveFitnessTelemetry = LiveFitnessTelemetry(),
     val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.NOT_VERIFIED,
     val reminderPrefs: ReminderPrefs = ReminderPrefs(),
     val stepStreakDays: Int = 0,
@@ -313,10 +318,19 @@ class QoreViewModel(
         bleTransport.latestGattCapture,
         combine(
             bleTransport.lastError,
-            combine(bleTransport.sleepSyncStatus, bleTransport.batteryReading) { sleep, batt -> sleep to batt }
-        ) { err, (sleep, batt) -> Triple(err, sleep, batt) }
-    ) { state, results, connected, gatt, (error, sleepStatus, batt) ->
-        BleBundle(state, results, connected, gatt, error, sleepStatus, batt)
+            combine(bleTransport.sleepSyncStatus, bleTransport.batteryReading) { sleep, batt -> sleep to batt },
+            combine(
+                bleTransport.activeCapabilities,
+                bleTransport.activeProtocolName,
+                bleTransport.liveTelemetry
+            ) { caps, protoName, telemetry -> Triple(caps, protoName, telemetry) }
+        ) { err, (sleep, batt), proto -> BleExtra(err, sleep, batt, proto.first, proto.second, proto.third) }
+    ) { state, results, connected, gatt, extra ->
+        BleBundle(
+            state, results, connected, gatt,
+            extra.error, extra.sleepStatus, extra.battery,
+            extra.capabilities, extra.protocolName, extra.telemetry
+        )
     }
 
     private val controlsFlow = combine(
@@ -409,6 +423,9 @@ class QoreViewModel(
             rawPackets = extra.packets,
             bleError = ble.error,
             isBluetoothEnabled = extra.btEnabled,
+            bleCapabilities = ble.capabilities,
+            bleProtocolName = ble.protocolName,
+            liveTelemetry = ble.telemetry,
             protocolStatus = protocolDecoder.status,
             reminderPrefs = ex.reminderPrefs,
             stepStreakDays = HealthMath.currentStepStreak(data.activities, prefs.goals.dailySteps, todayDate),
@@ -444,6 +461,7 @@ class QoreViewModel(
             BackgroundSyncScheduler.applyEnabled(appContext, prefsRepo.backgroundSyncEnabled.first())
         }
         observeLiveSensorReadings()
+        observeLiveTelemetry()
         observeSyncedActivitySlots()
         observeSyncedVitals()
         observeSleepSyncStatus()
@@ -841,6 +859,89 @@ class QoreViewModel(
                 if (anyUpdated) {
                     refreshRecordCount()
                     QoreWidgetProvider.refreshAll(appContext)
+                }
+            }
+        }
+    }
+
+    private var lastPersistedTelemetryHrEpochMs: Long = 0L
+    private var lastPersistedTelemetrySpo2EpochMs: Long = 0L
+
+    private fun observeLiveTelemetry() {
+        viewModelScope.launch {
+            bleTransport.liveTelemetry.collect { telemetry ->
+                val tz = TimeZone.currentSystemDefault()
+                val deviceAddr = bleTransport.connectedDevice.value?.address ?: return@collect
+                val hrTs = telemetry.lastHrEpochMs
+                val hrBpm = telemetry.lastHrBpm
+                if (hrTs != null && hrBpm != null && hrTs - lastPersistedTelemetryHrEpochMs >= TELEMETRY_PERSIST_INTERVAL_MS) {
+                    lastPersistedTelemetryHrEpochMs = hrTs
+                    val today = Clock.System.now().toLocalDateTime(tz).date
+                    healthRepo.upsertHeartRateSamples(
+                        listOf(
+                            HeartRateSample(
+                                id = "ble-hr-$hrTs",
+                                timestampEpochMs = hrTs,
+                                timeZoneId = tz.id,
+                                bpm = hrBpm,
+                                source = DataSource.DEVICE_BLE
+                            )
+                        )
+                    )
+                    val todaySamples = healthRepo.observeHeartRateSamples(today, includeDemo = false).first()
+                    val existing = healthRepo.observeVitalsForDate(today, includeDemo = false).first()
+                    val avg = todaySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt() ?: hrBpm
+                    val min = todaySamples.minOfOrNull { it.bpm } ?: hrBpm
+                    val max = todaySamples.maxOfOrNull { it.bpm } ?: hrBpm
+                    healthRepo.upsertVitals(
+                        VitalsSummary(
+                            id = existing?.id ?: "ble-vitals-$today",
+                            timestampEpochMs = hrTs,
+                            timeZoneId = tz.id,
+                            date = today,
+                            avgHeartRateBpm = avg,
+                            restingHeartRateBpm = existing?.restingHeartRateBpm,
+                            minHeartRateBpm = min,
+                            maxHeartRateBpm = max,
+                            hrvMs = telemetry.lastHrvRmssdMs ?: existing?.hrvMs,
+                            spo2Percent = existing?.spo2Percent,
+                            stressScore = existing?.stressScore,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
+                    healthRepo.saveSyncCheckpoint(
+                        SyncCheckpoint(
+                            deviceAddress = deviceAddr,
+                            lastSyncEpochMs = hrTs,
+                            lastSyncTimeZoneId = tz.id,
+                            recordsSynced = 1,
+                            statusMessage = "Live heart rate $hrBpm bpm"
+                        )
+                    )
+                }
+
+                val spTs = telemetry.lastSpo2EpochMs
+                val spVal = telemetry.lastSpo2Percent
+                if (spTs != null && spVal != null && spTs - lastPersistedTelemetrySpo2EpochMs >= TELEMETRY_PERSIST_INTERVAL_MS) {
+                    lastPersistedTelemetrySpo2EpochMs = spTs
+                    val today = Clock.System.now().toLocalDateTime(tz).date
+                    val existing = healthRepo.observeVitalsForDate(today, includeDemo = false).first()
+                    healthRepo.upsertVitals(
+                        VitalsSummary(
+                            id = existing?.id ?: "ble-vitals-$today",
+                            timestampEpochMs = spTs,
+                            timeZoneId = tz.id,
+                            date = today,
+                            avgHeartRateBpm = existing?.avgHeartRateBpm,
+                            restingHeartRateBpm = existing?.restingHeartRateBpm,
+                            minHeartRateBpm = existing?.minHeartRateBpm,
+                            maxHeartRateBpm = existing?.maxHeartRateBpm,
+                            hrvMs = existing?.hrvMs,
+                            spo2Percent = spVal,
+                            stressScore = existing?.stressScore,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
                 }
             }
         }
@@ -1816,6 +1917,15 @@ class QoreViewModel(
         val bgSync: Boolean
     )
 
+    private data class BleExtra(
+        val error: BleError?,
+        val sleepStatus: SleepSyncStatus,
+        val battery: QoreBatteryReading?,
+        val capabilities: Set<WearableCapability>,
+        val protocolName: String?,
+        val telemetry: LiveFitnessTelemetry
+    )
+
     private data class BleBundle(
         val connectionState: BleConnectionState,
         val scanResults: List<BleScanResult>,
@@ -1823,7 +1933,10 @@ class QoreViewModel(
         val gattCapture: RawGattCapture?,
         val error: BleError?,
         val sleepSyncStatus: SleepSyncStatus,
-        val batteryReading: QoreBatteryReading?
+        val batteryReading: QoreBatteryReading?,
+        val capabilities: Set<WearableCapability>,
+        val protocolName: String?,
+        val telemetry: LiveFitnessTelemetry
     )
 
     private data class ControlsBundle(
@@ -1858,6 +1971,7 @@ class QoreViewModel(
 
     companion object {
         private const val AUTO_VITALS_INTERVAL_MS = 30 * 60_000L
+        private const val TELEMETRY_PERSIST_INTERVAL_MS = 15_000L
         const val LOW_BATTERY_PERCENT = 20
         const val CRITICAL_BATTERY_PERCENT = 10
         const val BATTERY_RECOVERY_RESET_PERCENT = 25

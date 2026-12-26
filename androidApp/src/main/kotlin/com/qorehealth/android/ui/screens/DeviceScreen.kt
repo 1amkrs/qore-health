@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -85,8 +87,11 @@ import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleScanResult
+import com.qorehealth.core.protocol.WearableCapability
+import com.qorehealth.core.protocol.WearableProtocolRegistry
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DeviceScreen(
     state: QoreUiState,
@@ -224,6 +229,64 @@ fun DeviceScreen(
                                 color = if (isConnected) colors.onCardMint else colors.textPrimary
                             )
                         }
+                    }
+                    val visibleCaps = state.bleCapabilities.filter { it != WearableCapability.BATTERY }
+                    if (isConnected && visibleCaps.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            visibleCaps.forEach { cap ->
+                                Surface(
+                                    shape = ExpressiveShapes.Pill,
+                                    color = colors.accentPrimary.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = cap.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.accentPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live broadcast telemetry (only shown when a Bluetooth SIG strap/sensor/watch streams data)
+        if (isConnected && state.liveTelemetry.hasAnyMetric) {
+            item {
+                val t = state.liveTelemetry
+                val summaryParts = buildList {
+                    t.lastHrBpm?.let { add("$it bpm") }
+                    t.lastHrvRmssdMs?.let { add("HRV $it ms") }
+                    t.lastSpo2Percent?.let { add("SpO₂ $it%") }
+                    t.runningSpeedMps?.let {
+                        add("%.1f km/h".format(Locale.US, it * 3.6))
+                    }
+                    t.runningCadenceSpm?.let { add("$it spm") }
+                    t.cyclingCadenceRpm?.let { add("$it rpm") }
+                }
+                QoreCard(
+                    modifier = Modifier.expressiveEnter(index = 1),
+                    containerColor = colors.cardTintedRose,
+                    shape = RoundedCornerShape(24.dp),
+                    contentPadding = 16.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Live sensor stream",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.heartAccent
+                        )
+                        Text(
+                            text = summaryParts.joinToString(" · "),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onCardRose
+                        )
                     }
                 }
             }
@@ -437,13 +500,12 @@ fun DeviceScreen(
             !connectedAddr.isNullOrBlank() && it.address.equals(connectedAddr, ignoreCase = true)
         }
         val pairedList = nearby.filter { it.rssi == 0 }
-        val healthServiceHints = setOf("180d", "180f", "6e40fff0", "de5bf728", "fee7")
         val discoveredList = nearby
             .filter { it.rssi != 0 }
             .filter { dev ->
                 !dev.name.isNullOrBlank() || dev.serviceUuids.any { uuid ->
                     val lower = uuid.lowercase()
-                    healthServiceHints.any { lower.contains(it) }
+                    WearableProtocolRegistry.HEALTH_SCAN_SERVICE_HINTS.any { lower.contains(it) }
                 }
             }
             .sortedByDescending { it.rssi }

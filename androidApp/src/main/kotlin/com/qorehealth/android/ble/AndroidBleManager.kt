@@ -31,6 +31,7 @@ import com.qorehealth.core.protocol.BluetoothSigLabels
 import com.qorehealth.core.protocol.GattCharacteristicInfo
 import com.qorehealth.core.protocol.GattDescriptorInfo
 import com.qorehealth.core.protocol.GattServiceInfo
+import com.qorehealth.core.protocol.LiveFitnessTelemetry
 import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.PacketDirection
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
@@ -46,6 +47,10 @@ import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
 import com.qorehealth.core.protocol.SleepSyncStatus
+import com.qorehealth.core.protocol.StandardSigParsers
+import com.qorehealth.core.protocol.WearableAdapterEvent
+import com.qorehealth.core.protocol.WearableCapability
+import com.qorehealth.core.protocol.WearableProtocolRegistry
 import java.text.SimpleDateFormat
 import java.time.LocalDate as JavaLocalDate
 import java.time.ZoneOffset
@@ -144,6 +149,19 @@ class AndroidBleManager(
 
     private val _sleepSyncStatus = MutableStateFlow(SleepSyncStatus())
     override val sleepSyncStatus: StateFlow<SleepSyncStatus> = _sleepSyncStatus.asStateFlow()
+
+    private val protocolRegistry = WearableProtocolRegistry()
+    @Volatile
+    private var activeServiceUuids: Set<String> = emptySet()
+
+    private val _activeCapabilities = MutableStateFlow<Set<WearableCapability>>(emptySet())
+    override val activeCapabilities: StateFlow<Set<WearableCapability>> = _activeCapabilities.asStateFlow()
+
+    private val _activeProtocolName = MutableStateFlow<String?>(null)
+    override val activeProtocolName: StateFlow<String?> = _activeProtocolName.asStateFlow()
+
+    private val _liveTelemetry = MutableStateFlow(LiveFitnessTelemetry())
+    override val liveTelemetry: StateFlow<LiveFitnessTelemetry> = _liveTelemetry.asStateFlow()
 
     private val activitySlotsByKey = ConcurrentHashMap<String, QoreActivitySlot>()
     private val enabledNotifyUuids = ConcurrentHashMap.newKeySet<String>()
@@ -386,6 +404,14 @@ class AndroidBleManager(
                 return
             }
             _connectionState.value = BleConnectionState.CONNECTED
+            activeServiceUuids = gatt.services.map { it.uuid.toString().lowercase() }.toSet()
+            val matchedAdapters = protocolRegistry.matchAll(activeServiceUuids)
+            _activeCapabilities.value = protocolRegistry.capabilitiesFor(activeServiceUuids)
+            _activeProtocolName.value = matchedAdapters.firstOrNull()?.displayName
+            Log.i(
+                TAG,
+                "ADAPTERS matched=${matchedAdapters.joinToString { it.id }.ifEmpty { "none" }} caps=${_activeCapabilities.value.joinToString { it.name }}"
+            )
             logFullGattTable(gatt)
             snapshotGatt(gatt)
             enqueueAutoReadsAndProbes(gatt)
@@ -511,16 +537,21 @@ class AndroidBleManager(
                 }
             }
         }
-        // 2. Subscribe to Standard SIG Battery / HR notifications if present
-        gatt.services.firstOrNull { it.uuid.toString().equals("0000180f-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
-            ?.characteristics?.firstOrNull { it.uuid.toString().equals("00002a19-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
-            ?.takeIf { (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 }
-            ?.let { opQueue.addLast(GattOp.EnableNotify(it)) }
-
-        gatt.services.firstOrNull { it.uuid.toString().equals("0000180d-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
-            ?.characteristics?.firstOrNull { it.uuid.toString().equals("00002a37-0000-1000-8000-00805f9b34fb", ignoreCase = true) }
-            ?.takeIf { (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 }
-            ?.let { opQueue.addLast(GattOp.EnableNotify(it)) }
+        // 2. Subscribe to all standard Bluetooth SIG notifications/indications exposed by matching adapters
+        val svcUuids = gatt.services.map { it.uuid.toString().lowercase() }.toSet()
+        val adapterNotifyChars = protocolRegistry.matchAll(svcUuids)
+            .filter { it.id != "oudmon-qring" }
+            .flatMap { it.notificationCharacteristics(svcUuids) }
+            .toSet()
+        gatt.services.forEach { svc ->
+            svc.characteristics.forEach { ch ->
+                val chUuid = ch.uuid.toString().lowercase()
+                val supportsSub = (ch.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0
+                if (chUuid in adapterNotifyChars && supportsSub) {
+                    opQueue.addLast(GattOp.EnableNotify(ch))
+                }
+            }
+        }
 
         // 3. If the Oudmon/QRing-family command service (6e40fff0-...) is present, subscribe & send strictly read-only queries
         val cmdSvc = gatt.services.firstOrNull {
@@ -662,12 +693,17 @@ class AndroidBleManager(
                     }
                     opInFlight = true
                     mainHandler.postDelayed(opTimeoutRunnable, OP_TIMEOUT_MS)
+                    val enableValue = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                        BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    } else {
+                        BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                    }
                     val ok = runCatching {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            gatt.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                            gatt.writeDescriptor(cccd, enableValue) == android.bluetooth.BluetoothStatusCodes.SUCCESS
                         } else {
                             @Suppress("DEPRECATION")
-                            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                            cccd.value = enableValue
                             @Suppress("DEPRECATION")
                             gatt.writeDescriptor(cccd)
                         }
@@ -756,11 +792,8 @@ class AndroidBleManager(
         val hex = BluetoothSigLabels.formatBytesHex(value)
         if (status == BluetoothGatt.GATT_SUCCESS) {
             readValues[key] = value
-            if (characteristic.uuid.toString().equals("00002a19-0000-1000-8000-00805f9b34fb", ignoreCase = true) &&
-                value.isNotEmpty()
-            ) {
-                val pct = value[0].toInt() and 0xFF
-                if (pct in 0..100) _batteryReading.value = QoreBatteryReading(percent = pct, isCharging = false)
+            if (characteristic.uuid.toString().equals(StandardSigParsers.CHR_BATTERY_LEVEL, ignoreCase = true)) {
+                StandardSigParsers.parseBatteryLevel(value)?.let { _batteryReading.value = it }
             }
             val utf = BluetoothSigLabels.decodePrintableUtf8OrNull(value)
             Log.i(TAG, "READ char=${characteristic.uuid} hex=$hex utf8=${utf ?: "-"}")
@@ -784,14 +817,75 @@ class AndroidBleManager(
         val lowerUuid = uuid.lowercase()
         val hex = BluetoothSigLabels.formatBytesHex(value)
         Log.i(TAG, "RX NOTIFY char=$lowerUuid len=${value.size} hex=$hex")
+        val nowMs = System.currentTimeMillis()
         appendPacket(
             RawBlePacket(
-                timestampEpochMs = System.currentTimeMillis(),
+                timestampEpochMs = nowMs,
                 characteristicUuid = lowerUuid,
                 direction = PacketDirection.NOTIFICATION,
                 payloadHex = hex
             )
         )
+        // Route standard Bluetooth SIG profiles (HR 0x2A37, PLX SpO2 0x2A5E/0x2A5F, RSC 0x2A53, CSC 0x2A5B, Battery 0x2A19)
+        if (lowerUuid != QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID &&
+            lowerUuid != QoreCommandFrames.BIG_DATA_NOTIFY_CHAR_UUID
+        ) {
+            protocolRegistry.matchAll(activeServiceUuids)
+                .filter { it.id != "oudmon-qring" }
+                .forEach { adapter ->
+                    val events = adapter.handleNotification(lowerUuid, value, nowMs)
+                    events.forEach { evt ->
+                        when (evt) {
+                            is WearableAdapterEvent.Battery -> _batteryReading.value = evt.reading
+                            is WearableAdapterEvent.HeartRate -> {
+                                Log.i(TAG, "SIG_HR bpm=${evt.bpm} contact=${evt.sensorContact} rr=${evt.rrIntervalsMs.size} rmssd=${evt.hrvRmssdMs}")
+                                _liveTelemetry.update {
+                                    it.copy(
+                                        sourceProtocol = adapter.displayName,
+                                        lastHrBpm = evt.bpm,
+                                        lastHrEpochMs = nowMs,
+                                        sensorContact = evt.sensorContact ?: it.sensorContact,
+                                        lastHrvRmssdMs = evt.hrvRmssdMs ?: it.lastHrvRmssdMs
+                                    )
+                                }
+                            }
+                            is WearableAdapterEvent.Spo2 -> {
+                                Log.i(TAG, "SIG_SPO2 pct=${evt.percent} pr=${evt.pulseRateBpm}")
+                                _liveTelemetry.update {
+                                    it.copy(
+                                        sourceProtocol = adapter.displayName,
+                                        lastSpo2Percent = evt.percent,
+                                        lastSpo2EpochMs = nowMs,
+                                        lastHrBpm = evt.pulseRateBpm ?: it.lastHrBpm,
+                                        lastHrEpochMs = if (evt.pulseRateBpm != null) nowMs else it.lastHrEpochMs
+                                    )
+                                }
+                            }
+                            is WearableAdapterEvent.RunningMetrics -> {
+                                _liveTelemetry.update {
+                                    it.copy(
+                                        sourceProtocol = adapter.displayName,
+                                        runningSpeedMps = evt.speedMps,
+                                        runningCadenceSpm = evt.cadenceSpm,
+                                        runningStrideLengthCm = evt.strideLengthCm ?: it.runningStrideLengthCm,
+                                        runningDistanceMeters = evt.totalDistanceMeters ?: it.runningDistanceMeters,
+                                        isRunning = evt.isRunning
+                                    )
+                                }
+                            }
+                            is WearableAdapterEvent.CyclingMetrics -> {
+                                _liveTelemetry.update {
+                                    it.copy(
+                                        sourceProtocol = adapter.displayName,
+                                        cyclingCadenceRpm = evt.cadenceRpm ?: it.cyclingCadenceRpm,
+                                        cyclingWheelRevs = evt.cumulativeWheelRevs ?: it.cyclingWheelRevs
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+        }
         if (lowerUuid == QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID) {
             QoreCommandFrames.parseBatteryResponse(value)?.let { reading ->
                 _batteryReading.value = reading
@@ -1202,6 +1296,8 @@ class AndroidBleManager(
         _syncedVitals.value = QoreSyncedVitals(revision = vitalsRevision.incrementAndGet())
         _sleepSyncStatus.value = SleepSyncStatus()
         _liveSensorStatus.update { LiveSensorStatus(activeType = it.activeType) }
+        _liveTelemetry.value = LiveFitnessTelemetry()
+        protocolRegistry.resetAll()
         expectedTodayActivityCount = null
         sawFirstActivityDayResponse = false
         receivedTodayActivityCount = 0
@@ -1333,6 +1429,11 @@ class AndroidBleManager(
         waitingForSleepReply = false
         pendingBigDataSpo2Write = null
         enabledNotifyUuids.clear()
+        activeServiceUuids = emptySet()
+        _activeCapabilities.value = emptySet()
+        _activeProtocolName.value = null
+        _liveTelemetry.value = LiveFitnessTelemetry()
+        protocolRegistry.resetAll()
         _liveSensorStatus.update { it.copy(activeType = null) }
         bigDataAssembler.reset()
         hrLogAssembler.reset()

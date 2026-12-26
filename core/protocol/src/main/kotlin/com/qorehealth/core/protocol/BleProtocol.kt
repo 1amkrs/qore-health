@@ -127,6 +127,9 @@ interface BleDeviceTransport {
     val syncedActivitySlots: StateFlow<List<QoreActivitySlot>>
     val syncedVitals: StateFlow<QoreSyncedVitals>
     val sleepSyncStatus: StateFlow<SleepSyncStatus>
+    val activeCapabilities: StateFlow<Set<WearableCapability>>
+    val activeProtocolName: StateFlow<String?>
+    val liveTelemetry: StateFlow<LiveFitnessTelemetry>
     val protocolStatus: ProtocolVerificationStatus
 
     fun refreshBluetoothState()
@@ -186,7 +189,9 @@ object BluetoothSigLabels {
         "0000180d-0000-1000-8000-00805f9b34fb" to "Heart Rate (SIG)",
         "0000180f-0000-1000-8000-00805f9b34fb" to "Battery Service (SIG)",
         "00001814-0000-1000-8000-00805f9b34fb" to "Running Speed & Cadence (SIG)",
+        "00001816-0000-1000-8000-00805f9b34fb" to "Cycling Speed & Cadence (SIG)",
         "00001822-0000-1000-8000-00805f9b34fb" to "Pulse Oximeter (SIG)",
+        "00001826-0000-1000-8000-00805f9b34fb" to "Fitness Machine (SIG)",
         "6e40fff0-b5a3-f393-e0a9-e50e24dcca9e" to "Command Channel (NUS-variant)",
         "de5bf728-d711-4e47-af26-65e3012a5dc7" to "Bulk Data Channel",
         "0000fee7-0000-1000-8000-00805f9b34fb" to "Companion Legacy Stub (0xFEE7)"
@@ -200,7 +205,11 @@ object BluetoothSigLabels {
         "00002a27-0000-1000-8000-00805f9b34fb" to "Hardware Revision String",
         "00002a28-0000-1000-8000-00805f9b34fb" to "Software Revision String",
         "00002a29-0000-1000-8000-00805f9b34fb" to "Manufacturer Name String",
-        "00002a37-0000-1000-8000-00805f9b34fb" to "Heart Rate Measurement"
+        "00002a37-0000-1000-8000-00805f9b34fb" to "Heart Rate Measurement",
+        "00002a53-0000-1000-8000-00805f9b34fb" to "RSC Measurement",
+        "00002a5b-0000-1000-8000-00805f9b34fb" to "CSC Measurement",
+        "00002a5e-0000-1000-8000-00805f9b34fb" to "PLX Spot-Check Measurement",
+        "00002a5f-0000-1000-8000-00805f9b34fb" to "PLX Continuous Measurement"
     )
 
     fun serviceLabel(uuid: String): String? = serviceLabels[uuid.lowercase()]
