@@ -215,6 +215,10 @@ fun WorkoutsScreen(
     restSoundUri: String? = null,
     nutritionEnabled: Boolean = false,
     fastingStartMs: Long? = null,
+    calcHeightCm: Int = 175,
+    calcAge: Int = 26,
+    calcIsMale: Boolean = true,
+    onSaveCalcProfile: (heightCm: Int, age: Int, isMale: Boolean) -> Unit = { _, _, _ -> },
     onImportProgram: (ProgramTemplate) -> Unit = {},
     onSetActivePlaceId: (String?) -> Unit = {},
     onSavePlace: (CustomPlace) -> Unit = {},
@@ -955,6 +959,10 @@ fun WorkoutsScreen(
             activePlace = activePlace,
             bodyMeasures = bodyMeasures,
             gymSessions = gymSessions,
+            savedHeightCm = calcHeightCm,
+            savedAge = calcAge,
+            savedIsMale = calcIsMale,
+            onSaveProfile = onSaveCalcProfile,
             onDismiss = { activeTool = null }
         )
         WorkoutToolDest.PLACES -> CustomPlacesModal(

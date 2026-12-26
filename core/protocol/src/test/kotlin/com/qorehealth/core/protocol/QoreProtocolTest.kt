@@ -417,5 +417,16 @@ class QoreProtocolTest {
         assertEquals(1, parsedPadded[0].daysAgo)
         assertEquals(1380, parsedPadded[0].sleepStartMin)
         assertEquals(2, parsedPadded[0].stages.size)
+
+        // Real empty BC 3E nap reply (`bc3e0100bf4000`) & 0x73 device event
+        val napFrame = QoreCommandFrames.parseBigDataFrame(QoreCommandFrames.hexToBytesOrNull("bc3e0100bf4000")!!)!!
+        assertEquals(QoreCommandFrames.BIG_DATA_ID_NAP, napFrame.dataId)
+        assertTrue(napFrame.crcValid)
+        assertTrue(QoreCommandFrames.parseSleepBigDataPayload(napFrame.payload).isEmpty())
+
+        val evtFrame = QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_DEVICE_EVENT, byteArrayOf(0x2C, 0x01))
+        val parsedEvt = QoreCommandFrames.parseDeviceEvent(evtFrame)
+        assertEquals(0x2C, parsedEvt?.eventCode)
+        assertEquals(0x01, parsedEvt?.value)
     }
 }

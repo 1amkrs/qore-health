@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: QoreViewModel by viewModel()
     private val openWorkoutSignal = mutableIntStateOf(0)
     private val openGymSignal = mutableIntStateOf(0)
+    private val openDeviceSignal = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,7 +26,8 @@ class MainActivity : ComponentActivity() {
             QoreAppRoot(
                 viewModel = viewModel,
                 openWorkoutSignal = openWorkoutSignal.intValue,
-                openGymSignal = openGymSignal.intValue
+                openGymSignal = openGymSignal.intValue,
+                openDeviceSignal = openDeviceSignal.intValue
             )
         }
     }
@@ -42,5 +44,12 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(RestTimerReceiver.EXTRA_OPEN_GYM, false) == true) {
             openGymSignal.intValue += 1
         }
+        if (intent?.getStringExtra(EXTRA_OPEN_TAB) == "device") {
+            openDeviceSignal.intValue += 1
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "qore_open_tab"
     }
 }

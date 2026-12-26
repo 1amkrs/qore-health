@@ -93,6 +93,35 @@ object HealthMath {
     }
 
     /**
+     * Estimates daily resting heart rate from real samples:
+     * - Prefers the median of >= 3 samples falling inside [sleepSession] when available.
+     * - Falls back to the mean of the lowest 20% (min 2 samples) when >= 6 valid day samples exist.
+     * Returns `null` when insufficient readings exist so resting HR is never guessed.
+     */
+    fun estimateRestingHeartRate(
+        samples: List<HeartRateSample>,
+        sleepSession: SleepSession? = null
+    ): Int? {
+        val valid = samples.filter { it.bpm in 30..220 }
+        if (valid.isEmpty()) return null
+        if (sleepSession != null) {
+            val sleepBpms = valid
+                .filter { it.timestampEpochMs in sleepSession.startEpochMs..sleepSession.endEpochMs }
+                .map { it.bpm }
+                .sorted()
+            if (sleepBpms.size >= 3) {
+                val mid = sleepBpms.size / 2
+                return if (sleepBpms.size % 2 == 1) sleepBpms[mid]
+                else ((sleepBpms[mid - 1] + sleepBpms[mid]) / 2.0).roundToInt()
+            }
+        }
+        if (valid.size < 6) return null
+        val sorted = valid.map { it.bpm }.sorted()
+        val takeCount = (sorted.size * 0.20).roundToInt().coerceIn(2, sorted.size)
+        return sorted.take(takeCount).average().roundToInt()
+    }
+
+    /**
      * Denominator for sleep stage breakdown bars: total recorded time in bed
      * (`deep + light + rem + awake`) when stage durations are present, so stage
      * percentages never exceed 100%.

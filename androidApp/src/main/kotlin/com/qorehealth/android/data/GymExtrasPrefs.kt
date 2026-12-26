@@ -41,6 +41,28 @@ class GymExtrasPrefs(context: Context) {
     private val _autoVitalsEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_VITALS, true))
     val autoVitalsEnabled: StateFlow<Boolean> = _autoVitalsEnabled.asStateFlow()
 
+    private val _calcHeightCm = MutableStateFlow(prefs.getInt(KEY_CALC_HEIGHT_CM, 175).coerceIn(100, 250))
+    val calcHeightCm: StateFlow<Int> = _calcHeightCm.asStateFlow()
+
+    private val _calcAge = MutableStateFlow(prefs.getInt(KEY_CALC_AGE, 26).coerceIn(12, 110))
+    val calcAge: StateFlow<Int> = _calcAge.asStateFlow()
+
+    private val _calcIsMale = MutableStateFlow(prefs.getBoolean(KEY_CALC_IS_MALE, true))
+    val calcIsMale: StateFlow<Boolean> = _calcIsMale.asStateFlow()
+
+    fun setCalcProfile(heightCm: Int, age: Int, isMale: Boolean) {
+        val h = heightCm.coerceIn(100, 250)
+        val a = age.coerceIn(12, 110)
+        prefs.edit()
+            .putInt(KEY_CALC_HEIGHT_CM, h)
+            .putInt(KEY_CALC_AGE, a)
+            .putBoolean(KEY_CALC_IS_MALE, isMale)
+            .apply()
+        _calcHeightCm.value = h
+        _calcAge.value = a
+        _calcIsMale.value = isMale
+    }
+
     fun setAutoVitalsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_VITALS, enabled).apply()
         _autoVitalsEnabled.value = enabled
@@ -119,5 +141,8 @@ class GymExtrasPrefs(context: Context) {
         private const val KEY_SEEN_AWARDS = "seen_award_ids"
         private const val KEY_AUTO_VITALS = "auto_vitals_enabled"
         private const val KEY_LAST_AUTO_VITALS = "last_auto_vitals_check_ms"
+        private const val KEY_CALC_HEIGHT_CM = "calc_height_cm"
+        private const val KEY_CALC_AGE = "calc_age"
+        private const val KEY_CALC_IS_MALE = "calc_is_male"
     }
 }

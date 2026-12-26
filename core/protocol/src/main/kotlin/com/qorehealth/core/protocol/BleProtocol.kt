@@ -334,6 +334,12 @@ data class SleepSyncStatus(
 )
 
 @Serializable
+data class QoreDeviceEvent(
+    val eventCode: Int,
+    val value: Int
+)
+
+@Serializable
 data class QoreTodayTotal(
     val steps: Int,
     val caloriesCal: Int,
@@ -572,6 +578,17 @@ object QoreCommandFrames {
     const val BIG_DATA_MAGIC: Int = 0xBC
     const val BIG_DATA_ID_SLEEP: Int = 0x27
     const val BIG_DATA_ID_SPO2: Int = 0x2A
+    const val BIG_DATA_ID_NAP: Int = 0x3E
+
+    /** Verified unsolicited band event prefix `0x73` (e.g. `0x01`, `0x2C` seen in live snoop). */
+    fun parseDeviceEvent(frame: ByteArray): QoreDeviceEvent? {
+        if (!verifyFrame16(frame)) return null
+        if ((frame[0].toInt() and 0xFF) != CMD_DEVICE_EVENT) return null
+        return QoreDeviceEvent(
+            eventCode = frame[1].toInt() and 0xFF,
+            value = frame[2].toInt() and 0xFF
+        )
+    }
 
     fun buildBigDataRequest(dataId: Int): ByteArray = byteArrayOf(
         BIG_DATA_MAGIC.toByte(),

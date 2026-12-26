@@ -289,6 +289,10 @@ fun CalculatorsModal(
     activePlace: CustomPlace?,
     bodyMeasures: List<BodyMeasureEntry> = emptyList(),
     gymSessions: List<GymSessionRecord> = emptyList(),
+    savedHeightCm: Int = 175,
+    savedAge: Int = 26,
+    savedIsMale: Boolean = true,
+    onSaveProfile: (heightCm: Int, age: Int, isMale: Boolean) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit
 ) {
     val colors = QoreTheme.colors
@@ -336,11 +340,11 @@ fun CalculatorsModal(
         mutableStateOf(autoFill.bestSetReps?.toString() ?: "8")
     }
     var barStr by remember { mutableStateOf(GymMath.formatWeight(activePlace?.barWeightKg ?: unit.barDefault)) }
-    var heightStr by remember { mutableStateOf("175") }
+    var heightStr by remember(savedHeightCm) { mutableStateOf(savedHeightCm.toString()) }
     var bwStr by remember(autoFill.weightKg) {
         mutableStateOf(autoFill.weightKg?.let { GymMath.formatWeight(it) } ?: "75")
     }
-    var ageStr by remember { mutableStateOf("26") }
+    var ageStr by remember(savedAge) { mutableStateOf(savedAge.toString()) }
     var waistStr by remember(autoFill.waistCm) {
         mutableStateOf(autoFill.waistCm?.let { GymMath.formatWeight(it) } ?: "82")
     }
@@ -357,7 +361,13 @@ fun CalculatorsModal(
         mutableStateOf(autoFill.sbdTotalKg?.let { GymMath.formatWeight(it) } ?: "400")
     }
     var trainMinStr by remember { mutableStateOf("60") }
-    var isMale by remember { mutableStateOf(true) }
+    var isMale by remember(savedIsMale) { mutableStateOf(savedIsMale) }
+
+    fun persistProfile(hText: String = heightStr, aText: String = ageStr, male: Boolean = isMale) {
+        val hVal = hText.toDoubleOrNull()?.toInt() ?: savedHeightCm
+        val aVal = aText.toIntOrNull() ?: savedAge
+        onSaveProfile(hVal, aVal, male)
+    }
 
     QoreModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -472,13 +482,13 @@ fun CalculatorsModal(
                 }
                 4 -> { // BMI
                     CalcField("Weight (kg)", bwStr) { bwStr = it }
-                    CalcField("Height (cm)", heightStr) { heightStr = it }
+                    CalcField("Height (cm)", heightStr) { heightStr = it; persistProfile(hText = it) }
                     val (bmiVal, band) = GymCalculators.bmi(bw, h)
                     CalcResultCard("BMI", String.format(Locale.US, "%.1f", bmiVal), band, colors.cardTintedMint, colors.onCardMint)
                 }
                 5 -> { // Body fat
-                    SexToggleRow(isMale) { isMale = it }
-                    CalcField("Height (cm)", heightStr) { heightStr = it }
+                    SexToggleRow(isMale) { isMale = it; persistProfile(male = it) }
+                    CalcField("Height (cm)", heightStr) { heightStr = it; persistProfile(hText = it) }
                     CalcField("Waist (cm)", waistStr) { waistStr = it }
                     CalcField("Neck (cm)", neckStr) { neckStr = it }
                     if (!isMale) CalcField("Hip (cm)", hipStr) { hipStr = it }
@@ -486,10 +496,10 @@ fun CalculatorsModal(
                     CalcResultCard("U.S. Navy Body Fat", bf?.let { String.format(Locale.US, "%.1f%%", it) } ?: "–", "Wellness estimate only", colors.cardTintedAmber, colors.onCardAmber)
                 }
                 6 -> { // TDEE
-                    SexToggleRow(isMale) { isMale = it }
+                    SexToggleRow(isMale) { isMale = it; persistProfile(male = it) }
                     CalcField("Weight (kg)", bwStr) { bwStr = it }
-                    CalcField("Height (cm)", heightStr) { heightStr = it }
-                    CalcField("Age", ageStr) { ageStr = it }
+                    CalcField("Height (cm)", heightStr) { heightStr = it; persistProfile(hText = it) }
+                    CalcField("Age", ageStr) { ageStr = it; persistProfile(aText = it) }
                     val res = GymCalculators.tdee(isMale, bw, h, ageStr.toIntOrNull() ?: 26)
                     QoreCard(modifier = Modifier.fillMaxWidth(), containerColor = colors.cardTintedLavender, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                         Text("Maintenance: ${res.maintenanceKcal} kcal", style = MaterialTheme.typography.titleLarge, color = colors.onCardLavender)
@@ -497,14 +507,14 @@ fun CalculatorsModal(
                     }
                 }
                 7 -> { // DOTS
-                    SexToggleRow(isMale) { isMale = it }
+                    SexToggleRow(isMale) { isMale = it; persistProfile(male = it) }
                     CalcField("Bodyweight (kg)", bwStr) { bwStr = it }
                     CalcField("S/B/D Total (kg)", totalStr) { totalStr = it }
                     val sc = GymCalculators.dotsScore(isMale, bw, totalStr.toDoubleOrNull() ?: 0.0)
                     CalcResultCard("DOTS Score", String.format(Locale.US, "%.1f", sc), "Powerlifting relative strength", colors.cardTintedSky, colors.onCardSky)
                 }
                 8 -> { // Wilks
-                    SexToggleRow(isMale) { isMale = it }
+                    SexToggleRow(isMale) { isMale = it; persistProfile(male = it) }
                     CalcField("Bodyweight (kg)", bwStr) { bwStr = it }
                     CalcField("S/B/D Total (kg)", totalStr) { totalStr = it }
                     val sc = GymCalculators.wilksScore(isMale, bw, totalStr.toDoubleOrNull() ?: 0.0)
@@ -512,7 +522,7 @@ fun CalculatorsModal(
                 }
                 9 -> { // FFMI
                     CalcField("Weight (kg)", bwStr) { bwStr = it }
-                    CalcField("Height (cm)", heightStr) { heightStr = it }
+                    CalcField("Height (cm)", heightStr) { heightStr = it; persistProfile(hText = it) }
                     CalcField("Body fat (%)", bfStr) { bfStr = it }
                     val (raw, norm) = GymCalculators.ffmi(bw, h, bfStr.toDoubleOrNull() ?: 16.0)
                     CalcResultCard("FFMI", String.format(Locale.US, "%.1f", raw), String.format(Locale.US, "Height-normalized: %.1f", norm), colors.cardTintedMint, colors.onCardMint)

@@ -190,4 +190,29 @@ class HealthMathTest {
         )
         assertEquals(0L, unstarted)
     }
+
+    @Test
+    fun estimateRestingHeartRateUsesSleepWindowOrLowestQuietSamples() {
+        val sleep = SleepSession(
+            id = "s1", date = LocalDate(2026, 12, 26),
+            startEpochMs = 1000L, endEpochMs = 5000L, timeZoneId = "UTC",
+            totalDurationMinutes = 420, source = DataSource.DEVICE_BLE
+        )
+        val samples = listOf(
+            HeartRateSample("1", 1500L, "UTC", 56, DataSource.DEVICE_BLE),
+            HeartRateSample("2", 2500L, "UTC", 58, DataSource.DEVICE_BLE),
+            HeartRateSample("3", 3500L, "UTC", 60, DataSource.DEVICE_BLE),
+            HeartRateSample("4", 9000L, "UTC", 110, DataSource.DEVICE_BLE)
+        )
+        assertEquals(58, HealthMath.estimateRestingHeartRate(samples, sleepSession = sleep))
+
+        // Without sleep window, >= 6 samples uses lowest 20% (min 2 samples)
+        val dayOnly = listOf(58, 60, 72, 78, 84, 92, 105, 118, 122, 130).mapIndexed { i, bpm ->
+            HeartRateSample("d$i", (i + 1) * 60_000L, "UTC", bpm, DataSource.DEVICE_BLE)
+        }
+        assertEquals(59, HealthMath.estimateRestingHeartRate(dayOnly, sleepSession = null))
+
+        // Too few samples without sleep window returns null
+        assertEquals(null, HealthMath.estimateRestingHeartRate(dayOnly.take(4), sleepSession = null))
+    }
 }

@@ -240,6 +240,9 @@ class QoreViewModel(
     val nutritionEnabled: StateFlow<Boolean> = gymExtrasPrefs.nutritionEnabled
     val fastingStartMs: StateFlow<Long?> = gymExtrasPrefs.fastingStartMs
     val autoVitalsEnabled: StateFlow<Boolean> = gymExtrasPrefs.autoVitalsEnabled
+    val calcHeightCm: StateFlow<Int> = gymExtrasPrefs.calcHeightCm
+    val calcAge: StateFlow<Int> = gymExtrasPrefs.calcAge
+    val calcIsMale: StateFlow<Boolean> = gymExtrasPrefs.calcIsMale
     val liveSensorStatus: StateFlow<LiveSensorStatus> = bleTransport.liveSensorStatus
     private var lastPersistedHrEpochMs: Long = 0L
     private var lastPersistedSpo2EpochMs: Long = 0L
@@ -686,6 +689,7 @@ class QoreViewModel(
         viewModelScope.launch {
             bleTransport.batteryReading.collect { reading ->
                 if (reading == null) return@collect
+                QoreWidgetProvider.refreshAll(appContext)
                 val addr = bleTransport.connectedDevice.value?.address
                     ?: prefsRepo.pairedDevice.first()?.address
                     ?: return@collect
@@ -800,8 +804,11 @@ class QoreViewModel(
 
                     val daySamples = healthRepo.observeHeartRateSamples(targetDate, includeDemo = false).first()
                     val existing = healthRepo.observeVitalsForDate(targetDate, includeDemo = false).first()
+                    val sleepSession = healthRepo.observeSleepForDate(targetDate, includeDemo = false).first()
                     val avgHr = daySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
                         ?: existing?.avgHeartRateBpm
+                    val restingHr = HealthMath.estimateRestingHeartRate(daySamples, sleepSession)
+                        ?: existing?.restingHeartRateBpm
                     val minHr = daySamples.minOfOrNull { it.bpm } ?: existing?.minHeartRateBpm
                     val maxHr = daySamples.maxOfOrNull { it.bpm } ?: existing?.maxHeartRateBpm
                     val avgHrv = dayVitals.hrvByHalfHourSlot.values.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
@@ -811,7 +818,7 @@ class QoreViewModel(
                     val avgSpo2 = dayVitals.spo2ValuesPercent.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
                         ?: existing?.spo2Percent
 
-                    if (avgHr != null || avgHrv != null || latestStress != null || avgSpo2 != null) {
+                    if (avgHr != null || restingHr != null || avgHrv != null || latestStress != null || avgSpo2 != null) {
                         healthRepo.upsertVitals(
                             VitalsSummary(
                                 id = existing?.id ?: "ble-vitals-$targetDate",
@@ -819,7 +826,7 @@ class QoreViewModel(
                                 timeZoneId = tz.id,
                                 date = targetDate,
                                 avgHeartRateBpm = avgHr,
-                                restingHeartRateBpm = existing?.restingHeartRateBpm,
+                                restingHeartRateBpm = restingHr,
                                 minHeartRateBpm = minHr,
                                 maxHeartRateBpm = maxHr,
                                 hrvMs = avgHrv,
@@ -953,23 +960,29 @@ class QoreViewModel(
                     } else {
                         midnightZdt.plusMinutes(endMin.toLong()).toInstant().toEpochMilli()
                     }
-                    healthRepo.upsertSleep(
-                        SleepSession(
-                            id = "ble-sleep-$nightDate",
-                            date = nightDate,
-                            startEpochMs = startEpochMs,
-                            endEpochMs = endEpochMs,
-                            timeZoneId = tzId,
-                            totalDurationMinutes = totalDurationMinutes,
-                            deepMinutes = deepSum.takeIf { it > 0 },
-                            lightMinutes = lightSum.takeIf { it > 0 },
-                            remMinutes = remSum.takeIf { it > 0 },
-                            awakeMinutes = awakeSum.takeIf { it > 0 },
-                            sleepScore = null,
-                            stages = segments,
-                            source = DataSource.DEVICE_BLE
-                        )
+                    val savedSleep = SleepSession(
+                        id = "ble-sleep-$nightDate",
+                        date = nightDate,
+                        startEpochMs = startEpochMs,
+                        endEpochMs = endEpochMs,
+                        timeZoneId = tzId,
+                        totalDurationMinutes = totalDurationMinutes,
+                        deepMinutes = deepSum.takeIf { it > 0 },
+                        lightMinutes = lightSum.takeIf { it > 0 },
+                        remMinutes = remSum.takeIf { it > 0 },
+                        awakeMinutes = awakeSum.takeIf { it > 0 },
+                        sleepScore = null,
+                        stages = segments,
+                        source = DataSource.DEVICE_BLE
                     )
+                    healthRepo.upsertSleep(savedSleep)
+                    // Recompute resting HR using the real sleep window once overnight samples are present
+                    val dayHr = healthRepo.observeHeartRateSamples(nightDate, includeDemo = false).first()
+                    val rhr = HealthMath.estimateRestingHeartRate(dayHr, savedSleep)
+                    val existingVitals = healthRepo.observeVitalsForDate(nightDate, includeDemo = false).first()
+                    if (rhr != null && existingVitals != null) {
+                        healthRepo.upsertVitals(existingVitals.copy(restingHeartRateBpm = rhr))
+                    }
                     savedCount++
                 }
                 if (savedCount > 0) {
@@ -1467,6 +1480,7 @@ class QoreViewModel(
     fun setActivePlaceId(id: String?) = gymExtrasPrefs.setActivePlaceId(id)
     fun setNutritionEnabled(enabled: Boolean) = gymExtrasPrefs.setNutritionEnabled(enabled)
     fun setFastingStartMs(epochMs: Long?) = gymExtrasPrefs.setFastingStartMs(epochMs)
+    fun setCalcProfile(heightCm: Int, age: Int, isMale: Boolean) = gymExtrasPrefs.setCalcProfile(heightCm, age, isMale)
 
     fun importProgramTemplate(template: ProgramTemplate) {
         viewModelScope.launch {

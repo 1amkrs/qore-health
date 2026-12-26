@@ -796,6 +796,9 @@ class AndroidBleManager(
             QoreCommandFrames.parseBatteryResponse(value)?.let { reading ->
                 _batteryReading.value = reading
             }
+            QoreCommandFrames.parseDeviceEvent(value)?.let { evt ->
+                Log.i(TAG, "DEVICE_EVENT code=0x%02x val=0x%02x".format(evt.eventCode, evt.value))
+            }
             QoreCommandFrames.parseTodayTotal(value)?.let { tot ->
                 latestTodayTotal = tot
                 Log.i(TAG, "TOTAL steps=${tot.steps} dist=${tot.distanceMeters}m cal=${tot.caloriesCal}")
@@ -955,6 +958,19 @@ class AndroidBleManager(
                         waitingForSleepReply = false
                         mainHandler.removeCallbacks(sleepSpo2FallbackRunnable)
                         dispatchPendingSpo2BigData()
+                    }
+                } else if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_NAP) {
+                    if (frame.crcValid) {
+                        val parsedNaps = QoreCommandFrames.parseSleepBigDataPayload(frame.payload)
+                        Log.i(TAG, "NAP_LOG date=$syncDateIso parsed=${parsedNaps.size} len=${frame.dataLen}")
+                        parsedNaps.forEach { n ->
+                            Log.i(
+                                TAG,
+                                "  NAP daysAgo=${n.daysAgo} startMin=${n.sleepStartMin} endMin=${n.sleepEndMin} stages=${n.stages.joinToString { "${it.stage}:${it.durationMinutes}m" }}"
+                            )
+                        }
+                    } else {
+                        Log.w(TAG, "Discarding BC 3E nap frame with invalid CRC")
                     }
                 } else if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SPO2) {
                     if (frame.crcValid) {

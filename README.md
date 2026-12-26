@@ -48,13 +48,16 @@
   <img src="docs/screenshots/gym-session-rest-dark.png" alt="Live strength session with wavy rest timer" width="30%" />
 </p>
 
-<sub><em>Captured directly from the v0.6.0 Android build on Pixel 10 Pro (dark theme).</em></sub>
+<sub><em>Screenshots from the v0.6.0 dark build; fresh v0.7.5 device captures pending next USB session.</em></sub>
 
 ---
 
 ## Features
 
-### Standalone Workouts Hub (`v0.6.0`)
+### Standalone Workouts Hub (`v0.7.5`)
+- **Discoverable Workout Tools Hub**: High-contrast `Tools` button, one-tap horizontal `Tools` carousel on `Train` with live counts, direct `Programs` pill on `Routines`, and a categorized 4-section Tools sheet (`Training`, `Body & Mind`, `Progress & Access`, `Data & Setup`).
+- **14 Program Templates, 12 Calculators & Extras**: Smart auto-fill from real logged measurements and best working sets, saved Height/Age/Sex profile, custom Gym Places with plate inventory, HIIT/EMOM Circuits, Recovery protocols, Body measurements, Progress Photos, Journal, Gym Pass (QR/barcode), Nutrition (Beta), and ZIP/CSV Backup & Importers.
+- **3D Extruded Achievement Medals**: Interactive 360-degree spin medals with watertight milled scalloped rim, specular lighting, raised emboss parallax, and matching 1080x1080 PNG share cards.
 - **932 offline exercises**: Bundles public-domain `yuhonas/free-exercise-db` (Unlicense, credited in [CREDITS.md](CREDITS.md)) merged with enriched starter templates, complete with multi-step form instructions, muscle groups, equipment types, difficulty levels (`Beginner`, `Intermediate`, `Expert`), search, favourites, and custom exercise creation.
 - **Interactive Muscle Map (`Select` & `Trained 7d`)**: Original geometric Compose front/back body map for building balanced muscle-focus sessions or viewing completed working-set heat load from the last 7 days.
 - **Live Strength Session (`GymSessionScreen`)**: Monotonic timer, exercise strip, same-muscle Swap modal, `kg`/`lb` toggle (canonical `kg` storage), tap-to-type numeric entry, visual per-side barbell **Plate Calculator**, **6 set types** (`Working`, `Warm-up`, `Drop`, `Failure`, `Rest-Pause`, `Cluster`), optional **RPE** cycling (`6`..`10`), **Superset pairing**, and live Epley 1RM PR detection.
@@ -69,10 +72,10 @@
 - **One-time tutorial toasts & 4-page onboarding**: Concise, dismissible M3 Expressive first-visit tips across all core screens (reset when replaying onboarding).
 
 ### Daily Health, Widgets & Sync
-- **Home, Activity, Sleep & Heart Health**: Step centerpiece with wavy progress ring, 2-hour step buckets, bottom-left `+` FAB on Activity for manual workouts/steps (`DataSource.MANUAL`), real sleep stage breakdowns (only when reported), heart rate/HRV/SpO2/stress summaries (wellness info only, never medical diagnoses), and grace-day streaks with personal bests.
-- **On-Device Google Health Connect Sync**: `Mutex`-serialized atomic DB swaps, source app picker with real Android labels, **Auto / Active / Total** calories mode, `7d`/`14d`/`30d` window, automatic unit guards (`kcal`/`cal`, `km`/`m`, SpO2, HRV), merged sleep stages, and 1-minute HR downsampling.
-- **Home Screen Widget & Optional Daily Reminders**: Native 4x2 M3 Expressive widget with Android 12+ dynamic colours, plus optional off-by-default morning sleep and evening step check-ins via `WorkManager`.
-- **Universal BLE & Inbuilt APK Updater**: Real Android BLE scanning and GATT inspection (`0x2A19` / `0x2A26`, brand-neutral before connect), plus direct in-app GitHub Releases APK downloads and native install.
+- **Home, Activity, Sleep & Heart Health**: Step centerpiece with wavy progress ring, interactive tap/drag chart scrubbers across Activity, Sleep, and Heart Health, 4-metric vitals trends (`HR`, `SpO2`, `HRV`, `Stress`), real resting HR estimation from sleep-window/quiet samples, manual workout and step logging (`DataSource.MANUAL`), real sleep stage breakdowns (only when reported), and grace-day streaks with personal bests.
+- **Direct Pebble Qore BLE Sync (Offline-First)**: Auto-reconnects paired bands, syncs 7-day activity (`0x43`/`0x48`), 7-day HR (`0x15`), 7-day stress (`0x37`), 7-day HRV (`0x39`), SpO2 (`BC 2A`), sleep stages (`BC 27`), naps (`BC 3E`), live HR/SpO2 checks (`0x69`/`0x6A`), and `0x73` band events. Clean consumer-friendly Device screen with a pulsing radar `Find Devices` sheet, tiered low battery alerts, and real periodic `Auto Sync` (`WorkManager`).
+- **Home Screen Widget & Optional Daily Reminders**: Native 4x2 M3 Expressive widget with Android 12+ dynamic colours, live device battery badge (taps straight to Device), and optional off-by-default morning sleep and evening step check-ins.
+- **Inbuilt APK Updater**: Direct in-app GitHub Releases downloads and native install.
 
 ---
 
@@ -93,13 +96,13 @@ qore-health/
 │   ├── protocol/     # Pure Kotlin BLE transport interface, raw GATT capture & decoder + unit tests
 │   └── data/         # SQLDelight schema (v3 migrations), offline-first repos, CSV/JSON export + unit tests
 ├── androidApp/       # Jetpack Compose Material 3 Expressive Android app
-│   ├── assets/       # 897-exercise public-domain JSON library (loaded offline)
-│   ├── ble/          # Real BluetoothLeScanner & BluetoothGatt inspector
-│   ├── data/         # Health Connect sync bridge, WorkManager reminders, inbuilt updater, prefs
+│   ├── assets/       # Offline exercise JSON library + 473 CC BY-SA 4.0 drawings
+│   ├── ble/          # Real Android BLE transport & Pebble Qore read-only sync
+│   ├── data/         # WorkManager Auto Sync & reminders, inbuilt updater, backups, prefs
 │   ├── di/           # Koin dependency injection
-│   ├── widget/       # Native 4x2 RemoteViews home screen widget
+│   ├── widget/       # Native 4x2 RemoteViews home screen widget (steps, HR, sleep, battery)
 │   ├── workout/      # LiveWorkoutController, LiveGymController, WorkoutTrackingService, RestTimerReceiver
-│   └── ui/           # Roboto Flex theme, M3E components, MuscleMapCanvas, StrengthCurveCanvas, screens
+│   └── ui/           # Roboto Flex theme, M3E components, Medal3D, MuscleMapCanvas, screens
 ├── docs/
 │   ├── assets/       # README banner
 │   ├── screenshots/  # Live v0.6.0 screenshots
@@ -112,7 +115,7 @@ qore-health/
 ## Building From Source
 
 ```powershell
-# Run core unit tests (33 tests) and assemble debug APK
+# Run core unit tests (42 tests) and assemble debug APK
 .\gradlew.bat :core:domain:test :core:protocol:test :core:data:test :androidApp:assembleDebug
 ```
 

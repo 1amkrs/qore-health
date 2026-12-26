@@ -118,7 +118,8 @@ private const val ROUTE_GYM_SESSION = "gym_session"
 fun QoreAppRoot(
     viewModel: QoreViewModel,
     openWorkoutSignal: Int = 0,
-    openGymSignal: Int = 0
+    openGymSignal: Int = 0,
+    openDeviceSignal: Int = 0
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val liveWorkout by viewModel.liveWorkout.collectAsStateWithLifecycle()
@@ -152,6 +153,9 @@ fun QoreAppRoot(
     val fastingStartMs by viewModel.fastingStartMs.collectAsStateWithLifecycle()
     val liveSensorStatus by viewModel.liveSensorStatus.collectAsStateWithLifecycle()
     val autoVitalsEnabled by viewModel.autoVitalsEnabled.collectAsStateWithLifecycle()
+    val calcHeightCm by viewModel.calcHeightCm.collectAsStateWithLifecycle()
+    val calcAge by viewModel.calcAge.collectAsStateWithLifecycle()
+    val calcIsMale by viewModel.calcIsMale.collectAsStateWithLifecycle()
     val pendingCelebrationMedals by viewModel.pendingCelebrationMedals.collectAsStateWithLifecycle()
     val lowBatteryPrompt by viewModel.lowBatteryPrompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -201,6 +205,16 @@ fun QoreAppRoot(
     LaunchedEffect(state.onboardingCompleted, openGymSignal) {
         if (state.onboardingCompleted && openGymSignal > 0 && liveGym.isActive) {
             navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
+        }
+    }
+
+    LaunchedEffect(state.onboardingCompleted, openDeviceSignal) {
+        if (state.onboardingCompleted && openDeviceSignal > 0) {
+            navController.navigate(QoreDestination.DEVICE.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
         }
     }
 
@@ -387,6 +401,10 @@ fun QoreAppRoot(
                                     restSoundUri = restSoundUri,
                                     nutritionEnabled = nutritionEnabled,
                                     fastingStartMs = fastingStartMs,
+                                    calcHeightCm = calcHeightCm,
+                                    calcAge = calcAge,
+                                    calcIsMale = calcIsMale,
+                                    onSaveCalcProfile = viewModel::setCalcProfile,
                                     onImportProgram = viewModel::importProgramTemplate,
                                     onSetActivePlaceId = viewModel::setActivePlaceId,
                                     onSavePlace = viewModel::saveCustomPlace,
@@ -515,7 +533,6 @@ fun QoreAppRoot(
                                     onCheckSpo2 = viewModel::startManualSpo2Check,
                                     onStopLiveCheck = viewModel::stopManualVitalCheck,
                                     onToggleAutoVitals = viewModel::setAutoVitalsEnabled,
-                                    onExportGattJson = viewModel::exportGattDumpJson,
                                     onClearBleError = viewModel::clearBleError,
                                     onShowError = viewModel::notifyError
                                 )
