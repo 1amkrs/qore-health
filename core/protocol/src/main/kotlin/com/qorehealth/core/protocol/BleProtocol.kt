@@ -117,6 +117,7 @@ interface BleDeviceTransport {
     val lastError: StateFlow<BleError?>
     val isBluetoothEnabled: StateFlow<Boolean>
     val liveSensorStatus: StateFlow<LiveSensorStatus>
+    val batteryReading: StateFlow<QoreBatteryReading?>
     val syncedActivitySlots: StateFlow<List<QoreActivitySlot>>
     val syncedVitals: StateFlow<QoreSyncedVitals>
     val sleepSyncStatus: StateFlow<SleepSyncStatus>
@@ -130,6 +131,7 @@ interface BleDeviceTransport {
     fun readStandardInfoIfPresent()
     fun startLiveCheck(type: RealTimeReadingType)
     fun stopLiveCheck()
+    fun clearSyncedCaches()
     fun clearError()
     fun exportLatestGattJson(): String?
 }
@@ -308,11 +310,13 @@ data class QoreTodayTotal(
 
 @Serializable
 data class QoreSyncedVitals(
+    val revision: Long = 0L,
+    val dateIso: String? = null,
     val updatedAtEpochMs: Long? = null,
     val hrSamplesByMinuteSlot: Map<Int, Int> = emptyMap(), // 0..287 (5-min intervals from local midnight)
     val stressByHalfHourSlot: Map<Int, Int> = emptyMap(), // 0..47 (30-min intervals)
     val hrvByHalfHourSlot: Map<Int, Int> = emptyMap(),    // 0..47 (30-min intervals, ms)
-    val spo2ValuesPercent: List<Int> = emptyList()        // valid 70..100 readings from BC 2A
+    val spo2ValuesPercent: List<Int> = emptyList()        // valid 70..100 readings from single-day BC 2A block
 )
 
 /**
@@ -345,6 +349,7 @@ class QoreHeartRateLogAssembler {
             return null
         }
         if (pktIdx == 0x01) {
+            if (expectedPackets <= 0) return null
             // Verified firmware quirk on PBL Qore_4A07: yesterday's pkt 0x01 checksummed bytes[0..5] only.
             val fullValid = QoreCommandFrames.verifyFrame16(frame)
             val tsOnlyValid = (frame.take(6).sumOf { it.toInt() and 0xFF } and 0xFF) == (frame[15].toInt() and 0xFF)
@@ -355,6 +360,7 @@ class QoreHeartRateLogAssembler {
             }
             return null
         }
+        if (expectedPackets <= 0 || pktIdx >= expectedPackets) return null
         if (!QoreCommandFrames.verifyFrame16(frame)) return null
         val base = 9 + (pktIdx - 2) * 13
         for (i in 0 until 13) {
@@ -363,7 +369,7 @@ class QoreHeartRateLogAssembler {
             val bpm = frame[2 + i].toInt() and 0xFF
             if (bpm in 30..240) samples[slot] = bpm
         }
-        return if (expectedPackets > 0 && pktIdx >= expectedPackets - 1) {
+        return if (pktIdx == expectedPackets - 1) {
             samples.toMap()
         } else {
             null
@@ -401,12 +407,14 @@ class QoreHalfHourSeriesAssembler(private val commandId: Int) {
             return null
         }
         if (pktIdx == 0x01) {
+            if (expectedPackets <= 0) return null
             for (i in 0 until 12) {
                 val v = frame[3 + i].toInt() and 0xFF
                 if (v > 0) values[i] = v
             }
             return null
         }
+        if (expectedPackets <= 0 || pktIdx >= expectedPackets) return null
         val base = 12 + (pktIdx - 2) * 13
         for (i in 0 until 13) {
             val slot = base + i
@@ -414,7 +422,7 @@ class QoreHalfHourSeriesAssembler(private val commandId: Int) {
             val v = frame[2 + i].toInt() and 0xFF
             if (v > 0) values[slot] = v
         }
-        return if (expectedPackets > 0 && pktIdx >= expectedPackets - 1) {
+        return if (pktIdx == expectedPackets - 1) {
             values.toMap()
         } else {
             null
@@ -561,10 +569,19 @@ object QoreCommandFrames {
         return QoreTodayTotal(steps = steps, caloriesCal = cal, distanceMeters = dist)
     }
 
-    /** Extracts valid SpO2% values (70..100) from a verified `0xBC 0x2A` Big Data payload. */
+    /**
+     * Extracts valid SpO2% values (70..100) from the single today (`dayOffset == 0`) 96-byte block
+     * inside a verified `0xBC 0x2A` Big Data payload, preventing multi-day contamination.
+     */
     fun parseSpo2BigDataPayload(payload: ByteArray): List<Int> {
         if (payload.size <= 2) return emptyList()
-        return payload.drop(2).map { it.toInt() and 0xFF }.filter { it in 70..100 }
+        val dayCount = payload[0].toInt() and 0xFF
+        val dayOffset = payload[1].toInt() and 0xFF
+        if (dayCount == 0 || dayOffset != 0) return emptyList()
+        val blockEnd = minOf(payload.size, 2 + 96)
+        return payload.copyOfRange(2, blockEnd)
+            .map { it.toInt() and 0xFF }
+            .filter { it in 70..100 }
     }
 
     fun buildStartRealTime(type: RealTimeReadingType): ByteArray =

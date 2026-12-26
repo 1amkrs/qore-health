@@ -73,6 +73,7 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlin.math.roundToInt
 
 @Composable
 fun HeartHealthScreen(
@@ -240,10 +241,10 @@ fun HeartHealthScreen(
         }
 
         val (rangeMin, rangeAvg, rangeMax) = HealthMath.vitalsRangeStats(rangeVitalsList)
-        val avgRestingHr = rangeVitalsList.mapNotNull { it.restingHeartRateBpm }.takeIf { it.isNotEmpty() }?.average()?.toInt()
-        val avgHrv = rangeVitalsList.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.toInt()
-        val avgSpo2 = rangeVitalsList.mapNotNull { it.spo2Percent }.takeIf { it.isNotEmpty() }?.average()?.toInt()
-        val avgStress = rangeVitalsList.mapNotNull { it.stressScore }.takeIf { it.isNotEmpty() }?.average()?.toInt()
+        val avgRestingHr = rangeVitalsList.mapNotNull { it.restingHeartRateBpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        val avgHrv = rangeVitalsList.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        val avgSpo2 = rangeVitalsList.mapNotNull { it.spo2Percent }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        val avgStress = rangeVitalsList.mapNotNull { it.stressScore }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 
         // Bold Hero BPM tonal card (range-aware)
         item {

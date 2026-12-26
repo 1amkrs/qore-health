@@ -35,15 +35,21 @@ import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.PacketDirection
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreActivitySlot
+import com.qorehealth.core.protocol.QoreBatteryReading
 import com.qorehealth.core.protocol.QoreCommandFrames
 import com.qorehealth.core.protocol.QoreHalfHourSeriesAssembler
 import com.qorehealth.core.protocol.QoreHeartRateLogAssembler
 import com.qorehealth.core.protocol.QoreSyncedVitals
+import com.qorehealth.core.protocol.QoreTodayTotal
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
 import com.qorehealth.core.protocol.SleepSyncStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -124,6 +130,9 @@ class AndroidBleManager(
     private val _liveSensorStatus = MutableStateFlow(LiveSensorStatus())
     override val liveSensorStatus: StateFlow<LiveSensorStatus> = _liveSensorStatus.asStateFlow()
 
+    private val _batteryReading = MutableStateFlow<QoreBatteryReading?>(null)
+    override val batteryReading: StateFlow<QoreBatteryReading?> = _batteryReading.asStateFlow()
+
     private val _syncedActivitySlots = MutableStateFlow<List<QoreActivitySlot>>(emptyList())
     override val syncedActivitySlots: StateFlow<List<QoreActivitySlot>> = _syncedActivitySlots.asStateFlow()
 
@@ -134,10 +143,43 @@ class AndroidBleManager(
     override val sleepSyncStatus: StateFlow<SleepSyncStatus> = _sleepSyncStatus.asStateFlow()
 
     private val activitySlotsByKey = ConcurrentHashMap<String, QoreActivitySlot>()
+    private val enabledNotifyUuids = ConcurrentHashMap.newKeySet<String>()
     private val bigDataAssembler = BigDataFrameAssembler()
     private val hrLogAssembler = QoreHeartRateLogAssembler()
     private val stressAssembler = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_STRESS_LOG)
     private val hrvAssembler = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_HRV_LOG)
+    private val vitalsRevision = AtomicLong(0L)
+
+    @Volatile
+    private var syncInProgress = false
+    @Volatile
+    private var syncDateIso: String = currentLocalDateIso()
+    @Volatile
+    private var waitingForSleepReply = false
+    @Volatile
+    private var pendingBigDataSpo2Write: BluetoothGattCharacteristic? = null
+    @Volatile
+    private var expectedTodayActivityCount: Int? = null
+    @Volatile
+    private var sawFirstActivityDayResponse = false
+    @Volatile
+    private var receivedTodayActivityCount: Int = 0
+    @Volatile
+    private var latestTodayTotal: QoreTodayTotal? = null
+
+    private val sleepSpo2FallbackRunnable = Runnable {
+        if (waitingForSleepReply) {
+            waitingForSleepReply = false
+            Log.w(TAG, "BC 27 sleep reply timed out; proceeding with BC 2A SpO2 request")
+            dispatchPendingSpo2BigData()
+        }
+    }
+    private val syncTimeoutRunnable = Runnable {
+        if (syncInProgress) {
+            Log.w(TAG, "Sync guard timed out; releasing syncInProgress")
+            syncInProgress = false
+        }
+    }
 
     override val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.PARTIALLY_VERIFIED
 
@@ -429,6 +471,28 @@ class AndroidBleManager(
 
     @SuppressLint("MissingPermission")
     private fun enqueueAutoReadsAndProbes(gatt: BluetoothGatt) {
+        if (syncInProgress || opInFlight) {
+            Log.i(TAG, "Ignoring overlapping sync request (syncInProgress=$syncInProgress, opInFlight=$opInFlight)")
+            return
+        }
+        syncInProgress = true
+        syncDateIso = currentLocalDateIso()
+        waitingForSleepReply = false
+        pendingBigDataSpo2Write = null
+        expectedTodayActivityCount = null
+        sawFirstActivityDayResponse = false
+        receivedTodayActivityCount = 0
+        latestTodayTotal = null
+        // Reset per-sync vitals container so stale stress/HRV/SpO2 from a prior sync/day never carries over.
+        _syncedVitals.value = QoreSyncedVitals(revision = vitalsRevision.incrementAndGet(), dateIso = syncDateIso)
+        mainHandler.removeCallbacks(sleepSpo2FallbackRunnable)
+        mainHandler.removeCallbacks(syncTimeoutRunnable)
+        mainHandler.postDelayed(syncTimeoutRunnable, SYNC_GUARD_TIMEOUT_MS)
+
+        bigDataAssembler.reset()
+        hrLogAssembler.reset()
+        stressAssembler.reset()
+        hrvAssembler.reset()
         opQueue.clear()
         val sigReadableServices = setOf(
             "00001800-0000-1000-8000-00805f9b34fb",
@@ -527,16 +591,11 @@ class AndroidBleManager(
                 opQueue.addLast(GattOp.EnableNotify(bigNotify))
             }
             if (bigWrite != null) {
+                pendingBigDataSpo2Write = bigWrite
                 opQueue.addLast(
                     GattOp.WriteChar(
                         bigWrite,
                         QoreCommandFrames.buildSleepRequest(0xFF)
-                    )
-                )
-                opQueue.addLast(
-                    GattOp.WriteChar(
-                        bigWrite,
-                        QoreCommandFrames.buildSpo2HistoryRequest()
                     )
                 )
             }
@@ -546,6 +605,17 @@ class AndroidBleManager(
             advanceQueue(gatt)
         }
     }
+
+    private fun dispatchPendingSpo2BigData() {
+        val gatt = activeGatt ?: return
+        val bigWrite = pendingBigDataSpo2Write ?: return
+        pendingBigDataSpo2Write = null
+        opQueue.addLast(GattOp.WriteChar(bigWrite, QoreCommandFrames.buildSpo2HistoryRequest()))
+        if (!opInFlight) advanceQueue(gatt)
+    }
+
+    private fun currentLocalDateIso(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getDefault() }.format(Date())
 
     @SuppressLint("MissingPermission")
     private fun advanceQueue(gatt: BluetoothGatt) {
@@ -564,6 +634,10 @@ class AndroidBleManager(
                 }
                 is GattOp.EnableNotify -> {
                     val ch = op.characteristic
+                    val lower = ch.uuid.toString().lowercase()
+                    if (lower in enabledNotifyUuids) {
+                        continue
+                    }
                     val localOk = runCatching { gatt.setCharacteristicNotification(ch, true) }.getOrDefault(false)
                     val cccd = ch.getDescriptor(UUID.fromString(QoreCommandFrames.CCCD_UUID))
                     if (!localOk || cccd == null) {
@@ -582,7 +656,10 @@ class AndroidBleManager(
                             gatt.writeDescriptor(cccd)
                         }
                     }.getOrDefault(false)
-                    if (ok) return
+                    if (ok) {
+                        enabledNotifyUuids.add(lower)
+                        return
+                    }
                     mainHandler.removeCallbacks(opTimeoutRunnable)
                     opInFlight = false
                     Log.w(TAG, "writeDescriptor rejected char=${ch.uuid}")
@@ -591,6 +668,15 @@ class AndroidBleManager(
                     val ch = op.characteristic
                     val hex = BluetoothSigLabels.formatBytesHex(op.payload)
                     Log.i(TAG, "TX char=${ch.uuid} hex=$hex")
+                    if (ch.uuid.toString().equals(QoreCommandFrames.BIG_DATA_WRITE_CHAR_UUID, ignoreCase = true) &&
+                        op.payload.size >= 2 &&
+                        (op.payload[0].toInt() and 0xFF) == QoreCommandFrames.BIG_DATA_MAGIC &&
+                        (op.payload[1].toInt() and 0xFF) == QoreCommandFrames.BIG_DATA_ID_SLEEP
+                    ) {
+                        waitingForSleepReply = true
+                        mainHandler.removeCallbacks(sleepSpo2FallbackRunnable)
+                        mainHandler.postDelayed(sleepSpo2FallbackRunnable, SLEEP_SPO2_FALLBACK_MS)
+                    }
                     appendPacket(
                         RawBlePacket(
                             timestampEpochMs = System.currentTimeMillis(),
@@ -621,8 +707,22 @@ class AndroidBleManager(
                     mainHandler.removeCallbacks(opTimeoutRunnable)
                     opInFlight = false
                     Log.w(TAG, "writeCharacteristic rejected char=${ch.uuid}")
+                    if (ch.uuid.toString().equals(QoreCommandFrames.BIG_DATA_WRITE_CHAR_UUID, ignoreCase = true) &&
+                        op.payload.size >= 2 &&
+                        (op.payload[0].toInt() and 0xFF) == QoreCommandFrames.BIG_DATA_MAGIC &&
+                        (op.payload[1].toInt() and 0xFF) == QoreCommandFrames.BIG_DATA_ID_SLEEP &&
+                        waitingForSleepReply
+                    ) {
+                        waitingForSleepReply = false
+                        mainHandler.removeCallbacks(sleepSpo2FallbackRunnable)
+                        dispatchPendingSpo2BigData()
+                    }
                 }
             }
+        }
+        if (pendingBigDataSpo2Write == null && !waitingForSleepReply) {
+            mainHandler.removeCallbacks(syncTimeoutRunnable)
+            syncInProgress = false
         }
         snapshotGatt(gatt)
     }
@@ -640,6 +740,12 @@ class AndroidBleManager(
         val hex = BluetoothSigLabels.formatBytesHex(value)
         if (status == BluetoothGatt.GATT_SUCCESS) {
             readValues[key] = value
+            if (characteristic.uuid.toString().equals("00002a19-0000-1000-8000-00805f9b34fb", ignoreCase = true) &&
+                value.isNotEmpty()
+            ) {
+                val pct = value[0].toInt() and 0xFF
+                if (pct in 0..100) _batteryReading.value = QoreBatteryReading(percent = pct, isCharging = false)
+            }
             val utf = BluetoothSigLabels.decodePrintableUtf8OrNull(value)
             Log.i(TAG, "READ char=${characteristic.uuid} hex=$hex utf8=${utf ?: "-"}")
             appendPacket(
@@ -671,36 +777,85 @@ class AndroidBleManager(
             )
         )
         if (lowerUuid == QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID) {
+            QoreCommandFrames.parseBatteryResponse(value)?.let { reading ->
+                _batteryReading.value = reading
+            }
             QoreCommandFrames.parseTodayTotal(value)?.let { tot ->
+                latestTodayTotal = tot
                 Log.i(TAG, "TOTAL steps=${tot.steps} dist=${tot.distanceMeters}m cal=${tot.caloriesCal}")
+            }
+            QoreCommandFrames.parseActivityHeaderCount(value)?.let { count ->
+                if (!sawFirstActivityDayResponse) {
+                    sawFirstActivityDayResponse = true
+                    expectedTodayActivityCount = count
+                    receivedTodayActivityCount = 0
+                }
+            }
+            if (QoreCommandFrames.isActivityNoDataResponse(value) && !sawFirstActivityDayResponse) {
+                sawFirstActivityDayResponse = true
+                expectedTodayActivityCount = 0
+                receivedTodayActivityCount = 0
+                val todayTot = latestTodayTotal
+                if (todayTot != null && todayTot.steps > 0) {
+                    Log.w(TAG, "0x43 returned no data for $syncDateIso while 0x48 total reports ${todayTot.steps} steps")
+                }
             }
             val activitySlot = QoreCommandFrames.parseActivitySlot(value, calorieScaleMultiplier = 10)
             if (activitySlot != null) {
+                if ("%04d-%02d-%02d".format(activitySlot.year, activitySlot.month, activitySlot.day) == syncDateIso) {
+                    receivedTodayActivityCount++
+                }
                 activitySlotsByKey[activitySlot.dedupKey] = activitySlot
-                _syncedActivitySlots.value = activitySlotsByKey.values.sortedWith(
+                val allSlots = activitySlotsByKey.values.sortedWith(
                     compareBy({ it.year }, { it.month }, { it.day }, { it.slotIndex })
                 )
+                _syncedActivitySlots.value = allSlots
                 Log.i(
                     TAG,
                     "ACT ${activitySlot.dedupKey} steps=${activitySlot.steps} dist=${activitySlot.distanceMeters}m cal=${activitySlot.caloriesCal}"
                 )
+                val todayTot = latestTodayTotal
+                if (todayTot != null && activitySlot.packetIndex == activitySlot.totalPackets - 1 &&
+                    "%04d-%02d-%02d".format(activitySlot.year, activitySlot.month, activitySlot.day) == syncDateIso
+                ) {
+                    val sumToday = allSlots.filter { it.dedupKey.startsWith(syncDateIso) }.sumOf { it.steps }
+                    if (sumToday != todayTot.steps) {
+                        Log.w(TAG, "0x43 sum mismatch vs 0x48 total: slots=$sumToday total=${todayTot.steps} (expectedPkts=${expectedTodayActivityCount}, got=$receivedTodayActivityCount)")
+                    }
+                }
             }
+            val capturedDate = syncDateIso
             hrLogAssembler.accept(value)?.let { hrMap ->
-                Log.i(TAG, "HR_LOG count=${hrMap.size}")
+                Log.i(TAG, "HR_LOG date=$capturedDate count=${hrMap.size}")
                 _syncedVitals.update {
-                    it.copy(updatedAtEpochMs = System.currentTimeMillis(), hrSamplesByMinuteSlot = hrMap)
+                    it.copy(
+                        revision = vitalsRevision.incrementAndGet(),
+                        dateIso = capturedDate,
+                        updatedAtEpochMs = System.currentTimeMillis(),
+                        hrSamplesByMinuteSlot = hrMap
+                    )
                 }
             }
             stressAssembler.accept(value)?.let { stressMap ->
-                Log.i(TAG, "STRESS_LOG count=${stressMap.size}")
+                Log.i(TAG, "STRESS_LOG date=$capturedDate count=${stressMap.size}")
                 _syncedVitals.update {
-                    it.copy(updatedAtEpochMs = System.currentTimeMillis(), stressByHalfHourSlot = stressMap)
+                    it.copy(
+                        revision = vitalsRevision.incrementAndGet(),
+                        dateIso = capturedDate,
+                        updatedAtEpochMs = System.currentTimeMillis(),
+                        stressByHalfHourSlot = stressMap
+                    )
                 }
             }
             hrvAssembler.accept(value)?.let { hrvMap ->
-                Log.i(TAG, "HRV_LOG count=${hrvMap.size}")
+                Log.i(TAG, "HRV_LOG date=$capturedDate count=${hrvMap.size}")
                 _syncedVitals.update {
-                    it.copy(updatedAtEpochMs = System.currentTimeMillis(), hrvByHalfHourSlot = hrvMap)
+                    it.copy(
+                        revision = vitalsRevision.incrementAndGet(),
+                        dateIso = capturedDate,
+                        updatedAtEpochMs = System.currentTimeMillis(),
+                        hrvByHalfHourSlot = hrvMap
+                    )
                 }
             }
             val rt = QoreCommandFrames.parseRealTimeResponse(value)
@@ -756,27 +911,48 @@ class AndroidBleManager(
                         payloadHex
                     )
                 )
-                if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SLEEP && frame.crcValid) {
-                    val nights = frame.payload.firstOrNull()?.let { it.toInt() and 0xFF }
-                    val msg = when {
-                        frame.dataLen == 1 && nights == 0 -> "Band reports 0 sleep nights stored."
-                        nights != null && nights > 0 -> "Received $nights sleep ${if (nights == 1) "night" else "nights"} (raw ${frame.dataLen}B logged for verification)."
-                        else -> "Sleep response received (${frame.dataLen}B)."
-                    }
-                    _sleepSyncStatus.value = SleepSyncStatus(
-                        lastCheckedEpochMs = now,
-                        nightsReported = nights,
-                        rawPayloadHex = payloadHex,
-                        statusMessage = msg
-                    )
-                } else if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SPO2 && frame.crcValid) {
-                    val spo2List = QoreCommandFrames.parseSpo2BigDataPayload(frame.payload)
-                    Log.i(TAG, "SPO2_LOG count=${spo2List.size} min=${spo2List.minOrNull()} max=${spo2List.maxOrNull()}")
-                    if (spo2List.isNotEmpty()) {
-                        _syncedVitals.update {
-                            it.copy(updatedAtEpochMs = now, spo2ValuesPercent = spo2List)
+                if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SLEEP) {
+                    if (frame.crcValid) {
+                        val nights = frame.payload.firstOrNull()?.let { it.toInt() and 0xFF }
+                        val msg = when {
+                            frame.dataLen == 1 && nights == 0 -> "Band reports 0 sleep nights stored."
+                            nights != null && nights > 0 -> "Received $nights sleep ${if (nights == 1) "night" else "nights"} (raw ${frame.dataLen}B logged for verification)."
+                            else -> "Sleep response received (${frame.dataLen}B)."
                         }
+                        _sleepSyncStatus.value = SleepSyncStatus(
+                            lastCheckedEpochMs = now,
+                            nightsReported = nights,
+                            rawPayloadHex = payloadHex,
+                            statusMessage = msg
+                        )
+                    } else {
+                        Log.w(TAG, "Discarding BC 27 sleep frame with invalid CRC")
                     }
+                    if (waitingForSleepReply) {
+                        waitingForSleepReply = false
+                        mainHandler.removeCallbacks(sleepSpo2FallbackRunnable)
+                        dispatchPendingSpo2BigData()
+                    }
+                } else if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SPO2) {
+                    if (frame.crcValid) {
+                        val spo2List = QoreCommandFrames.parseSpo2BigDataPayload(frame.payload)
+                        Log.i(TAG, "SPO2_LOG date=$syncDateIso count=${spo2List.size} min=${spo2List.minOrNull()} max=${spo2List.maxOrNull()}")
+                        if (spo2List.isNotEmpty()) {
+                            val capturedDate = syncDateIso
+                            _syncedVitals.update {
+                                it.copy(
+                                    revision = vitalsRevision.incrementAndGet(),
+                                    dateIso = capturedDate,
+                                    updatedAtEpochMs = now,
+                                    spo2ValuesPercent = spo2List
+                                )
+                            }
+                        }
+                    } else {
+                        Log.w(TAG, "Discarding BC 2A SpO2 frame with invalid CRC")
+                    }
+                    mainHandler.removeCallbacks(syncTimeoutRunnable)
+                    syncInProgress = false
                 }
             }
         }
@@ -962,7 +1138,27 @@ class AndroidBleManager(
     override fun readStandardInfoIfPresent() {
         val gatt = activeGatt ?: return
         if (!hasConnectPermission()) return
+        if (_liveSensorStatus.value.activeType != null) {
+            Log.i(TAG, "Deferring sync while live sensor check is active")
+            return
+        }
         enqueueAutoReadsAndProbes(gatt)
+    }
+
+    override fun clearSyncedCaches() {
+        activitySlotsByKey.clear()
+        _syncedActivitySlots.value = emptyList()
+        _syncedVitals.value = QoreSyncedVitals(revision = vitalsRevision.incrementAndGet())
+        _sleepSyncStatus.value = SleepSyncStatus()
+        _liveSensorStatus.update { LiveSensorStatus(activeType = it.activeType) }
+        expectedTodayActivityCount = null
+        sawFirstActivityDayResponse = false
+        receivedTodayActivityCount = 0
+        latestTodayTotal = null
+        bigDataAssembler.reset()
+        hrLogAssembler.reset()
+        stressAssembler.reset()
+        hrvAssembler.reset()
     }
 
     @SuppressLint("MissingPermission")
@@ -1080,6 +1276,12 @@ class AndroidBleManager(
     private fun closeGatt() {
         mainHandler.removeCallbacks(opTimeoutRunnable)
         mainHandler.removeCallbacks(liveTimeoutRunnable)
+        mainHandler.removeCallbacks(sleepSpo2FallbackRunnable)
+        mainHandler.removeCallbacks(syncTimeoutRunnable)
+        syncInProgress = false
+        waitingForSleepReply = false
+        pendingBigDataSpo2Write = null
+        enabledNotifyUuids.clear()
         _liveSensorStatus.update { it.copy(activeType = null) }
         bigDataAssembler.reset()
         hrLogAssembler.reset()
@@ -1136,6 +1338,8 @@ class AndroidBleManager(
         private const val RECONNECT_MAX_DELAY_MS = 6_000L
         private const val MAX_DIRECT_RETRIES = 3
         private const val OP_TIMEOUT_MS = 2_500L
+        private const val SLEEP_SPO2_FALLBACK_MS = 2_000L
+        private const val SYNC_GUARD_TIMEOUT_MS = 12_000L
         private const val LIVE_CHECK_TIMEOUT_MS = 40_000L
 
         val REQUIRED_PERMISSIONS: Array<String>

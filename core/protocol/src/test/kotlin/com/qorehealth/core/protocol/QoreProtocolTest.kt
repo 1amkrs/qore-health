@@ -296,5 +296,32 @@ class QoreProtocolTest {
         assertTrue(spo2Vals.isNotEmpty())
         assertEquals(96, spo2Vals.minOrNull())
         assertEquals(99, spo2Vals.maxOrNull())
+
+        // Regression: multi-day BC 2A payload must only parse today's 96-byte block (no multi-day mixing)
+        val multiDayPayload = ByteArray(2 + 96 + 96)
+        multiDayPayload[0] = 2 // dayCount
+        multiDayPayload[1] = 0 // dayOffset = today
+        multiDayPayload[10] = 98
+        multiDayPayload[2 + 96 + 10] = 75 // yesterday's block must NOT leak into today
+        assertEquals(listOf(98), QoreCommandFrames.parseSpo2BigDataPayload(multiDayPayload))
+
+        // Regression: non-zero dayOffset in BC 2A must not be attributed to today
+        val yesterdayOnly = ByteArray(2 + 96).also { it[0] = 1; it[1] = 1; it[10] = 97 }
+        assertTrue(QoreCommandFrames.parseSpo2BigDataPayload(yesterdayOnly).isEmpty())
+
+        // Regression: stray packet without header or pktIdx >= expectedPackets must be rejected
+        val freshHr = QoreHeartRateLogAssembler()
+        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("15015419306b5c000000640000004b29")!!))
+        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("1517000000000000000000000000002c")!!))
+        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("1500020500000000000000000000001c")!!))
+        assertNull(freshHr.accept(QoreCommandFrames.hexToBytesOrNull("150200000042000000410000004b00e5")!!)) // >= 2
+
+        val freshStress = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_STRESS_LOG)
+        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("3701003d41243f2f3330412a19251e72")!!))
+        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("37040029000000000000000000000064")!!))
+        // 0xFF resets state cleanly
+        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("3700051e00000000000000000000005a")!!))
+        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("37ff0000000000000000000000000036")!!))
+        assertNull(freshStress.accept(QoreCommandFrames.hexToBytesOrNull("37040029000000000000000000000064")!!))
     }
 }

@@ -76,6 +76,7 @@ import com.qorehealth.core.protocol.BleError
 import com.qorehealth.core.protocol.BleScanResult
 import com.qorehealth.core.protocol.LiveSensorStatus
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
+import com.qorehealth.core.protocol.QoreBatteryReading
 import com.qorehealth.core.protocol.QoreProtocolDecoder
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
@@ -296,9 +297,12 @@ class QoreViewModel(
         bleTransport.scanResults,
         bleTransport.connectedDevice,
         bleTransport.latestGattCapture,
-        combine(bleTransport.lastError, bleTransport.sleepSyncStatus) { err, sleep -> err to sleep }
-    ) { state, results, connected, gatt, (error, sleepStatus) ->
-        BleBundle(state, results, connected, gatt, error, sleepStatus)
+        combine(
+            bleTransport.lastError,
+            combine(bleTransport.sleepSyncStatus, bleTransport.batteryReading) { sleep, batt -> sleep to batt }
+        ) { err, (sleep, batt) -> Triple(err, sleep, batt) }
+    ) { state, results, connected, gatt, (error, sleepStatus, batt) ->
+        BleBundle(state, results, connected, gatt, error, sleepStatus, batt)
     }
 
     private val controlsFlow = combine(
@@ -354,7 +358,7 @@ class QoreViewModel(
         )
 
         val enrichedDevice = prefs.pairedDevice?.let { dev ->
-            enrichPairedDeviceFromGatt(dev, ble.gattCapture, extra.packets)
+            enrichPairedDeviceFromGatt(dev, ble.gattCapture, ble.batteryReading)
         }
 
         QoreUiState(
@@ -637,7 +641,11 @@ class QoreViewModel(
     fun unpairDevice() {
         manualDisconnectActive = true
         bleTransport.disconnect()
+        bleTransport.clearSyncedCaches()
         bleTransport.clearError()
+        lastPersistedActivitySig = null
+        lastPersistedVitalsRevision = 0L
+        lastSeenSleepCheckEpochMs = 0L
         viewModelScope.launch {
             prefsRepo.setPairedDevice(null)
             showToast("Device removed", ToastTone.INFO)
@@ -682,31 +690,32 @@ class QoreViewModel(
     }
 
     private var lastPersistedActivitySig: String? = null
-    private var lastPersistedVitalsEpochMs: Long = 0L
+    private var lastPersistedVitalsRevision: Long = 0L
     private var lastSeenSleepCheckEpochMs: Long = 0L
 
     private fun observeSyncedVitals() {
         viewModelScope.launch {
             bleTransport.syncedVitals.collect { synced ->
                 val ts = synced.updatedAtEpochMs ?: return@collect
-                if (ts <= lastPersistedVitalsEpochMs) return@collect
-                lastPersistedVitalsEpochMs = ts
+                if (synced.revision <= lastPersistedVitalsRevision) return@collect
+                lastPersistedVitalsRevision = synced.revision
 
                 val tz = TimeZone.currentSystemDefault()
-                val today = Clock.System.now().toLocalDateTime(tz).date
+                val targetDate = synced.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    ?: Clock.System.now().toLocalDateTime(tz).date
                 if (synced.hrSamplesByMinuteSlot.isNotEmpty()) {
                     val samples = synced.hrSamplesByMinuteSlot.map { (slot, bpm) ->
                         val totalMin = slot * 5
                         val localDt = LocalDateTime(
-                            year = today.year,
-                            monthNumber = today.monthNumber,
-                            dayOfMonth = today.dayOfMonth,
+                            year = targetDate.year,
+                            monthNumber = targetDate.monthNumber,
+                            dayOfMonth = targetDate.dayOfMonth,
                             hour = (totalMin / 60).coerceIn(0, 23),
                             minute = (totalMin % 60).coerceIn(0, 59)
                         )
                         val epochMs = localDt.toInstant(tz).toEpochMilliseconds()
                         HeartRateSample(
-                            id = "ble-hr-log-$today-$slot",
+                            id = "ble-hr-log-$targetDate-$slot",
                             timestampEpochMs = epochMs,
                             timeZoneId = tz.id,
                             bpm = bpm,
@@ -716,12 +725,12 @@ class QoreViewModel(
                     healthRepo.upsertHeartRateSamples(samples)
                 }
 
-                val todaySamples = healthRepo.observeHeartRateSamples(today, includeDemo = false).first()
-                val existing = healthRepo.observeVitalsForDate(today, includeDemo = false).first()
-                val avgHr = todaySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                val daySamples = healthRepo.observeHeartRateSamples(targetDate, includeDemo = false).first()
+                val existing = healthRepo.observeVitalsForDate(targetDate, includeDemo = false).first()
+                val avgHr = daySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
                     ?: existing?.avgHeartRateBpm
-                val minHr = todaySamples.minOfOrNull { it.bpm } ?: existing?.minHeartRateBpm
-                val maxHr = todaySamples.maxOfOrNull { it.bpm } ?: existing?.maxHeartRateBpm
+                val minHr = daySamples.minOfOrNull { it.bpm } ?: existing?.minHeartRateBpm
+                val maxHr = daySamples.maxOfOrNull { it.bpm } ?: existing?.maxHeartRateBpm
                 val avgHrv = synced.hrvByHalfHourSlot.values.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
                     ?: existing?.hrvMs
                 val latestStress = synced.stressByHalfHourSlot.maxByOrNull { it.key }?.value
@@ -732,10 +741,10 @@ class QoreViewModel(
                 if (avgHr != null || avgHrv != null || latestStress != null || avgSpo2 != null) {
                     healthRepo.upsertVitals(
                         VitalsSummary(
-                            id = existing?.id ?: "ble-vitals-$today",
+                            id = existing?.id ?: "ble-vitals-$targetDate",
                             timestampEpochMs = ts,
                             timeZoneId = tz.id,
-                            date = today,
+                            date = targetDate,
                             avgHeartRateBpm = avgHr,
                             restingHeartRateBpm = existing?.restingHeartRateBpm,
                             minHeartRateBpm = minHr,
@@ -747,6 +756,7 @@ class QoreViewModel(
                         )
                     )
                     refreshRecordCount()
+                    QoreWidgetProvider.refreshAll(appContext)
                 }
             }
         }
@@ -804,6 +814,7 @@ class QoreViewModel(
                         )
                     )
                     refreshRecordCount()
+                    QoreWidgetProvider.refreshAll(appContext)
                 }
             }
         }
@@ -844,7 +855,7 @@ class QoreViewModel(
                     )
                     val todaySamples = healthRepo.observeHeartRateSamples(today, includeDemo = false).first()
                     val existing = healthRepo.observeVitalsForDate(today, includeDemo = false).first()
-                    val avg = todaySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.toInt() ?: hrBpm
+                    val avg = todaySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt() ?: hrBpm
                     val min = todaySamples.minOfOrNull { it.bpm } ?: hrBpm
                     val max = todaySamples.maxOfOrNull { it.bpm } ?: hrBpm
                     healthRepo.upsertVitals(
@@ -873,6 +884,7 @@ class QoreViewModel(
                         )
                     )
                     refreshRecordCount()
+                    QoreWidgetProvider.refreshAll(appContext)
                     showToast("Heart rate: $hrBpm bpm", ToastTone.SUCCESS)
                 }
 
@@ -908,6 +920,7 @@ class QoreViewModel(
                         )
                     )
                     refreshRecordCount()
+                    QoreWidgetProvider.refreshAll(appContext)
                     showToast("SpO₂: $spVal%", ToastTone.SUCCESS)
                 }
             }
@@ -973,6 +986,10 @@ class QoreViewModel(
             gymExtrasRepo.deleteAllExtras()
             gymRepo.ensureStarterRoutinesSeeded()
             gymExtrasRepo.ensureStarterCircuitsSeeded()
+            bleTransport.clearSyncedCaches()
+            lastPersistedActivitySig = null
+            lastPersistedVitalsRevision = 0L
+            lastSeenSleepCheckEpochMs = 0L
             refreshRecordCount()
             QoreWidgetProvider.refreshAll(appContext)
             showToast("All data deleted", ToastTone.SUCCESS)
@@ -1025,7 +1042,7 @@ class QoreViewModel(
     private fun enrichPairedDeviceFromGatt(
         base: PairedDeviceInfo,
         capture: RawGattCapture?,
-        packets: List<RawBlePacket>
+        liveBattery: QoreBatteryReading?
     ): PairedDeviceInfo {
         var battery = base.batteryPercent
         var firmware = base.firmwareVersion
@@ -1045,23 +1062,9 @@ class QoreViewModel(
                 }
             }
         }
-        // Apply verified 0x03 battery response from the Oudmon/QRing-family command channel
-        val cmdBattery = packets
-            .firstOrNull { pkt ->
-                pkt.direction == com.qorehealth.core.protocol.PacketDirection.NOTIFICATION &&
-                    pkt.characteristicUuid.equals(
-                        com.qorehealth.core.protocol.QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID,
-                        ignoreCase = true
-                    ) &&
-                    com.qorehealth.core.protocol.QoreCommandFrames.hexToBytesOrNull(pkt.payloadHex)
-                        ?.let { com.qorehealth.core.protocol.QoreCommandFrames.parseBatteryResponse(it) } != null
-            }
-            ?.let { pkt ->
-                com.qorehealth.core.protocol.QoreCommandFrames.hexToBytesOrNull(pkt.payloadHex)
-                    ?.let { com.qorehealth.core.protocol.QoreCommandFrames.parseBatteryResponse(it) }
-            }
-        if (cmdBattery != null) {
-            battery = cmdBattery.percent
+        // Directly observe latest verified 0x03 / SIG battery state so 200-packet log rotation never clears it
+        if (liveBattery != null) {
+            battery = liveBattery.percent
         }
         return base.copy(batteryPercent = battery, firmwareVersion = firmware)
     }
@@ -1654,7 +1657,8 @@ class QoreViewModel(
         val connectedDevice: BleScanResult?,
         val gattCapture: RawGattCapture?,
         val error: BleError?,
-        val sleepSyncStatus: SleepSyncStatus
+        val sleepSyncStatus: SleepSyncStatus,
+        val batteryReading: QoreBatteryReading?
     )
 
     private data class ControlsBundle(

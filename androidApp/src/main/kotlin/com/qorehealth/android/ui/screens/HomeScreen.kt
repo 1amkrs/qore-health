@@ -107,7 +107,7 @@ fun HomeScreen(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = FormatUtils.shortDate(state.selectedDate),
+                        text = FormatUtils.shortDate(state.todayDate),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textSecondary
                     )
@@ -159,7 +159,7 @@ fun HomeScreen(
                 modifier = Modifier.expressiveEnter(index = 1),
                 containerColor = colors.heroCardBg,
                 shape = ExpressiveShapes.HeroTopCard,
-                contentPadding = 20.dp,
+                contentPadding = 16.dp,
                 onClick = onNavigateActivity
             ) {
                 Row(
@@ -217,7 +217,7 @@ fun HomeScreen(
                     Spacer(Modifier.width(12.dp))
                     ExpressiveWavyCircularProgress(
                         progress = progress,
-                        size = 132.dp,
+                        size = 118.dp,
                         strokeWidth = 10.dp,
                         waveAmplitude = 3.dp,
                         waveCount = 8,
@@ -226,7 +226,7 @@ fun HomeScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(54.dp)
+                                .size(48.dp)
                                 .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.08f))
                                 .background(colors.accentPrimary),
                             contentAlignment = Alignment.Center
@@ -491,8 +491,8 @@ fun HomeScreen(
                         actionLabel = "Explore",
                         onAction = onNavigateActivity
                     )
-                    QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
-                        ExpressiveBarChart(data = bars, height = 118.dp)
+                    QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 16.dp) {
+                        ExpressiveBarChart(data = bars, height = 100.dp)
                     }
                 }
             }
