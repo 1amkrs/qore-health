@@ -85,6 +85,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -285,6 +286,33 @@ fun WorkoutsScreen(
         }
     }
 
+    val toolSubtitles = remember(
+        gymSessions,
+        todayDate,
+        plannedRestDays,
+        customPlaces,
+        circuits,
+        recoverySessions,
+        bodyMeasures,
+        progressPhotos,
+        journalEntries,
+        gymPasses
+    ) {
+        val streak = GymAwardsEngine.computeRestDayAwareStreak(gymSessions, todayDate, plannedRestDays)
+        val awards = GymAwardsEngine.computeAwards(gymSessions, streak, bodyMeasures.size, recoverySessions.size, journalEntries.size)
+        val unlocked = awards.count { it.unlocked }
+        mapOf(
+            WorkoutToolDest.AWARDS to "$unlocked/${awards.size} medals",
+            WorkoutToolDest.PLACES to if (customPlaces.isEmpty()) "Bars & plates" else "${customPlaces.size} saved",
+            WorkoutToolDest.CIRCUITS to if (circuits.isEmpty()) "HIIT & EMOM" else "${circuits.size} timers",
+            WorkoutToolDest.RECOVERY to if (recoverySessions.isEmpty()) "Sauna & breath" else "${recoverySessions.size} logs",
+            WorkoutToolDest.MEASURES to if (bodyMeasures.isEmpty()) "12 measures" else "${bodyMeasures.size} logs",
+            WorkoutToolDest.PHOTOS to if (progressPhotos.isEmpty()) "Timeline" else "${progressPhotos.size} photos",
+            WorkoutToolDest.JOURNAL to if (journalEntries.isEmpty()) "Notes & tags" else "${journalEntries.size} notes",
+            WorkoutToolDest.PASS to if (gymPasses.isEmpty()) "QR & barcode" else "${gymPasses.size} saved"
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -318,15 +346,15 @@ fun WorkoutsScreen(
                     Surface(
                         onClick = { showToolsHub = true },
                         shape = ExpressiveShapes.Pill,
-                        color = colors.cardTintedLavender
+                        color = colors.accentPrimary
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = colors.onCardLavender, modifier = Modifier.size(14.dp))
-                            Text("Tools", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.onCardLavender)
+                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = colors.onAccentPrimary, modifier = Modifier.size(16.dp))
+                            Text("Tools", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.onAccentPrimary)
                         }
                     }
                     Surface(
@@ -409,7 +437,10 @@ fun WorkoutsScreen(
                             onStartWarmup = {
                                 onStartCardio(WorkoutCategory.YOGA, WorkoutGoal.Time(10), false, false, false)
                             },
-                            onOpenCardio = { showCardioSheet = true }
+                            onOpenCardio = { showCardioSheet = true },
+                            toolSubtitles = toolSubtitles,
+                            onOpenTool = { activeTool = it },
+                            onOpenAllTools = { showToolsHub = true }
                         )
                         1 -> RoutinesTabContent(
                             routines = routines,
@@ -422,7 +453,8 @@ fun WorkoutsScreen(
                             onDeleteRoutine = { id ->
                                 pendingDeleteRoutine = routines.firstOrNull { it.id == id }
                             },
-                            onNewRoutine = { showNewRoutineSheet = true }
+                            onNewRoutine = { showNewRoutineSheet = true },
+                            onOpenPrograms = { activeTool = WorkoutToolDest.PROGRAMS }
                         )
                         2 -> ExercisesTabContent(
                             exercises = exercises,
@@ -900,6 +932,7 @@ fun WorkoutsScreen(
     if (showToolsHub) {
         ToolsHubModal(
             nutritionEnabled = nutritionEnabled,
+            liveSubtitles = toolSubtitles,
             onSelect = { dest ->
                 showToolsHub = false
                 activeTool = dest
@@ -1035,7 +1068,10 @@ private fun TrainTabContent(
     onStartMuscleFocus: () -> Unit,
     onStartEmptyStrength: () -> Unit,
     onStartWarmup: () -> Unit,
-    onOpenCardio: () -> Unit
+    onOpenCardio: () -> Unit,
+    toolSubtitles: Map<WorkoutToolDest, String>,
+    onOpenTool: (WorkoutToolDest) -> Unit,
+    onOpenAllTools: () -> Unit
 ) {
     val colors = QoreTheme.colors
 
@@ -1238,6 +1274,118 @@ private fun TrainTabContent(
         }
     }
 
+    // Quick-access Tools carousel so all major workout utilities are visible in one glance
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Tools", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            Surface(
+                onClick = onOpenAllTools,
+                shape = ExpressiveShapes.Pill,
+                color = colors.surfaceContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text("See all", style = MaterialTheme.typography.labelMedium, color = colors.accentPrimary)
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        val featuredTools = remember {
+            listOf(
+                WorkoutToolDest.PROGRAMS,
+                WorkoutToolDest.CALCULATORS,
+                WorkoutToolDest.CIRCUITS,
+                WorkoutToolDest.RECOVERY,
+                WorkoutToolDest.MEASURES,
+                WorkoutToolDest.AWARDS,
+                WorkoutToolDest.PASS
+            )
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(featuredTools) { dest ->
+                val (bg, fg, iconTint) = when (dest) {
+                    WorkoutToolDest.PROGRAMS, WorkoutToolDest.AWARDS ->
+                        Triple(colors.cardTintedLavender, colors.onCardLavender, colors.accentPrimary)
+                    WorkoutToolDest.CIRCUITS, WorkoutToolDest.CALCULATORS ->
+                        Triple(colors.cardTintedSky, colors.onCardSky, colors.distanceAccent)
+                    WorkoutToolDest.RECOVERY ->
+                        Triple(colors.cardTintedMint, colors.onCardMint, colors.positiveGreen)
+                    else ->
+                        Triple(colors.cardTintedAmber, colors.onCardAmber, colors.calorieAccent)
+                }
+                Surface(
+                    onClick = { onOpenTool(dest) },
+                    shape = RoundedCornerShape(24.dp),
+                    color = bg,
+                    modifier = Modifier.width(132.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(
+                                    if (dest == WorkoutToolDest.AWARDS) ScallopCookieShape(lobes = 8, depthFraction = 0.08f)
+                                    else RoundedCornerShape(13.dp)
+                                )
+                                .background(iconTint.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(dest.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(dest.label, style = MaterialTheme.typography.titleSmall, color = fg, maxLines = 1)
+                            Text(
+                                text = toolSubtitles[dest] ?: dest.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fg.copy(alpha = 0.72f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    onClick = onOpenAllTools,
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.surfaceContainer,
+                    modifier = Modifier.width(116.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(colors.accentPrimary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(20.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("All tools", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary, maxLines = 1)
+                            Text("Open hub", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // This week summary
     Surface(shape = RoundedCornerShape(26.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1262,7 +1410,8 @@ private fun RoutinesTabContent(
     onStartRoutine: (RoutineDef) -> Unit,
     onEditRoutine: (RoutineDef) -> Unit,
     onDeleteRoutine: (String) -> Unit,
-    onNewRoutine: () -> Unit
+    onNewRoutine: () -> Unit,
+    onOpenPrograms: () -> Unit
 ) {
     val colors = QoreTheme.colors
 
@@ -1334,14 +1483,24 @@ private fun RoutinesTabContent(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("Your routines", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Surface(onClick = onNewRoutine, shape = ExpressiveShapes.Pill, color = colors.cardTintedLavender) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.onCardLavender, modifier = Modifier.size(16.dp))
-                Text("New", style = MaterialTheme.typography.labelMedium, color = colors.onCardLavender)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(onClick = onOpenPrograms, shape = ExpressiveShapes.Pill, color = colors.surfaceContainer) {
+                Text(
+                    "Programs",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accentPrimary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+            Surface(onClick = onNewRoutine, shape = ExpressiveShapes.Pill, color = colors.cardTintedLavender) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.onCardLavender, modifier = Modifier.size(16.dp))
+                    Text("New", style = MaterialTheme.typography.labelMedium, color = colors.onCardLavender)
+                }
             }
         }
     }
