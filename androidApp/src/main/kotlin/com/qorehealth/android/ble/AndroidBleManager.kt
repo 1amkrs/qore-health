@@ -36,10 +36,14 @@ import com.qorehealth.core.protocol.PacketDirection
 import com.qorehealth.core.protocol.ProtocolVerificationStatus
 import com.qorehealth.core.protocol.QoreActivitySlot
 import com.qorehealth.core.protocol.QoreCommandFrames
+import com.qorehealth.core.protocol.QoreHalfHourSeriesAssembler
+import com.qorehealth.core.protocol.QoreHeartRateLogAssembler
+import com.qorehealth.core.protocol.QoreSyncedVitals
 import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
 import com.qorehealth.core.protocol.SleepSyncStatus
+import java.util.TimeZone
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -123,11 +127,17 @@ class AndroidBleManager(
     private val _syncedActivitySlots = MutableStateFlow<List<QoreActivitySlot>>(emptyList())
     override val syncedActivitySlots: StateFlow<List<QoreActivitySlot>> = _syncedActivitySlots.asStateFlow()
 
+    private val _syncedVitals = MutableStateFlow(QoreSyncedVitals())
+    override val syncedVitals: StateFlow<QoreSyncedVitals> = _syncedVitals.asStateFlow()
+
     private val _sleepSyncStatus = MutableStateFlow(SleepSyncStatus())
     override val sleepSyncStatus: StateFlow<SleepSyncStatus> = _sleepSyncStatus.asStateFlow()
 
     private val activitySlotsByKey = ConcurrentHashMap<String, QoreActivitySlot>()
     private val bigDataAssembler = BigDataFrameAssembler()
+    private val hrLogAssembler = QoreHeartRateLogAssembler()
+    private val stressAssembler = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_STRESS_LOG)
+    private val hrvAssembler = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_HRV_LOG)
 
     override val protocolStatus: ProtocolVerificationStatus = ProtocolVerificationStatus.PARTIALLY_VERIFIED
 
@@ -465,18 +475,44 @@ class AndroidBleManager(
                         QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_BATTERY_OR_STATE)
                     )
                 )
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        writeChar,
+                        QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_TODAY_TOTAL)
+                    )
+                )
                 for (dayOffset in 0..6) {
                     opQueue.addLast(
                         GattOp.WriteChar(
                             writeChar,
-                            QoreCommandFrames.buildFrame16(QoreCommandFrames.CMD_ACTIVITY_DAY, byteArrayOf(dayOffset.toByte()))
+                            QoreCommandFrames.buildActivityDayRequest(dayOffset)
                         )
                     )
                 }
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        writeChar,
+                        QoreCommandFrames.buildStressLogRequest(0)
+                    )
+                )
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        writeChar,
+                        QoreCommandFrames.buildHrvLogRequest(0)
+                    )
+                )
+                val nowMs = System.currentTimeMillis()
+                val localEpochSec = (nowMs + TimeZone.getDefault().getOffset(nowMs)) / 1000L
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        writeChar,
+                        QoreCommandFrames.buildHeartRateLogRequest(localEpochSec)
+                    )
+                )
             }
         }
 
-        // 4. Subscribe on bulk data channel and send strictly read-only sleep (0x27) & SpO2 (0x2A) probes
+        // 4. Subscribe on bulk data channel and send verified read-only sleep (0x27) & SpO2 (0x2A) requests
         val bigSvc = gatt.services.firstOrNull {
             it.uuid.toString().equals(QoreCommandFrames.BIG_DATA_SERVICE_UUID, ignoreCase = true)
         }
@@ -494,7 +530,13 @@ class AndroidBleManager(
                 opQueue.addLast(
                     GattOp.WriteChar(
                         bigWrite,
-                        QoreCommandFrames.buildBigDataRequest(QoreCommandFrames.BIG_DATA_ID_SLEEP)
+                        QoreCommandFrames.buildSleepRequest(0xFF)
+                    )
+                )
+                opQueue.addLast(
+                    GattOp.WriteChar(
+                        bigWrite,
+                        QoreCommandFrames.buildSpo2HistoryRequest()
                     )
                 )
             }
@@ -629,7 +671,10 @@ class AndroidBleManager(
             )
         )
         if (lowerUuid == QoreCommandFrames.COMMAND_NOTIFY_CHAR_UUID) {
-            val activitySlot = QoreCommandFrames.parseActivitySlot(value)
+            QoreCommandFrames.parseTodayTotal(value)?.let { tot ->
+                Log.i(TAG, "TOTAL steps=${tot.steps} dist=${tot.distanceMeters}m cal=${tot.caloriesCal}")
+            }
+            val activitySlot = QoreCommandFrames.parseActivitySlot(value, calorieScaleMultiplier = 10)
             if (activitySlot != null) {
                 activitySlotsByKey[activitySlot.dedupKey] = activitySlot
                 _syncedActivitySlots.value = activitySlotsByKey.values.sortedWith(
@@ -639,6 +684,24 @@ class AndroidBleManager(
                     TAG,
                     "ACT ${activitySlot.dedupKey} steps=${activitySlot.steps} dist=${activitySlot.distanceMeters}m cal=${activitySlot.caloriesCal}"
                 )
+            }
+            hrLogAssembler.accept(value)?.let { hrMap ->
+                Log.i(TAG, "HR_LOG count=${hrMap.size}")
+                _syncedVitals.update {
+                    it.copy(updatedAtEpochMs = System.currentTimeMillis(), hrSamplesByMinuteSlot = hrMap)
+                }
+            }
+            stressAssembler.accept(value)?.let { stressMap ->
+                Log.i(TAG, "STRESS_LOG count=${stressMap.size}")
+                _syncedVitals.update {
+                    it.copy(updatedAtEpochMs = System.currentTimeMillis(), stressByHalfHourSlot = stressMap)
+                }
+            }
+            hrvAssembler.accept(value)?.let { hrvMap ->
+                Log.i(TAG, "HRV_LOG count=${hrvMap.size}")
+                _syncedVitals.update {
+                    it.copy(updatedAtEpochMs = System.currentTimeMillis(), hrvByHalfHourSlot = hrvMap)
+                }
             }
             val rt = QoreCommandFrames.parseRealTimeResponse(value)
             if (rt != null) {
@@ -706,6 +769,14 @@ class AndroidBleManager(
                         rawPayloadHex = payloadHex,
                         statusMessage = msg
                     )
+                } else if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SPO2 && frame.crcValid) {
+                    val spo2List = QoreCommandFrames.parseSpo2BigDataPayload(frame.payload)
+                    Log.i(TAG, "SPO2_LOG count=${spo2List.size} min=${spo2List.minOrNull()} max=${spo2List.maxOrNull()}")
+                    if (spo2List.isNotEmpty()) {
+                        _syncedVitals.update {
+                            it.copy(updatedAtEpochMs = now, spo2ValuesPercent = spo2List)
+                        }
+                    }
                 }
             }
         }
@@ -1011,6 +1082,9 @@ class AndroidBleManager(
         mainHandler.removeCallbacks(liveTimeoutRunnable)
         _liveSensorStatus.update { it.copy(activeType = null) }
         bigDataAssembler.reset()
+        hrLogAssembler.reset()
+        stressAssembler.reset()
+        hrvAssembler.reset()
         opQueue.clear()
         opInFlight = false
         readValues.clear()

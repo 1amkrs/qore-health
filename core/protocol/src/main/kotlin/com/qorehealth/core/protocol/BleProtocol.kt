@@ -118,6 +118,7 @@ interface BleDeviceTransport {
     val isBluetoothEnabled: StateFlow<Boolean>
     val liveSensorStatus: StateFlow<LiveSensorStatus>
     val syncedActivitySlots: StateFlow<List<QoreActivitySlot>>
+    val syncedVitals: StateFlow<QoreSyncedVitals>
     val sleepSyncStatus: StateFlow<SleepSyncStatus>
     val protocolStatus: ProtocolVerificationStatus
 
@@ -298,6 +299,129 @@ data class SleepSyncStatus(
     val statusMessage: String? = null
 )
 
+@Serializable
+data class QoreTodayTotal(
+    val steps: Int,
+    val caloriesCal: Int,
+    val distanceMeters: Int
+)
+
+@Serializable
+data class QoreSyncedVitals(
+    val updatedAtEpochMs: Long? = null,
+    val hrSamplesByMinuteSlot: Map<Int, Int> = emptyMap(), // 0..287 (5-min intervals from local midnight)
+    val stressByHalfHourSlot: Map<Int, Int> = emptyMap(), // 0..47 (30-min intervals)
+    val hrvByHalfHourSlot: Map<Int, Int> = emptyMap(),    // 0..47 (30-min intervals, ms)
+    val spo2ValuesPercent: List<Int> = emptyList()        // valid 70..100 readings from BC 2A
+)
+
+/**
+ * Reassembles 5-minute Heart Rate log frames (`0x15`).
+ * Layout verified against `com.pebble.ring.app` HCI snoop capture on `PBL Qore_4A07`:
+ * - `15 00 <totalPkts> <intervalMin=5> ...`
+ * - `15 01 <tsLE32> <9 HR bytes>` (note: firmware quirk on pkt 0x01 may checksum bytes[0..5] only)
+ * - `15 02..17 <13 HR bytes>`
+ */
+class QoreHeartRateLogAssembler {
+    private val samples = LinkedHashMap<Int, Int>()
+    private var expectedPackets = 0
+
+    fun reset() {
+        samples.clear()
+        expectedPackets = 0
+    }
+
+    fun accept(frame: ByteArray): Map<Int, Int>? {
+        if (frame.size != 16 || (frame[0].toInt() and 0xFF) != QoreCommandFrames.CMD_HR_LOG) return null
+        val pktIdx = frame[1].toInt() and 0xFF
+        if (pktIdx == 0xFF) {
+            reset()
+            return null
+        }
+        if (pktIdx == 0x00) {
+            if (!QoreCommandFrames.verifyFrame16(frame)) return null
+            samples.clear()
+            expectedPackets = frame[2].toInt() and 0xFF
+            return null
+        }
+        if (pktIdx == 0x01) {
+            // Verified firmware quirk on PBL Qore_4A07: yesterday's pkt 0x01 checksummed bytes[0..5] only.
+            val fullValid = QoreCommandFrames.verifyFrame16(frame)
+            val tsOnlyValid = (frame.take(6).sumOf { it.toInt() and 0xFF } and 0xFF) == (frame[15].toInt() and 0xFF)
+            if (!fullValid && !tsOnlyValid) return null
+            for (i in 0 until 9) {
+                val bpm = frame[6 + i].toInt() and 0xFF
+                if (bpm in 30..240) samples[i] = bpm
+            }
+            return null
+        }
+        if (!QoreCommandFrames.verifyFrame16(frame)) return null
+        val base = 9 + (pktIdx - 2) * 13
+        for (i in 0 until 13) {
+            val slot = base + i
+            if (slot >= 288) break
+            val bpm = frame[2 + i].toInt() and 0xFF
+            if (bpm in 30..240) samples[slot] = bpm
+        }
+        return if (expectedPackets > 0 && pktIdx >= expectedPackets - 1) {
+            samples.toMap()
+        } else {
+            null
+        }
+    }
+}
+
+/**
+ * Reassembles 30-minute Stress (`0x37`) and HRV (`0x39`) log frames.
+ * Verified against `com.pebble.ring.app` HCI snoop capture on `PBL Qore_4A07`:
+ * - `<cmd> 00 <totalPkts=5> <intervalMin=30> ...`
+ * - `<cmd> 01 <dayOrFlag> <12 values>`
+ * - `<cmd> 02..04 <13 values>`
+ */
+class QoreHalfHourSeriesAssembler(private val commandId: Int) {
+    private val values = LinkedHashMap<Int, Int>()
+    private var expectedPackets = 0
+
+    fun reset() {
+        values.clear()
+        expectedPackets = 0
+    }
+
+    fun accept(frame: ByteArray): Map<Int, Int>? {
+        if (frame.size != 16 || (frame[0].toInt() and 0xFF) != commandId) return null
+        if (!QoreCommandFrames.verifyFrame16(frame)) return null
+        val pktIdx = frame[1].toInt() and 0xFF
+        if (pktIdx == 0xFF) {
+            reset()
+            return null
+        }
+        if (pktIdx == 0x00) {
+            values.clear()
+            expectedPackets = frame[2].toInt() and 0xFF
+            return null
+        }
+        if (pktIdx == 0x01) {
+            for (i in 0 until 12) {
+                val v = frame[3 + i].toInt() and 0xFF
+                if (v > 0) values[i] = v
+            }
+            return null
+        }
+        val base = 12 + (pktIdx - 2) * 13
+        for (i in 0 until 13) {
+            val slot = base + i
+            if (slot >= 48) break
+            val v = frame[2 + i].toInt() and 0xFF
+            if (v > 0) values[slot] = v
+        }
+        return if (expectedPackets > 0 && pktIdx >= expectedPackets - 1) {
+            values.toMap()
+        } else {
+            null
+        }
+    }
+}
+
 /**
  * Reassembles fragmented Oudmon/QRing Big Data frames (`0xBC <dataId> <lenLE16> <crc16LE16> <payload>`)
  * streamed across BLE notifications (e.g., MTU 23 = 20-byte chunks).
@@ -356,7 +480,11 @@ object QoreCommandFrames {
     const val CCCD_UUID = "00002902-0000-1000-8000-00805f9b34fb"
 
     const val CMD_BATTERY_OR_STATE: Int = 0x03
+    const val CMD_HR_LOG: Int = 0x15
+    const val CMD_STRESS_LOG: Int = 0x37
+    const val CMD_HRV_LOG: Int = 0x39
     const val CMD_ACTIVITY_DAY: Int = 0x43
+    const val CMD_TODAY_TOTAL: Int = 0x48
     const val CMD_START_REAL_TIME: Int = 0x69
     const val CMD_STOP_REAL_TIME: Int = 0x6A
     const val CMD_DEVICE_EVENT: Int = 0x73
@@ -374,6 +502,70 @@ object QoreCommandFrames {
         0xFF.toByte(),
         0xFF.toByte()
     )
+
+    fun buildBigDataRequestWithPayload(dataId: Int, payload: ByteArray): ByteArray {
+        val len = payload.size
+        val crc = crc16Modbus(payload)
+        val out = ByteArray(6 + len)
+        out[0] = BIG_DATA_MAGIC.toByte()
+        out[1] = (dataId and 0xFF).toByte()
+        out[2] = (len and 0xFF).toByte()
+        out[3] = ((len ushr 8) and 0xFF).toByte()
+        out[4] = (crc and 0xFF).toByte()
+        out[5] = ((crc ushr 8) and 0xFF).toByte()
+        payload.copyInto(out, destinationOffset = 6)
+        return out
+    }
+
+    /** Exact request captured from `com.pebble.ring.app`: `bc270200c0700001` (day=0) & `bc2702008180ff01` (all=0xFF). */
+    fun buildSleepRequest(dayOffsetOrAll: Int = 0xFF): ByteArray =
+        buildBigDataRequestWithPayload(BIG_DATA_ID_SLEEP, byteArrayOf((dayOffsetOrAll and 0xFF).toByte(), 0x01))
+
+    /** Exact request captured from `com.pebble.ring.app`: `bc2a0100ff00ff`. */
+    fun buildSpo2HistoryRequest(): ByteArray =
+        buildBigDataRequestWithPayload(BIG_DATA_ID_SPO2, byteArrayOf(0xFF.toByte()))
+
+    /**
+     * Exact full-day 15-min slot request captured from `com.pebble.ring.app`:
+     * `43 <dayOffset> 0f 00 5f 01 00..00 <cs>`.
+     * Note: `flag=1` encodes calories in `0.01 kcal` (10 cal) units instead of `0.001 kcal` (1 cal) units.
+     */
+    fun buildActivityDayRequest(dayOffset: Int): ByteArray =
+        buildFrame16(CMD_ACTIVITY_DAY, byteArrayOf((dayOffset and 0xFF).toByte(), 0x0F, 0x00, 0x5F, 0x01))
+
+    /** Exact request captured from `com.pebble.ring.app`: `15 <localEpochSecLE32> 00..00 <cs>`. */
+    fun buildHeartRateLogRequest(localEpochSeconds: Long): ByteArray =
+        buildFrame16(
+            CMD_HR_LOG,
+            byteArrayOf(
+                (localEpochSeconds and 0xFF).toByte(),
+                ((localEpochSeconds ushr 8) and 0xFF).toByte(),
+                ((localEpochSeconds ushr 16) and 0xFF).toByte(),
+                ((localEpochSeconds ushr 24) and 0xFF).toByte()
+            )
+        )
+
+    fun buildStressLogRequest(dayOffset: Int = 0): ByteArray =
+        buildFrame16(CMD_STRESS_LOG, byteArrayOf((dayOffset and 0xFF).toByte()))
+
+    fun buildHrvLogRequest(dayOffset: Int = 0): ByteArray =
+        buildFrame16(CMD_HRV_LOG, byteArrayOf((dayOffset and 0xFF).toByte()))
+
+    /** Verified against live `4800072400000000dd6800047f002e69` (1828 steps, 56,680 cal, 1151m). */
+    fun parseTodayTotal(frame: ByteArray): QoreTodayTotal? {
+        if (!verifyFrame16(frame)) return null
+        if ((frame[0].toInt() and 0xFF) != CMD_TODAY_TOTAL) return null
+        val steps = uint16Be(frame, 2)
+        val cal = uint24Be(frame, 7)
+        val dist = uint24Be(frame, 10)
+        return QoreTodayTotal(steps = steps, caloriesCal = cal, distanceMeters = dist)
+    }
+
+    /** Extracts valid SpO2% values (70..100) from a verified `0xBC 0x2A` Big Data payload. */
+    fun parseSpo2BigDataPayload(payload: ByteArray): List<Int> {
+        if (payload.size <= 2) return emptyList()
+        return payload.drop(2).map { it.toInt() and 0xFF }.filter { it in 70..100 }
+    }
 
     fun buildStartRealTime(type: RealTimeReadingType): ByteArray =
         buildFrame16(CMD_START_REAL_TIME, byteArrayOf(type.code.toByte(), 0x01))
@@ -457,10 +649,12 @@ object QoreCommandFrames {
      * Verified against live `PBL Qore_4A07` 15-minute slot frames (`2026-12-25` and `2026-12-26`).
      * Byte layout:
      *   [0]=0x43, [1]=yy(BCD), [2]=mm(BCD), [3]=dd(BCD), [4]=slot15m(0..95),
-     *   [5]=pktIdx, [6]=totalPkts, [7..8]=caloriesCal(LE), [9..10]=steps(LE), [11..12]=distMeters(LE),
+     *   [5]=pktIdx, [6]=totalPkts, [7..8]=calories(LE), [9..10]=steps(LE), [11..12]=distMeters(LE),
      *   [15]=sum(bytes[0..14]) and 0xFF.
+     *
+     * @param calorieScaleMultiplier `1` for `flag=0` (`0.001 kcal` units), `10` for `flag=1` (`0.01 kcal` units).
      */
-    fun parseActivitySlot(frame: ByteArray): QoreActivitySlot? {
+    fun parseActivitySlot(frame: ByteArray, calorieScaleMultiplier: Int = 1): QoreActivitySlot? {
         if (!verifyFrame16(frame)) return null
         if ((frame[0].toInt() and 0xFF) != CMD_ACTIVITY_DAY) return null
         val b1 = frame[1].toInt() and 0xFF
@@ -478,7 +672,7 @@ object QoreCommandFrames {
             slotIndex = slot,
             packetIndex = frame[5].toInt() and 0xFF,
             totalPackets = frame[6].toInt() and 0xFF,
-            caloriesCal = uint16Le(frame, 7),
+            caloriesCal = uint16Le(frame, 7) * calorieScaleMultiplier,
             steps = uint16Le(frame, 9),
             distanceMeters = uint16Le(frame, 11)
         )
@@ -518,6 +712,14 @@ object QoreCommandFrames {
 
     private fun uint16Le(bytes: ByteArray, offset: Int): Int =
         (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+    private fun uint16Be(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xFF) shl 8) or (bytes[offset + 1].toInt() and 0xFF)
+
+    private fun uint24Be(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+            (bytes[offset + 2].toInt() and 0xFF)
 
     private fun bcdToInt(b: Int): Int? {
         val hi = (b ushr 4) and 0x0F

@@ -182,4 +182,119 @@ class QoreProtocolTest {
         assertTrue(f.crcValid)
         assertEquals(0, f.payload[0].toInt() and 0xFF)
     }
+
+    @Test
+    fun officialPebbleQoreSnoopFramesDecodeActivityHrStressHrvSpo2AndSleepRequests() {
+        // Official request frames captured from com.pebble.ring.app HCI snoop log
+        assertEquals("43000f005f01000000000000000000b2", BluetoothSigLabels.formatBytesHex(QoreCommandFrames.buildActivityDayRequest(0)))
+        assertEquals("43010f005f01000000000000000000b3", BluetoothSigLabels.formatBytesHex(QoreCommandFrames.buildActivityDayRequest(1)))
+        assertEquals("bc270200c0700001", BluetoothSigLabels.formatBytesHex(QoreCommandFrames.buildSleepRequest(0x00)))
+        assertEquals("bc2702008180ff01", BluetoothSigLabels.formatBytesHex(QoreCommandFrames.buildSleepRequest(0xFF)))
+        assertEquals("bc2a0100ff00ff", BluetoothSigLabels.formatBytesHex(QoreCommandFrames.buildSpo2HistoryRequest()))
+        assertEquals("155419306b000000000000000000001d", BluetoothSigLabels.formatBytesHex(QoreCommandFrames.buildHeartRateLogRequest(1_798_314_324L)))
+
+        // Full-day 0x43 (flag=1 -> 10 cal units) matches 0x48 live totals exactly
+        val fullDayHex = listOf(
+            "4326122600000937045301da00000013",
+            "432612260401099a033601bc0000003f",
+            "432612260802096f08a902b70100008e",
+            "432612260c0309cf033101c600000083",
+            "432612261404095c0022001300000053",
+            "432612261c050982002c001a00000093",
+            "432612262006097c002e001900000093",
+            "4326122624070921000c000700000009",
+            "432612264c08099a0039001f000000f0"
+        )
+        val fullSlots = fullDayHex.map {
+            QoreCommandFrames.parseActivitySlot(QoreCommandFrames.hexToBytesOrNull(it)!!, calorieScaleMultiplier = 10)!!
+        }
+        val total = QoreCommandFrames.parseTodayTotal(
+            QoreCommandFrames.hexToBytesOrNull("4800072400000000dd6800047f002e69")!!
+        )!!
+        assertEquals(1828, fullSlots.sumOf { it.steps })
+        assertEquals(1828, total.steps)
+        assertEquals(1151, fullSlots.sumOf { it.distanceMeters })
+        assertEquals(1151, total.distanceMeters)
+        assertEquals(56_680, fullSlots.sumOf { it.caloriesCal })
+        assertEquals(56_680, total.caloriesCal)
+
+        // 0x15 Heart Rate log (5-min intervals; includes 19:40 -> 99 bpm)
+        val hrAssembler = QoreHeartRateLogAssembler()
+        val hrHex = listOf(
+            "15001805000000000000000000000032",
+            "15015419306b5c000000640000004b29",
+            "150200000042000000410000004b00e5",
+            "150300005d0000006c0000005d00003e",
+            "1504005b0000006c0000004300000023",
+            "150572000000490000006f0000004286",
+            "15060000006e0000006f0000005f0057",
+            "150700005d0000005d0000005e000034",
+            "150800690000005f0000006000000045",
+            "1509720000005f000000550000005ca0",
+            "150a0000005800000000000000000077",
+            "150b0000000000000000000000000020",
+            "150c0000000000000000000000000021",
+            "150d0000000000000000000000000022",
+            "150e0000000000000000000000000023",
+            "150f0000000000000000000000000024",
+            "15100000000000000000000000000025",
+            "15110000000000000000000000000026",
+            "15120000000000000000000000000027",
+            "1513000000000000630000000000008b",
+            "15140000000000000000000000000029",
+            "1515000000000000000000000000002a",
+            "1516000000000000000000000000002b",
+            "1517000000000000000000000000002c"
+        )
+        var hrMap: Map<Int, Int>? = null
+        hrHex.forEach { hrMap = hrAssembler.accept(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: hrMap }
+        assertEquals(31, hrMap?.size)
+        assertEquals(92, hrMap?.get(0))
+        assertEquals(99, hrMap?.get(236))
+
+        // Firmware quirk on yesterday's 15 01 packet (checksum covers bytes[0..5] only)
+        hrAssembler.reset()
+        assertNull(hrAssembler.accept(QoreCommandFrames.hexToBytesOrNull("15001805000000000000000000000032")!!))
+        assertNull(hrAssembler.accept(QoreCommandFrames.hexToBytesOrNull("15012eb22d6b5c00000000000000008e")!!))
+
+        // 0x37 Stress (30-min intervals; includes 19:30 -> 41)
+        val stressAsm = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_STRESS_LOG)
+        var stressMap: Map<Int, Int>? = null
+        listOf(
+            "3700051e00000000000000000000005a",
+            "3701003d41243f2f3330412a19251e72",
+            "370226302529213c2f2d000000000096",
+            "3703000000000000000000000000003a",
+            "37040029000000000000000000000064"
+        ).forEach { stressMap = stressAsm.accept(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: stressMap }
+        assertEquals(21, stressMap?.size)
+        assertEquals(61, stressMap?.get(0))
+        assertEquals(41, stressMap?.get(39))
+
+        // 0x39 HRV (30-min intervals; 35..50 ms)
+        val hrvAsm = QoreHalfHourSeriesAssembler(QoreCommandFrames.CMD_HRV_LOG)
+        var hrvMap: Map<Int, Int>? = null
+        listOf(
+            "3900051e00000000000000000000005c",
+            "3901002d002400270030002300310036",
+            "39022e002b002d0032000000000000f3",
+            "3903000000000000000000000000003c",
+            "3904000000000000000000000000003d"
+        ).forEach { hrvMap = hrvAsm.accept(QoreCommandFrames.hexToBytesOrNull(it)!!) ?: hrvMap }
+        assertEquals(10, hrvMap?.size)
+        assertEquals(45, hrvMap?.get(0))
+        assertEquals(50, hrvMap?.get(18))
+
+        // 0xBC 0x2A SpO2 Big Data response
+        val spo2Frame = QoreCommandFrames.parseBigDataFrame(
+            QoreCommandFrames.hexToBytesOrNull(
+                "bc2a62001e260100000000000000000000000000000000000000000000000000000000000000000000000000000000000063636363616100616163636262606063636262616162626363636300000000000000000000000000000000000063630000000000000000"
+            )!!
+        )!!
+        assertTrue(spo2Frame.crcValid)
+        val spo2Vals = QoreCommandFrames.parseSpo2BigDataPayload(spo2Frame.payload)
+        assertTrue(spo2Vals.isNotEmpty())
+        assertEquals(96, spo2Vals.minOrNull())
+        assertEquals(99, spo2Vals.maxOrNull())
+    }
 }

@@ -97,7 +97,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
 data class QoreUiState(
@@ -423,6 +425,7 @@ class QoreViewModel(
         }
         observeLiveSensorReadings()
         observeSyncedActivitySlots()
+        observeSyncedVitals()
         observeSleepSyncStatus()
         startAutoVitalsLoop()
         maybeAutoReconnectPairedDevice()
@@ -679,7 +682,75 @@ class QoreViewModel(
     }
 
     private var lastPersistedActivitySig: String? = null
+    private var lastPersistedVitalsEpochMs: Long = 0L
     private var lastSeenSleepCheckEpochMs: Long = 0L
+
+    private fun observeSyncedVitals() {
+        viewModelScope.launch {
+            bleTransport.syncedVitals.collect { synced ->
+                val ts = synced.updatedAtEpochMs ?: return@collect
+                if (ts <= lastPersistedVitalsEpochMs) return@collect
+                lastPersistedVitalsEpochMs = ts
+
+                val tz = TimeZone.currentSystemDefault()
+                val today = Clock.System.now().toLocalDateTime(tz).date
+                if (synced.hrSamplesByMinuteSlot.isNotEmpty()) {
+                    val samples = synced.hrSamplesByMinuteSlot.map { (slot, bpm) ->
+                        val totalMin = slot * 5
+                        val localDt = LocalDateTime(
+                            year = today.year,
+                            monthNumber = today.monthNumber,
+                            dayOfMonth = today.dayOfMonth,
+                            hour = (totalMin / 60).coerceIn(0, 23),
+                            minute = (totalMin % 60).coerceIn(0, 59)
+                        )
+                        val epochMs = localDt.toInstant(tz).toEpochMilliseconds()
+                        HeartRateSample(
+                            id = "ble-hr-log-$today-$slot",
+                            timestampEpochMs = epochMs,
+                            timeZoneId = tz.id,
+                            bpm = bpm,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    }
+                    healthRepo.upsertHeartRateSamples(samples)
+                }
+
+                val todaySamples = healthRepo.observeHeartRateSamples(today, includeDemo = false).first()
+                val existing = healthRepo.observeVitalsForDate(today, includeDemo = false).first()
+                val avgHr = todaySamples.map { it.bpm }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                    ?: existing?.avgHeartRateBpm
+                val minHr = todaySamples.minOfOrNull { it.bpm } ?: existing?.minHeartRateBpm
+                val maxHr = todaySamples.maxOfOrNull { it.bpm } ?: existing?.maxHeartRateBpm
+                val avgHrv = synced.hrvByHalfHourSlot.values.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                    ?: existing?.hrvMs
+                val latestStress = synced.stressByHalfHourSlot.maxByOrNull { it.key }?.value
+                    ?: existing?.stressScore
+                val avgSpo2 = synced.spo2ValuesPercent.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                    ?: existing?.spo2Percent
+
+                if (avgHr != null || avgHrv != null || latestStress != null || avgSpo2 != null) {
+                    healthRepo.upsertVitals(
+                        VitalsSummary(
+                            id = existing?.id ?: "ble-vitals-$today",
+                            timestampEpochMs = ts,
+                            timeZoneId = tz.id,
+                            date = today,
+                            avgHeartRateBpm = avgHr,
+                            restingHeartRateBpm = existing?.restingHeartRateBpm,
+                            minHeartRateBpm = minHr,
+                            maxHeartRateBpm = maxHr,
+                            hrvMs = avgHrv,
+                            spo2Percent = avgSpo2,
+                            stressScore = latestStress,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
+                    refreshRecordCount()
+                }
+            }
+        }
+    }
 
     private fun observeSyncedActivitySlots() {
         viewModelScope.launch {
