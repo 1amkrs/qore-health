@@ -799,7 +799,7 @@ class QoreViewModel(
                                 source = DataSource.DEVICE_BLE
                             )
                         }
-                        healthRepo.upsertHeartRateSamples(samples)
+                        healthRepo.replaceBleHeartRateLogSamples(targetDate, samples)
                     }
 
                     val daySamples = healthRepo.observeHeartRateSamples(targetDate, includeDemo = false).first()

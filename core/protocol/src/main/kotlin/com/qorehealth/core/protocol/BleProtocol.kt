@@ -731,19 +731,42 @@ object QoreCommandFrames {
     }
 
     /**
-     * Extracts valid SpO2% values (70..100) from the single today (`dayOffset == 0`) 96-byte block
-     * inside a verified `0xBC 0x2A` Big Data payload, preventing multi-day contamination.
+     * Parses concatenated 49-byte Oudmon/QRing `0xBC 0x2A` SpO2 history records
+     * (verified live on `PBL Qore_4A07` `len=147 = 3 * 49` bytes, NO leading dayCount byte):
+     * - `[p]`: `daysAgo` (`0` = today, `1` = yesterday, `2` = 2 days ago, ...)
+     * - `[p + 1 .. p + 48]`: 24 hourly `(max, min)` byte pairs (hour `0..23`).
+     *
+     * Returns a map of `daysAgo -> valid SpO2% readings (70..100)` so days never mix.
      */
-    fun parseSpo2BigDataPayload(payload: ByteArray): List<Int> {
-        if (payload.size <= 2) return emptyList()
-        val dayCount = payload[0].toInt() and 0xFF
-        val dayOffset = payload[1].toInt() and 0xFF
-        if (dayCount == 0 || dayOffset != 0) return emptyList()
-        val blockEnd = minOf(payload.size, 2 + 96)
-        return payload.copyOfRange(2, blockEnd)
-            .map { it.toInt() and 0xFF }
-            .filter { it in 70..100 }
+    fun parseSpo2ByDaysAgo(payload: ByteArray): Map<Int, List<Int>> {
+        if (payload.size < SPO2_DAY_RECORD_BYTES) return emptyMap()
+        val result = LinkedHashMap<Int, List<Int>>()
+        var p = 0
+        while (p + SPO2_DAY_RECORD_BYTES <= payload.size) {
+            val daysAgo = payload[p].toInt() and 0xFF
+            if (daysAgo in 0..30) {
+                val values = mutableListOf<Int>()
+                for (hour in 0 until 24) {
+                    val hi = payload[p + 1 + hour * 2].toInt() and 0xFF
+                    val lo = payload[p + 2 + hour * 2].toInt() and 0xFF
+                    val reading = when {
+                        hi in 70..100 && lo in 70..100 -> ((hi + lo) / 2.0).let { kotlin.math.round(it).toInt() }
+                        hi in 70..100 -> hi
+                        lo in 70..100 -> lo
+                        else -> null
+                    }
+                    if (reading != null) values.add(reading)
+                }
+                if (values.isNotEmpty()) {
+                    result[daysAgo] = values
+                }
+            }
+            p += SPO2_DAY_RECORD_BYTES
+        }
+        return result
     }
+
+    private const val SPO2_DAY_RECORD_BYTES = 49
 
     fun buildStartRealTime(type: RealTimeReadingType): ByteArray =
         buildFrame16(CMD_START_REAL_TIME, byteArrayOf(type.code.toByte(), 0x01))

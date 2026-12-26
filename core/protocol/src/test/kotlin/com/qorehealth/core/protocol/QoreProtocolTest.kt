@@ -326,29 +326,31 @@ class QoreProtocolTest {
         assertEquals(1, yHrvBatch?.dayOffset)
         assertEquals(listOf(32, 40, 40), yHrvBatch?.valuesByHalfHourSlot?.values?.toList())
 
-        // 0xBC 0x2A SpO2 Big Data response
+        // 0xBC 0x2A SpO2 Big Data response (live 2*49=98B capture: daysAgo=1 & daysAgo=0)
         val spo2Frame = QoreCommandFrames.parseBigDataFrame(
             QoreCommandFrames.hexToBytesOrNull(
                 "bc2a62001e260100000000000000000000000000000000000000000000000000000000000000000000000000000000000063636363616100616163636262606063636262616162626363636300000000000000000000000000000000000063630000000000000000"
             )!!
         )!!
         assertTrue(spo2Frame.crcValid)
-        val spo2Vals = QoreCommandFrames.parseSpo2BigDataPayload(spo2Frame.payload)
-        assertTrue(spo2Vals.isNotEmpty())
-        assertEquals(96, spo2Vals.minOrNull())
-        assertEquals(99, spo2Vals.maxOrNull())
+        val spo2ByDay = QoreCommandFrames.parseSpo2ByDaysAgo(spo2Frame.payload)
+        assertEquals(listOf(99, 99, 97), spo2ByDay[1]) // yesterday 21:00..23:00
+        assertEquals(11, spo2ByDay[0]?.size)            // today 00:00..09:00 (10) & 19:00 (1)
+        assertEquals(96, spo2ByDay[0]?.minOrNull())
+        assertEquals(99, spo2ByDay[0]?.maxOrNull())
+        assertTrue(QoreCommandFrames.parseSpo2ByDaysAgo(byteArrayOf(0x00)).isEmpty())
 
-        // Regression: multi-day BC 2A payload must only parse today's 96-byte block (no multi-day mixing)
-        val multiDayPayload = ByteArray(2 + 96 + 96)
-        multiDayPayload[0] = 2 // dayCount
-        multiDayPayload[1] = 0 // dayOffset = today
-        multiDayPayload[10] = 98
-        multiDayPayload[2 + 96 + 10] = 75 // yesterday's block must NOT leak into today
-        assertEquals(listOf(98), QoreCommandFrames.parseSpo2BigDataPayload(multiDayPayload))
-
-        // Regression: non-zero dayOffset in BC 2A must not be attributed to today
-        val yesterdayOnly = ByteArray(2 + 96).also { it[0] = 1; it[1] = 1; it[10] = 97 }
-        assertTrue(QoreCommandFrames.parseSpo2BigDataPayload(yesterdayOnly).isEmpty())
+        // Live 3*49=147B capture from 2026-12-27 02:32 (daysAgo=2, 1, 0 strictly isolated)
+        val spo2Payload147 = QoreCommandFrames.hexToBytesOrNull(
+            "02000000000000000000000000000000000000000000000000000000000000000000000000000000000000636363636161" +
+                "01616163636262606063636262616162626363636300000000000000000000000000000000000063636363636360606262" +
+                "00606063636363000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        )!!
+        val parsed147 = QoreCommandFrames.parseSpo2ByDaysAgo(spo2Payload147)
+        assertEquals(setOf(0, 1, 2), parsed147.keys)
+        assertEquals(listOf(99, 99, 97), parsed147[2])
+        assertEquals(15, parsed147[1]?.size)
+        assertEquals(listOf(96, 99, 99), parsed147[0])
 
         // Regression: stray packet without header or pktIdx >= expectedPackets must be rejected
         val freshHr = QoreHeartRateLogAssembler()

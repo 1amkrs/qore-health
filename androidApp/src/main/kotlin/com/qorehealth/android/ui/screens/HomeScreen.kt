@@ -84,8 +84,8 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomContentPadding + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Expressive editorial header + high-contrast device status chip
         item {
@@ -216,10 +216,10 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = if (activity != null) FormatUtils.steps(animatedSteps) else "–",
-                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 38.sp, lineHeight = 42.sp),
+                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, lineHeight = 40.sp),
                             color = colors.heroCardText,
                             maxLines = 1
                         )
@@ -229,7 +229,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             color = colors.heroCardSubtle
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = "Goal ${FormatUtils.steps(goal)}",
                             style = MaterialTheme.typography.labelMedium,
@@ -444,13 +444,13 @@ fun HomeScreen(
 
         // SLEEP SUMMARY HERO
         item {
-            QoreCard(
-                modifier = Modifier.expressiveEnter(index = 3),
-                containerColor = colors.cardTintedLavender,
-                shape = RoundedCornerShape(28.dp),
-                contentPadding = 16.dp,
-                onClick = onNavigateSleep
-            ) {
+                QoreCard(
+                    modifier = Modifier.expressiveEnter(index = 3),
+                    containerColor = colors.cardTintedLavender,
+                    shape = RoundedCornerShape(26.dp),
+                    contentPadding = 13.dp,
+                    onClick = onNavigateSleep
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -513,8 +513,8 @@ fun HomeScreen(
                         actionLabel = "Explore",
                         onAction = onNavigateActivity
                     )
-                    QoreCard(shape = RoundedCornerShape(28.dp), contentPadding = 16.dp) {
-                        ExpressiveBarChart(data = bars, height = 100.dp)
+                    QoreCard(shape = RoundedCornerShape(26.dp), contentPadding = 14.dp) {
+                        ExpressiveBarChart(data = bars, height = 84.dp)
                     }
                 }
             }
@@ -563,8 +563,15 @@ fun HomeScreen(
                                 .background(badgeBg),
                             contentAlignment = Alignment.Center
                         ) {
+                            val insightIcon = when {
+                                topInsight.tone == InsightTone.POSITIVE -> Icons.Rounded.AutoAwesome
+                                topInsight.title.contains("heart", ignoreCase = true) ||
+                                    topInsight.title.contains("rhr", ignoreCase = true) -> Icons.Rounded.Favorite
+                                topInsight.title.contains("sleep", ignoreCase = true) -> Icons.Rounded.Bedtime
+                                else -> Icons.Rounded.Info
+                            }
                             Icon(
-                                imageVector = if (topInsight.tone == InsightTone.POSITIVE) Icons.Rounded.AutoAwesome else Icons.Rounded.Bedtime,
+                                imageVector = insightIcon,
                                 contentDescription = null,
                                 tint = androidx.compose.ui.graphics.Color.White,
                                 modifier = Modifier.size(19.dp)

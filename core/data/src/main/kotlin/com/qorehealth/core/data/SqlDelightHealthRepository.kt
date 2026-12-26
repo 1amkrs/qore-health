@@ -172,6 +172,26 @@ class SqlDelightHealthRepository(
         }
     }
 
+    override suspend fun replaceBleHeartRateLogSamples(date: LocalDate, samples: List<HeartRateSample>) = withContext(ioDispatcher) {
+        q.transaction {
+            q.deleteBleHeartRateLogForDate(date.toString())
+            samples.forEach { sample ->
+                val dateIso = Instant.fromEpochMilliseconds(sample.timestampEpochMs)
+                    .toLocalDateTime(TimeZone.of(sample.timeZoneId))
+                    .date
+                    .toString()
+                q.upsertHeartRateSample(
+                    id = sample.id,
+                    date_iso = dateIso,
+                    timestamp_epoch_ms = sample.timestampEpochMs,
+                    time_zone_id = sample.timeZoneId,
+                    bpm = sample.bpm.toLong(),
+                    source = sample.source.name
+                )
+            }
+        }
+    }
+
     override suspend fun upsertVitals(summary: VitalsSummary) = withContext(ioDispatcher) {
         q.upsertVitalsSummary(
             id = summary.id,

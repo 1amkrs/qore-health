@@ -40,6 +40,7 @@ interface HealthRepository {
     suspend fun upsertWorkoutDetail(detail: WorkoutDetail)
     suspend fun getWorkoutDetail(workoutId: String): WorkoutDetail?
     suspend fun upsertHeartRateSamples(samples: List<HeartRateSample>)
+    suspend fun replaceBleHeartRateLogSamples(date: LocalDate, samples: List<HeartRateSample>)
     suspend fun upsertVitals(summary: VitalsSummary)
     suspend fun upsertSleep(session: SleepSession)
     suspend fun saveSyncCheckpoint(checkpoint: SyncCheckpoint)

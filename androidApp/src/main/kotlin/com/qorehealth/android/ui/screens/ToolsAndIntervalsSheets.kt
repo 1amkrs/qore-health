@@ -217,7 +217,7 @@ fun ToolsHubModal(
                                         Triple(colors.cardTintedLavender, colors.onCardLavender, colors.accentPrimary)
                                     WorkoutToolDest.CIRCUITS, WorkoutToolDest.CALCULATORS ->
                                         Triple(colors.cardTintedSky, colors.onCardSky, colors.distanceAccent)
-                                    WorkoutToolDest.RECOVERY, WorkoutToolDest.NUTRITION ->
+                                    WorkoutToolDest.RECOVERY, WorkoutToolDest.NUTRITION, WorkoutToolDest.PLACES ->
                                         Triple(colors.cardTintedMint, colors.onCardMint, colors.positiveGreen)
                                     WorkoutToolDest.MEASURES, WorkoutToolDest.PASS ->
                                         Triple(colors.cardTintedAmber, colors.onCardAmber, colors.calorieAccent)

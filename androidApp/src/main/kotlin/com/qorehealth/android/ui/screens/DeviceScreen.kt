@@ -14,12 +14,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -249,11 +252,12 @@ fun DeviceScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
                     .expressiveEnter(index = 1),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QoreCard(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     containerColor = battBg,
                     shape = ExpressiveShapes.AsymmetricStart,
                     contentPadding = 16.dp
@@ -280,7 +284,7 @@ fun DeviceScreen(
                 }
 
                 QoreCard(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     containerColor = colors.cardTintedLavender,
                     shape = ExpressiveShapes.AsymmetricEnd,
                     contentPadding = 16.dp
@@ -395,7 +399,11 @@ fun DeviceScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Memory,
                     title = "Software Version",
-                    trailingText = state.pairedDevice?.firmwareVersion ?: "–",
+                    trailingText = state.pairedDevice?.firmwareVersion
+                        ?.split("_")
+                        ?.firstOrNull { it.contains('.') }
+                        ?: state.pairedDevice?.firmwareVersion
+                        ?: "–",
                     index = 1,
                     totalCount = 4,
                     enabled = false
@@ -424,11 +432,21 @@ fun DeviceScreen(
 
     // Smooth dedicated Find Devices radar bottom sheet
     if (showFinderSheet) {
+        val connectedAddr = state.bleConnectedDevice?.address
         val nearby = state.bleScanResults.filterNot {
-            isConnected && it.address.equals(state.bleConnectedDevice?.address, ignoreCase = true)
+            !connectedAddr.isNullOrBlank() && it.address.equals(connectedAddr, ignoreCase = true)
         }
         val pairedList = nearby.filter { it.rssi == 0 }
-        val discoveredList = nearby.filter { it.rssi != 0 }.sortedByDescending { it.rssi }
+        val healthServiceHints = setOf("180d", "180f", "6e40fff0", "de5bf728", "fee7")
+        val discoveredList = nearby
+            .filter { it.rssi != 0 }
+            .filter { dev ->
+                !dev.name.isNullOrBlank() || dev.serviceUuids.any { uuid ->
+                    val lower = uuid.lowercase()
+                    healthServiceHints.any { lower.contains(it) }
+                }
+            }
+            .sortedByDescending { it.rssi }
 
         QoreModalBottomSheet(
             onDismissRequest = {
@@ -462,7 +480,7 @@ fun DeviceScreen(
 
                 if (pairedList.isEmpty() && discoveredList.isEmpty()) {
                     QoreCard(
-                        containerColor = colors.surfaceContainer,
+                        containerColor = colors.card,
                         shape = RoundedCornerShape(24.dp),
                         contentPadding = 22.dp
                     ) {
@@ -486,8 +504,9 @@ fun DeviceScreen(
                     }
                 } else {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.height((nearby.size * 72).coerceIn(72, 320).dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 6.dp),
+                        modifier = Modifier.heightIn(max = 296.dp)
                     ) {
                         if (pairedList.isNotEmpty()) {
                             item {
@@ -546,12 +565,16 @@ fun DeviceScreen(
                     Button(
                         onClick = { if (isScanning) onStopScan() else onStartScan() },
                         shape = ExpressiveShapes.Pill,
-                        colors = ButtonDefaults.buttonColors(containerColor = if (isScanning) colors.surfaceContainer else colors.accentPrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isScanning) colors.accentPrimary.copy(alpha = 0.16f) else colors.accentPrimary,
+                            contentColor = if (isScanning) colors.accentPrimary else colors.onAccentPrimary
+                        ),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Text(
                             if (isScanning) "Stop" else "Search again",
-                            color = if (isScanning) colors.textPrimary else colors.onAccentPrimary
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isScanning) colors.accentPrimary else colors.onAccentPrimary
                         )
                     }
                     OutlinedButton(
@@ -719,8 +742,10 @@ private fun DevicePickerRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                val displayName = device.name?.takeIf { it.isNotBlank() }
+                    ?: "Health Device · ${device.address.takeLast(5).replace(":", "").uppercase()}"
                 Text(
-                    text = device.name ?: "Health Device",
+                    text = displayName,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.textPrimary,
                     maxLines = 1

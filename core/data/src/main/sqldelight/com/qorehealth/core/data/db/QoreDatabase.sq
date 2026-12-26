@@ -179,6 +179,10 @@ INSERT OR REPLACE INTO heart_rate_sample(
     id, date_iso, timestamp_epoch_ms, time_zone_id, bpm, source
 ) VALUES (?, ?, ?, ?, ?, ?);
 
+deleteBleHeartRateLogForDate:
+DELETE FROM heart_rate_sample
+WHERE date_iso = :dateIso AND source = 'DEVICE_BLE' AND id LIKE 'ble-hr-log-%';
+
 -- Vitals queries
 selectVitalsSummaries:
 SELECT * FROM vitals_summary

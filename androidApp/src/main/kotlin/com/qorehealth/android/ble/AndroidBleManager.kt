@@ -974,10 +974,13 @@ class AndroidBleManager(
                     }
                 } else if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_SPO2) {
                     if (frame.crcValid) {
-                        val spo2List = QoreCommandFrames.parseSpo2BigDataPayload(frame.payload)
-                        Log.i(TAG, "SPO2_LOG date=$syncDateIso count=${spo2List.size} min=${spo2List.minOrNull()} max=${spo2List.maxOrNull()}")
-                        if (spo2List.isNotEmpty()) {
-                            mergeDayVitals(syncDateIso, now) { it.copy(spo2ValuesPercent = spo2List) }
+                        val spo2ByDay = QoreCommandFrames.parseSpo2ByDaysAgo(frame.payload)
+                        spo2ByDay.forEach { (daysAgo, values) ->
+                            val dateIso = QoreCommandFrames.offsetDateIso(syncDateIso, daysAgo)
+                            if (dateIso != null && values.isNotEmpty()) {
+                                Log.i(TAG, "SPO2_LOG date=$dateIso offset=$daysAgo count=${values.size} min=${values.minOrNull()} max=${values.maxOrNull()}")
+                                mergeDayVitals(dateIso, now) { it.copy(spo2ValuesPercent = values) }
+                            }
                         }
                     } else {
                         Log.w(TAG, "Discarding BC 2A SpO2 frame with invalid CRC")

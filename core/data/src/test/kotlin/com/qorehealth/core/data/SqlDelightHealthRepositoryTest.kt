@@ -162,4 +162,39 @@ class SqlDelightHealthRepositoryTest {
         assertEquals(56, repo.observeVitalsSummaries(false).first().single().restingHeartRateBpm)
         assertEquals(475, repo.observeSleepSessions(false).first().single().totalDurationMinutes)
     }
+
+    @Test
+    fun replaceBleHeartRateLogSamplesClearsStaleLogRowsAndPreservesSpotChecksAndOtherDays() = runTest {
+        val repo = newInMemoryRepo()
+        val dec26 = LocalDate(2026, 12, 26)
+        val dec27 = LocalDate(2026, 12, 27)
+        val dec26Ts = 1_798_243_200_000L
+        val dec27MorningTs = 1_798_329_600_000L
+        val dec27StaleEveningTs = dec27MorningTs + 22 * 3_600_000L
+        val dec27SpotCheckTs = dec27MorningTs + 3_600_000L
+
+        repo.upsertHeartRateSamples(
+            listOf(
+                HeartRateSample("ble-hr-log-2026-12-26-10", dec26Ts, "UTC", 72, DataSource.DEVICE_BLE),
+                HeartRateSample("ble-hr-log-2026-12-27-1", dec27MorningTs, "UTC", 66, DataSource.DEVICE_BLE),
+                HeartRateSample("ble-hr-log-2026-12-27-260", dec27StaleEveningTs, "UTC", 115, DataSource.DEVICE_BLE),
+                HeartRateSample("ble-hr-$dec27SpotCheckTs", dec27SpotCheckTs, "UTC", 98, DataSource.DEVICE_BLE)
+            )
+        )
+
+        repo.replaceBleHeartRateLogSamples(
+            date = dec27,
+            samples = listOf(
+                HeartRateSample("ble-hr-log-2026-12-27-0", dec27MorningTs, "UTC", 105, DataSource.DEVICE_BLE),
+                HeartRateSample("ble-hr-log-2026-12-27-5", dec27MorningTs + 1_500_000L, "UTC", 75, DataSource.DEVICE_BLE)
+            )
+        )
+
+        val remaining27 = repo.observeHeartRateSamples(dec27, includeDemo = false).first()
+        assertEquals(
+            setOf("ble-hr-log-2026-12-27-0", "ble-hr-log-2026-12-27-5", "ble-hr-$dec27SpotCheckTs"),
+            remaining27.map { it.id }.toSet()
+        )
+        assertEquals(listOf(72), repo.observeHeartRateSamples(dec26, includeDemo = false).first().map { it.bpm })
+    }
 }
