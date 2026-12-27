@@ -119,10 +119,9 @@ enum class WorkoutToolDest(val label: String, val subtitle: String, val icon: Im
     MEASURES("Body", "12 measures", Icons.Rounded.MonitorWeight),
     PHOTOS("Photos", "Timeline", Icons.Rounded.PhotoLibrary),
     JOURNAL("Journal", "Notes & tags", Icons.Rounded.Book),
-    PASS("Gym Pass", "QR & barcode", Icons.Rounded.Badge),
     AWARDS("Awards", "PRs & recap", Icons.Rounded.EmojiEvents),
     BACKUP("Backup", "ZIP & CSV", Icons.Rounded.CloudDownload),
-    SETTINGS("Pro prefs", "RIR & deload", Icons.Rounded.Tune),
+    SETTINGS("Preferences", "Timers & weights", Icons.Rounded.Tune),
     NUTRITION("Nutrition", "Beta module", Icons.Rounded.Restaurant)
 }
 
@@ -145,15 +144,10 @@ fun buildToolsSections(nutritionEnabled: Boolean): List<Pair<String, List<Workou
         }
     )
     add(
-        "Progress & Access" to listOf(
+        "Progress & Setup" to listOf(
             WorkoutToolDest.AWARDS,
-            WorkoutToolDest.PASS
-        )
-    )
-    add(
-        "Data & Setup" to listOf(
-            WorkoutToolDest.BACKUP,
-            WorkoutToolDest.SETTINGS
+            WorkoutToolDest.SETTINGS,
+            WorkoutToolDest.BACKUP
         )
     )
 }
@@ -188,7 +182,7 @@ fun ToolsHubGridSections(
                                     Triple(colors.cardTintedSky, colors.onCardSky, colors.distanceAccent)
                                 WorkoutToolDest.RECOVERY, WorkoutToolDest.NUTRITION, WorkoutToolDest.PLACES ->
                                     Triple(colors.cardTintedMint, colors.onCardMint, colors.positiveGreen)
-                                WorkoutToolDest.MEASURES, WorkoutToolDest.PASS ->
+                                WorkoutToolDest.MEASURES ->
                                     Triple(colors.cardTintedAmber, colors.onCardAmber, colors.calorieAccent)
                                 WorkoutToolDest.PHOTOS, WorkoutToolDest.JOURNAL ->
                                     Triple(colors.cardTintedRose, colors.onCardRose, colors.heartAccent)
@@ -1026,36 +1020,50 @@ fun ProWorkoutPrefsModal(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Training Preferences", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                EffortScale.entries.forEach { sc ->
-                    Surface(
-                        onClick = { onSetEffortScale(sc) },
-                        shape = ExpressiveShapes.Pill,
-                        color = if (effortScale == sc) colors.accentPrimary else colors.surfaceContainer,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                            Text(sc.label, style = MaterialTheme.typography.labelLarge, color = if (effortScale == sc) colors.onAccentPrimary else colors.textPrimary)
+            Text("Workout settings", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+            QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Effort tracking", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    Text(
+                        "Pick how you rate hard sets: 1 to 10 scale (RPE) or reps left (RIR).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EffortScale.entries.forEach { sc ->
+                            Surface(
+                                onClick = { onSetEffortScale(sc) },
+                                shape = ExpressiveShapes.Pill,
+                                color = if (effortScale == sc) colors.accentPrimary else colors.surfaceContainer,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text(sc.label, style = MaterialTheme.typography.labelLarge, color = if (effortScale == sc) colors.onAccentPrimary else colors.textPrimary)
+                                }
+                            }
                         }
                     }
                 }
             }
             QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Deload / light session", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    Text("Lighter week weights", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
                     Text(if (deloadPercent == 0) "Off" else "-$deloadPercent%", style = MaterialTheme.typography.labelLarge, color = colors.accentPrimary)
                 }
                 Slider(value = deloadPercent.toFloat(), onValueChange = { onSetDeloadPercent((it / 5f).toInt() * 5) }, valueRange = 0f..40f)
-                Text("Scales suggested working weights on new sessions automatically.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                Text("Lowers suggested weights on new workouts for easy recovery weeks.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
             QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = colors.accentPrimary)
                         Column {
-                            Text("Voice rest coach", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                            Text("Speaks rest start, 10s left, and go.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            Text("Voice rest timer", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                            Text("Speaks rest start, 10s left, and end.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
                     }
                     Switch(checked = voiceCoachEnabled, onCheckedChange = onSetVoiceCoach)
@@ -1064,7 +1072,7 @@ fun ProWorkoutPrefsModal(
             QoreCard(containerColor = colors.card, shape = RoundedCornerShape(22.dp), contentPadding = 16.dp) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Custom rest alarm sound", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                        Text("Rest alarm sound", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
                         Text(if (restSoundUri == null) "Default alert sound" else "Custom tone selected", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     }
                     TextButton(onClick = {

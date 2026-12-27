@@ -1241,8 +1241,7 @@ private fun TrainTabContent(
                 WorkoutToolDest.CIRCUITS,
                 WorkoutToolDest.RECOVERY,
                 WorkoutToolDest.MEASURES,
-                WorkoutToolDest.AWARDS,
-                WorkoutToolDest.PASS
+                WorkoutToolDest.AWARDS
             )
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -66,8 +66,7 @@ fun buildToolSubtitles(
         WorkoutToolDest.RECOVERY to if (recoverySessions.isEmpty()) "Sauna & breath" else "${recoverySessions.size} logs",
         WorkoutToolDest.MEASURES to if (bodyMeasures.isEmpty()) "12 measures" else "${bodyMeasures.size} logs",
         WorkoutToolDest.PHOTOS to if (progressPhotos.isEmpty()) "Timeline" else "${progressPhotos.size} photos",
-        WorkoutToolDest.JOURNAL to if (journalEntries.isEmpty()) "Notes & tags" else "${journalEntries.size} notes",
-        WorkoutToolDest.PASS to if (gymPasses.isEmpty()) "QR & barcode" else "${gymPasses.size} saved"
+        WorkoutToolDest.JOURNAL to if (journalEntries.isEmpty()) "Notes & tags" else "${journalEntries.size} notes"
     )
 }
 
@@ -386,12 +385,6 @@ fun ToolModalHost(
             entries = journalEntries,
             onSave = onSaveJournal,
             onDelete = onDeleteJournal,
-            onDismiss = onDismiss
-        )
-        WorkoutToolDest.PASS -> GymPassModal(
-            passes = gymPasses,
-            onSave = onSaveGymPass,
-            onDelete = onDeleteGymPass,
             onDismiss = onDismiss
         )
         WorkoutToolDest.AWARDS -> AwardsRecapModal(
