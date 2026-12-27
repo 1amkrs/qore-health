@@ -126,6 +126,129 @@ enum class WorkoutToolDest(val label: String, val subtitle: String, val icon: Im
     NUTRITION("Nutrition", "Beta module", Icons.Rounded.Restaurant)
 }
 
+fun buildToolsSections(nutritionEnabled: Boolean): List<Pair<String, List<WorkoutToolDest>>> = buildList {
+    add(
+        "Training" to listOf(
+            WorkoutToolDest.PROGRAMS,
+            WorkoutToolDest.CIRCUITS,
+            WorkoutToolDest.CALCULATORS,
+            WorkoutToolDest.PLACES
+        )
+    )
+    add(
+        "Body & Mind" to buildList {
+            add(WorkoutToolDest.RECOVERY)
+            add(WorkoutToolDest.MEASURES)
+            add(WorkoutToolDest.PHOTOS)
+            add(WorkoutToolDest.JOURNAL)
+            if (nutritionEnabled) add(WorkoutToolDest.NUTRITION)
+        }
+    )
+    add(
+        "Progress & Access" to listOf(
+            WorkoutToolDest.AWARDS,
+            WorkoutToolDest.PASS
+        )
+    )
+    add(
+        "Data & Setup" to listOf(
+            WorkoutToolDest.BACKUP,
+            WorkoutToolDest.SETTINGS
+        )
+    )
+}
+
+@Composable
+fun ToolsHubGridSections(
+    nutritionEnabled: Boolean,
+    liveSubtitles: Map<WorkoutToolDest, String> = emptyMap(),
+    onSelect: (WorkoutToolDest) -> Unit
+) {
+    val colors = QoreTheme.colors
+    val sections = remember(nutritionEnabled) { buildToolsSections(nutritionEnabled) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        sections.forEach { (sectionTitle, items) ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = sectionTitle.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp
+                    ),
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                items.chunked(2).forEach { pair ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { dest ->
+                            val (bg, fg, iconTint) = when (dest) {
+                                WorkoutToolDest.PROGRAMS, WorkoutToolDest.AWARDS ->
+                                    Triple(colors.cardTintedLavender, colors.onCardLavender, colors.accentPrimary)
+                                WorkoutToolDest.CIRCUITS, WorkoutToolDest.CALCULATORS ->
+                                    Triple(colors.cardTintedSky, colors.onCardSky, colors.distanceAccent)
+                                WorkoutToolDest.RECOVERY, WorkoutToolDest.NUTRITION, WorkoutToolDest.PLACES ->
+                                    Triple(colors.cardTintedMint, colors.onCardMint, colors.positiveGreen)
+                                WorkoutToolDest.MEASURES, WorkoutToolDest.PASS ->
+                                    Triple(colors.cardTintedAmber, colors.onCardAmber, colors.calorieAccent)
+                                WorkoutToolDest.PHOTOS, WorkoutToolDest.JOURNAL ->
+                                    Triple(colors.cardTintedRose, colors.onCardRose, colors.heartAccent)
+                                else ->
+                                    Triple(colors.card, colors.textPrimary, colors.accentPrimary)
+                            }
+                            Surface(
+                                onClick = { onSelect(dest) },
+                                shape = RoundedCornerShape(24.dp),
+                                color = bg,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(
+                                                    if (dest == WorkoutToolDest.AWARDS) ScallopCookieShape(lobes = 8, depthFraction = 0.08f)
+                                                    else RoundedCornerShape(13.dp)
+                                                )
+                                                .background(iconTint.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(dest.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+                                        }
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = fg.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(dest.label, style = MaterialTheme.typography.titleSmall, color = fg, maxLines = 1)
+                                        Text(
+                                            text = liveSubtitles[dest] ?: dest.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = fg.copy(alpha = 0.72f),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ToolsHubModal(
@@ -135,39 +258,6 @@ fun ToolsHubModal(
     onDismiss: () -> Unit
 ) {
     val colors = QoreTheme.colors
-    val sections = remember(nutritionEnabled) {
-        buildList {
-            add(
-                "Training" to listOf(
-                    WorkoutToolDest.PROGRAMS,
-                    WorkoutToolDest.CIRCUITS,
-                    WorkoutToolDest.CALCULATORS,
-                    WorkoutToolDest.PLACES
-                )
-            )
-            add(
-                "Body & Mind" to buildList {
-                    add(WorkoutToolDest.RECOVERY)
-                    add(WorkoutToolDest.MEASURES)
-                    add(WorkoutToolDest.PHOTOS)
-                    add(WorkoutToolDest.JOURNAL)
-                    if (nutritionEnabled) add(WorkoutToolDest.NUTRITION)
-                }
-            )
-            add(
-                "Progress & Access" to listOf(
-                    WorkoutToolDest.AWARDS,
-                    WorkoutToolDest.PASS
-                )
-            )
-            add(
-                "Data & Setup" to listOf(
-                    WorkoutToolDest.BACKUP,
-                    WorkoutToolDest.SETTINGS
-                )
-            )
-        }
-    }
     QoreModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceLow
@@ -198,85 +288,11 @@ fun ToolsHubModal(
                 }
             }
 
-            sections.forEach { (sectionTitle, items) ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = sectionTitle.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.9.sp
-                        ),
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    items.chunked(2).forEach { pair ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { dest ->
-                                val (bg, fg, iconTint) = when (dest) {
-                                    WorkoutToolDest.PROGRAMS, WorkoutToolDest.AWARDS ->
-                                        Triple(colors.cardTintedLavender, colors.onCardLavender, colors.accentPrimary)
-                                    WorkoutToolDest.CIRCUITS, WorkoutToolDest.CALCULATORS ->
-                                        Triple(colors.cardTintedSky, colors.onCardSky, colors.distanceAccent)
-                                    WorkoutToolDest.RECOVERY, WorkoutToolDest.NUTRITION, WorkoutToolDest.PLACES ->
-                                        Triple(colors.cardTintedMint, colors.onCardMint, colors.positiveGreen)
-                                    WorkoutToolDest.MEASURES, WorkoutToolDest.PASS ->
-                                        Triple(colors.cardTintedAmber, colors.onCardAmber, colors.calorieAccent)
-                                    WorkoutToolDest.PHOTOS, WorkoutToolDest.JOURNAL ->
-                                        Triple(colors.cardTintedRose, colors.onCardRose, colors.heartAccent)
-                                    else ->
-                                        Triple(colors.card, colors.textPrimary, colors.accentPrimary)
-                                }
-                                Surface(
-                                    onClick = { onSelect(dest) },
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = bg,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(
-                                                        if (dest == WorkoutToolDest.AWARDS) ScallopCookieShape(lobes = 8, depthFraction = 0.08f)
-                                                        else RoundedCornerShape(13.dp)
-                                                    )
-                                                    .background(iconTint.copy(alpha = 0.16f)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(dest.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
-                                            }
-                                            Icon(
-                                                Icons.Rounded.ChevronRight,
-                                                contentDescription = null,
-                                                tint = fg.copy(alpha = 0.45f),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Text(dest.label, style = MaterialTheme.typography.titleSmall, color = fg, maxLines = 1)
-                                            Text(
-                                                text = liveSubtitles[dest] ?: dest.subtitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = fg.copy(alpha = 0.72f),
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
+            ToolsHubGridSections(
+                nutritionEnabled = nutritionEnabled,
+                liveSubtitles = liveSubtitles,
+                onSelect = onSelect
+            )
             Spacer(Modifier.height(18.dp))
         }
     }

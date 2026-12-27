@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Watch
@@ -89,6 +90,7 @@ import com.qorehealth.android.ui.screens.HomeScreen
 import com.qorehealth.android.ui.screens.MoreScreen
 import com.qorehealth.android.ui.screens.OnboardingScreen
 import com.qorehealth.android.ui.screens.SleepScreen
+import com.qorehealth.android.ui.screens.ToolsScreen
 import com.qorehealth.android.ui.screens.WorkoutSummaryScreen
 import com.qorehealth.android.ui.screens.WorkoutsScreen
 import com.qorehealth.android.ui.theme.ExpressiveShapes
@@ -104,6 +106,7 @@ private enum class QoreDestination(
     HOME("home", "Home", Icons.Rounded.Home),
     ACTIVITY("activity", "Activity", Icons.AutoMirrored.Rounded.DirectionsWalk),
     WORKOUTS("workouts", "Workouts", Icons.Rounded.FitnessCenter),
+    TOOLS("tools", "Tools", Icons.Rounded.GridView),
     SLEEP("sleep", "Sleep", Icons.Rounded.Bedtime),
     DEVICE("device", "Device", Icons.Rounded.Watch),
     MORE("more", "Settings", Icons.Rounded.MoreHoriz)
@@ -376,6 +379,7 @@ fun QoreAppRoot(
                                         navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
                                     },
                                     onOpenActivity = { navigateTab(QoreDestination.ACTIVITY.route) },
+                                    onOpenTools = { navigateTab(QoreDestination.TOOLS.route) },
                                     onToggleFavourite = viewModel::toggleExerciseFavourite,
                                     onAddCustomExercise = viewModel::addCustomExercise,
                                     onSaveRoutine = viewModel::saveRoutine,
@@ -409,6 +413,70 @@ fun QoreAppRoot(
                                     onSavePlace = viewModel::saveCustomPlace,
                                     onDeletePlace = viewModel::deleteCustomPlace,
                                     onSaveNoteMedia = viewModel::saveExerciseNoteMedia,
+                                    onSaveCircuit = viewModel::saveCircuit,
+                                    onDeleteCircuit = viewModel::deleteCircuit,
+                                    onSaveRecovery = viewModel::saveRecoverySession,
+                                    onSaveBodyMeasure = viewModel::saveBodyMeasure,
+                                    onDeleteBodyMeasure = viewModel::deleteBodyMeasure,
+                                    onSaveProgressPhoto = viewModel::saveProgressPhoto,
+                                    onDeleteProgressPhoto = viewModel::deleteProgressPhoto,
+                                    onSaveJournal = viewModel::saveJournalEntry,
+                                    onDeleteJournal = viewModel::deleteJournalEntry,
+                                    onSaveGymPass = viewModel::saveGymPass,
+                                    onDeleteGymPass = viewModel::deleteGymPass,
+                                    onSetEffortScale = viewModel::setEffortScale,
+                                    onSetDeloadPercent = viewModel::setDeloadPercent,
+                                    onSetVoiceCoach = viewModel::setVoiceCoachEnabled,
+                                    onSetRestSoundUri = viewModel::setRestSoundUri,
+                                    onAddFood = viewModel::addFoodLog,
+                                    onDeleteFood = viewModel::deleteFoodLog,
+                                    onAddWater = viewModel::addWaterMl,
+                                    onSaveSupplement = viewModel::saveSupplement,
+                                    onToggleSupplement = viewModel::toggleSupplementTaken,
+                                    onDeleteSupplement = viewModel::deleteSupplement,
+                                    onSetFastingStart = viewModel::setFastingStartMs,
+                                    onParseMealText = viewModel::parseAndAddMealText,
+                                    onBuildBackup = viewModel::buildFullBackupBundle,
+                                    onRestoreZip = viewModel::restoreFullBackup,
+                                    onImportSessions = viewModel::importParsedSessions,
+                                    onImportGpxRoute = viewModel::importGpxRoute,
+                                    onShowToast = viewModel::notifyMessage
+                                )
+                            }
+                            composable(QoreDestination.TOOLS.route) {
+                                ToolsScreen(
+                                    todayDate = state.todayDate,
+                                    weightUnit = weightUnit,
+                                    exercises = allExercises,
+                                    weeklyPlan = weeklyPlan,
+                                    gymSessions = gymSessions,
+                                    workoutDetails = workoutDetails,
+                                    customPlaces = customPlaces,
+                                    activePlaceId = activePlaceId,
+                                    circuits = circuits,
+                                    recoverySessions = recoverySessions,
+                                    bodyMeasures = bodyMeasures,
+                                    progressPhotos = progressPhotos,
+                                    journalEntries = journalEntries,
+                                    gymPasses = gymPasses,
+                                    foodLogs = foodLogs,
+                                    waterMl = waterMl,
+                                    supplements = supplements,
+                                    effortScale = effortScale,
+                                    deloadPercent = deloadPercent,
+                                    voiceCoachEnabled = voiceCoachEnabled,
+                                    restSoundUri = restSoundUri,
+                                    nutritionEnabled = nutritionEnabled,
+                                    fastingStartMs = fastingStartMs,
+                                    calcHeightCm = calcHeightCm,
+                                    calcAge = calcAge,
+                                    calcIsMale = calcIsMale,
+                                    bottomContentPadding = tabBottomPadding,
+                                    onSaveCalcProfile = viewModel::setCalcProfile,
+                                    onImportProgram = viewModel::importProgramTemplate,
+                                    onSetActivePlaceId = viewModel::setActivePlaceId,
+                                    onSavePlace = viewModel::saveCustomPlace,
+                                    onDeletePlace = viewModel::deleteCustomPlace,
                                     onSaveCircuit = viewModel::saveCircuit,
                                     onDeleteCircuit = viewModel::deleteCircuit,
                                     onSaveRecovery = viewModel::saveRecoverySession,
@@ -728,7 +796,7 @@ private fun FloatingExpressiveNavPill(
                     modifier = Modifier
                         .width(192.dp)
                         .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     QoreDestination.entries.forEach { dest ->
                         val selected = currentRoute == dest.route
@@ -749,7 +817,7 @@ private fun FloatingExpressiveNavPill(
                                 .clip(ExpressiveShapes.Pill)
                                 .background(rowBg)
                                 .clickable { onSelect(dest.route) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {

@@ -190,6 +190,7 @@ fun WorkoutsScreen(
         useCountdown: Boolean
     ) -> Unit,
     onOpenActivity: () -> Unit,
+    onOpenTools: () -> Unit = {},
     onToggleFavourite: (String, Boolean) -> Unit,
     onAddCustomExercise: (name: String, primary: MuscleGroup, equipment: EquipmentType, cue: String) -> Unit,
     onSaveRoutine: (RoutineDef) -> Unit,
@@ -255,7 +256,6 @@ fun WorkoutsScreen(
 ) {
     val colors = QoreTheme.colors
     var selectedTab by remember { mutableIntStateOf(0) } // 0 Train, 1 Routines, 2 Exercises, 3 History
-    var showToolsHub by remember { mutableStateOf(false) }
     var activeTool by remember { mutableStateOf<WorkoutToolDest?>(null) }
     val activePlace = remember(customPlaces, activePlaceId) { customPlaces.firstOrNull { it.id == activePlaceId } }
     val plannedRestDays = remember(weeklyPlan) {
@@ -302,18 +302,17 @@ fun WorkoutsScreen(
         journalEntries,
         gymPasses
     ) {
-        val streak = GymAwardsEngine.computeRestDayAwareStreak(gymSessions, todayDate, plannedRestDays)
-        val awards = GymAwardsEngine.computeAwards(gymSessions, streak, bodyMeasures.size, recoverySessions.size, journalEntries.size)
-        val unlocked = awards.count { it.unlocked }
-        mapOf(
-            WorkoutToolDest.AWARDS to "$unlocked/${awards.size} medals",
-            WorkoutToolDest.PLACES to if (customPlaces.isEmpty()) "Bars & plates" else "${customPlaces.size} saved",
-            WorkoutToolDest.CIRCUITS to if (circuits.isEmpty()) "HIIT & EMOM" else "${circuits.size} timers",
-            WorkoutToolDest.RECOVERY to if (recoverySessions.isEmpty()) "Sauna & breath" else "${recoverySessions.size} logs",
-            WorkoutToolDest.MEASURES to if (bodyMeasures.isEmpty()) "12 measures" else "${bodyMeasures.size} logs",
-            WorkoutToolDest.PHOTOS to if (progressPhotos.isEmpty()) "Timeline" else "${progressPhotos.size} photos",
-            WorkoutToolDest.JOURNAL to if (journalEntries.isEmpty()) "Notes & tags" else "${journalEntries.size} notes",
-            WorkoutToolDest.PASS to if (gymPasses.isEmpty()) "QR & barcode" else "${gymPasses.size} saved"
+        buildToolSubtitles(
+            todayDate = todayDate,
+            gymSessions = gymSessions,
+            plannedRestDays = plannedRestDays,
+            customPlaces = customPlaces,
+            circuits = circuits,
+            recoverySessions = recoverySessions,
+            bodyMeasures = bodyMeasures,
+            progressPhotos = progressPhotos,
+            journalEntries = journalEntries,
+            gymPasses = gymPasses
         )
     }
 
@@ -345,20 +344,6 @@ fun WorkoutsScreen(
                                 Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = colors.onCardMint, modifier = Modifier.size(14.dp))
                                 Text("${progress.streakDays}d", style = MaterialTheme.typography.labelMedium, color = colors.onCardMint)
                             }
-                        }
-                    }
-                    Surface(
-                        onClick = { showToolsHub = true },
-                        shape = ExpressiveShapes.Pill,
-                        color = colors.accentPrimary
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(Icons.Rounded.GridView, contentDescription = null, tint = colors.onAccentPrimary, modifier = Modifier.size(16.dp))
-                            Text("Tools", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.onAccentPrimary)
                         }
                     }
                     Surface(
@@ -444,7 +429,7 @@ fun WorkoutsScreen(
                             onOpenCardio = { showCardioSheet = true },
                             toolSubtitles = toolSubtitles,
                             onOpenTool = { activeTool = it },
-                            onOpenAllTools = { showToolsHub = true }
+                            onOpenAllTools = onOpenTools
                         )
                         1 -> RoutinesTabContent(
                             routines = routines,
@@ -933,129 +918,69 @@ fun WorkoutsScreen(
         )
     }
 
-    if (showToolsHub) {
-        ToolsHubModal(
-            nutritionEnabled = nutritionEnabled,
-            liveSubtitles = toolSubtitles,
-            onSelect = { dest ->
-                showToolsHub = false
-                activeTool = dest
-            },
-            onDismiss = { showToolsHub = false }
-        )
-    }
-
-    when (activeTool) {
-        WorkoutToolDest.PROGRAMS -> ProgramTemplatesModal(
-            exercises = exercises,
-            onImport = { tpl ->
-                onImportProgram(tpl)
-                activeTool = null
-            },
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.CALCULATORS -> CalculatorsModal(
-            unit = weightUnit,
-            activePlace = activePlace,
-            bodyMeasures = bodyMeasures,
-            gymSessions = gymSessions,
-            savedHeightCm = calcHeightCm,
-            savedAge = calcAge,
-            savedIsMale = calcIsMale,
-            onSaveProfile = onSaveCalcProfile,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.PLACES -> CustomPlacesModal(
-            places = customPlaces,
-            activePlaceId = activePlaceId,
-            onSetActive = onSetActivePlaceId,
-            onSave = onSavePlace,
-            onDelete = onDeletePlace,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.CIRCUITS -> CircuitsModal(
-            circuits = circuits,
-            onSave = onSaveCircuit,
-            onDelete = onDeleteCircuit,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.RECOVERY -> RecoveryModal(
-            history = recoverySessions,
-            onComplete = onSaveRecovery,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.MEASURES -> BodyMeasuresModal(
-            entries = bodyMeasures,
-            onSave = onSaveBodyMeasure,
-            onDelete = onDeleteBodyMeasure,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.PHOTOS -> ProgressPhotosModal(
-            photos = progressPhotos,
-            onSave = onSaveProgressPhoto,
-            onDelete = onDeleteProgressPhoto,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.JOURNAL -> JournalModal(
-            entries = journalEntries,
-            onSave = onSaveJournal,
-            onDelete = onDeleteJournal,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.PASS -> GymPassModal(
-            passes = gymPasses,
-            onSave = onSaveGymPass,
-            onDelete = onDeleteGymPass,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.AWARDS -> AwardsRecapModal(
-            todayDate = todayDate,
-            unit = weightUnit,
-            gymSessions = gymSessions,
-            exercises = exercises,
-            streakDays = GymAwardsEngine.computeRestDayAwareStreak(gymSessions, todayDate, plannedRestDays),
-            bodyCount = bodyMeasures.size,
-            recoveryCount = recoverySessions.size,
-            journalCount = journalEntries.size,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.BACKUP -> BackupImportModal(
-            workoutDetails = workoutDetails,
-            onBuildBackup = onBuildBackup,
-            onRestoreZip = onRestoreZip,
-            onImportSessions = onImportSessions,
-            onImportGpxRoute = onImportGpxRoute,
-            onShowToast = onShowToast,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.SETTINGS -> ProWorkoutPrefsModal(
-            effortScale = effortScale,
-            deloadPercent = deloadPercent,
-            voiceCoachEnabled = voiceCoachEnabled,
-            restSoundUri = restSoundUri,
-            onSetEffortScale = onSetEffortScale,
-            onSetDeloadPercent = onSetDeloadPercent,
-            onSetVoiceCoach = onSetVoiceCoach,
-            onSetRestSoundUri = onSetRestSoundUri,
-            onDismiss = { activeTool = null }
-        )
-        WorkoutToolDest.NUTRITION -> NutritionModal(
-            logs = foodLogs,
-            waterMl = waterMl,
-            supplements = supplements,
-            fastingStartMs = fastingStartMs,
-            onAddFood = onAddFood,
-            onDeleteFood = onDeleteFood,
-            onAddWater = onAddWater,
-            onSaveSupplement = onSaveSupplement,
-            onToggleSupplement = onToggleSupplement,
-            onDeleteSupplement = onDeleteSupplement,
-            onSetFastingStart = onSetFastingStart,
-            onParseMealText = onParseMealText,
-            onDismiss = { activeTool = null }
-        )
-        null -> Unit
-    }
+    ToolModalHost(
+        activeTool = activeTool,
+        todayDate = todayDate,
+        weightUnit = weightUnit,
+        exercises = exercises,
+        activePlace = activePlace,
+        plannedRestDays = plannedRestDays,
+        gymSessions = gymSessions,
+        workoutDetails = workoutDetails,
+        customPlaces = customPlaces,
+        activePlaceId = activePlaceId,
+        circuits = circuits,
+        recoverySessions = recoverySessions,
+        bodyMeasures = bodyMeasures,
+        progressPhotos = progressPhotos,
+        journalEntries = journalEntries,
+        gymPasses = gymPasses,
+        foodLogs = foodLogs,
+        waterMl = waterMl,
+        supplements = supplements,
+        effortScale = effortScale,
+        deloadPercent = deloadPercent,
+        voiceCoachEnabled = voiceCoachEnabled,
+        restSoundUri = restSoundUri,
+        fastingStartMs = fastingStartMs,
+        calcHeightCm = calcHeightCm,
+        calcAge = calcAge,
+        calcIsMale = calcIsMale,
+        onSaveCalcProfile = onSaveCalcProfile,
+        onImportProgram = onImportProgram,
+        onSetActivePlaceId = onSetActivePlaceId,
+        onSavePlace = onSavePlace,
+        onDeletePlace = onDeletePlace,
+        onSaveCircuit = onSaveCircuit,
+        onDeleteCircuit = onDeleteCircuit,
+        onSaveRecovery = onSaveRecovery,
+        onSaveBodyMeasure = onSaveBodyMeasure,
+        onDeleteBodyMeasure = onDeleteBodyMeasure,
+        onSaveProgressPhoto = onSaveProgressPhoto,
+        onDeleteProgressPhoto = onDeleteProgressPhoto,
+        onSaveJournal = onSaveJournal,
+        onDeleteJournal = onDeleteJournal,
+        onSaveGymPass = onSaveGymPass,
+        onDeleteGymPass = onDeleteGymPass,
+        onSetEffortScale = onSetEffortScale,
+        onSetDeloadPercent = onSetDeloadPercent,
+        onSetVoiceCoach = onSetVoiceCoach,
+        onSetRestSoundUri = onSetRestSoundUri,
+        onAddFood = onAddFood,
+        onDeleteFood = onDeleteFood,
+        onAddWater = onAddWater,
+        onSaveSupplement = onSaveSupplement,
+        onToggleSupplement = onToggleSupplement,
+        onDeleteSupplement = onDeleteSupplement,
+        onSetFastingStart = onSetFastingStart,
+        onParseMealText = onParseMealText,
+        onBuildBackup = onBuildBackup,
+        onRestoreZip = onRestoreZip,
+        onImportSessions = onImportSessions,
+        onImportGpxRoute = onImportGpxRoute,
+        onShowToast = onShowToast,
+        onDismiss = { activeTool = null }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

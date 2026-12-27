@@ -405,7 +405,7 @@ fun MoreScreen(
                 ExpressiveGroupRow(
                     icon = Icons.Rounded.Restaurant,
                     title = "Nutrition (Beta)",
-                    subtitle = "Shows inside Workout Tools",
+                    subtitle = "Shows inside Tools",
                     index = 4,
                     totalCount = 6,
                     iconBgColor = colors.cardTintedMint,
