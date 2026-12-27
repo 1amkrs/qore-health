@@ -323,26 +323,35 @@ fun DeviceScreen(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     containerColor = battBg,
                     shape = ExpressiveShapes.AsymmetricStart,
-                    contentPadding = 16.dp
+                    contentPadding = 14.dp
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(battIcon, contentDescription = null, tint = battAccent, modifier = Modifier.size(22.dp))
+                        Icon(battIcon, contentDescription = null, tint = battAccent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(battLabel, style = MaterialTheme.typography.labelMedium, color = battFg.copy(alpha = 0.82f))
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = battery?.let { "$it%" } ?: "–",
                         style = MaterialTheme.typography.displaySmall,
                         color = battFg
                     )
                     if (battery != null) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         ExpressiveWavyLinearProgress(
                             progress = battery / 100f,
                             trackColor = battAccent.copy(alpha = 0.22f),
                             progressColor = battAccent
                         )
+                        state.batteryEstimateLabel?.let { est ->
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = est,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = battFg.copy(alpha = 0.78f),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 

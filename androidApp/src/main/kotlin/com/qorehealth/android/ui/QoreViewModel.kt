@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
+import com.qorehealth.android.data.BatteryHistoryStore
 import com.qorehealth.android.data.BackgroundSyncScheduler
 import com.qorehealth.android.data.BackupZipHelper
 import com.qorehealth.android.data.DeviceBatteryNotifier
@@ -71,6 +72,9 @@ import com.qorehealth.core.domain.usecase.GymMath
 import kotlinx.datetime.DayOfWeek
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
 import com.qorehealth.core.domain.repository.HealthRepository
+import com.qorehealth.core.domain.usecase.BatteryEstimate
+import com.qorehealth.core.domain.usecase.BatteryEstimator
+import com.qorehealth.core.domain.usecase.BatterySample
 import com.qorehealth.core.domain.usecase.GenerateHealthInsightsUseCase
 import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.coroutines.flow.map
@@ -139,6 +143,7 @@ data class QoreUiState(
     val latestCheckpoint: SyncCheckpoint? = null,
     val pairedDevice: PairedDeviceInfo? = null,
     val batteryIsCharging: Boolean = false,
+    val batteryEstimateLabel: String? = null,
     val bleConnectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
     val bleScanResults: List<BleScanResult> = emptyList(),
     val bleConnectedDevice: BleScanResult? = null,
@@ -278,6 +283,7 @@ class QoreViewModel(
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     private val tutorialPrefs = appContext.getSharedPreferences("qore_tutorial_hints", Context.MODE_PRIVATE)
     private val batteryAlertPrefs = appContext.getSharedPreferences("qore_low_battery", Context.MODE_PRIVATE)
+    private val batteryHistoryStore = BatteryHistoryStore(appContext)
     private var updateDownloadJob: Job? = null
 
     private val activitiesFlow = healthRepo.observeActivities(includeDemo = false)
@@ -388,6 +394,23 @@ class QoreViewModel(
         val enrichedDevice = prefs.pairedDevice?.let { dev ->
             enrichPairedDeviceFromGatt(dev, ble.gattCapture, ble.batteryReading)
         }
+        val batteryEstLabel = enrichedDevice?.let { dev ->
+            val pct = dev.batteryPercent
+            val charging = ble.batteryReading?.isCharging == true
+            val nowMs = System.currentTimeMillis()
+            val stored = batteryHistoryStore.load(dev.address)
+            val samples = if (pct != null && (stored.isEmpty() || stored.last().percent != pct || stored.last().isCharging != charging)) {
+                stored + BatterySample(nowMs, pct, charging)
+            } else {
+                stored
+            }
+            when (val est = BatteryEstimator.estimate(samples, pct, charging, nowMs)) {
+                is BatteryEstimate.Remaining -> est.label
+                BatteryEstimate.Charging -> "Charging"
+                BatteryEstimate.Estimating -> "Estimating…"
+                BatteryEstimate.Unknown -> null
+            }
+        }
 
         QoreUiState(
             todayDate = todayDate,
@@ -416,6 +439,7 @@ class QoreViewModel(
             latestCheckpoint = extra.checkpoint,
             pairedDevice = enrichedDevice,
             batteryIsCharging = ble.batteryReading?.isCharging == true,
+            batteryEstimateLabel = batteryEstLabel,
             bleConnectionState = ble.connectionState,
             bleScanResults = ble.scanResults,
             bleConnectedDevice = ble.connectedDevice,
@@ -711,6 +735,14 @@ class QoreViewModel(
                 val addr = bleTransport.connectedDevice.value?.address
                     ?: prefsRepo.pairedDevice.first()?.address
                     ?: return@collect
+                batteryHistoryStore.record(
+                    addr,
+                    BatterySample(
+                        timestampEpochMs = System.currentTimeMillis(),
+                        percent = reading.percent,
+                        isCharging = reading.isCharging
+                    )
+                )
                 val key = "tier_$addr"
                 if (reading.isCharging || reading.percent >= BATTERY_RECOVERY_RESET_PERCENT) {
                     if (batteryAlertPrefs.getInt(key, 0) != 0) {
