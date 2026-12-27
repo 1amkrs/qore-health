@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qorehealth.core.domain.model.FullBackupBundle
 import com.qorehealth.android.ui.components.expressiveEnter
+import com.qorehealth.android.ui.components.rememberIsLandscape
 import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.model.BodyMeasureEntry
 import com.qorehealth.core.domain.model.CircuitDef
@@ -191,10 +192,12 @@ fun ToolsScreen(
         }
 
         item {
+            val isLandscape = rememberIsLandscape()
             Column(modifier = Modifier.expressiveEnter(index = 0)) {
                 ToolsHubGridSections(
                     nutritionEnabled = nutritionEnabled,
                     liveSubtitles = toolSubtitles,
+                    columns = if (isLandscape) 3 else 2,
                     onSelect = { activeTool = it }
                 )
             }

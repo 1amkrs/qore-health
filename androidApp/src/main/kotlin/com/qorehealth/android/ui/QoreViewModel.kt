@@ -144,6 +144,7 @@ data class QoreUiState(
     val pairedDevice: PairedDeviceInfo? = null,
     val batteryIsCharging: Boolean = false,
     val batteryEstimateLabel: String? = null,
+    val batteryEstimate: BatteryEstimate = BatteryEstimate.Unknown,
     val bleConnectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
     val bleScanResults: List<BleScanResult> = emptyList(),
     val bleConnectedDevice: BleScanResult? = null,
@@ -394,7 +395,7 @@ class QoreViewModel(
         val enrichedDevice = prefs.pairedDevice?.let { dev ->
             enrichPairedDeviceFromGatt(dev, ble.gattCapture, ble.batteryReading)
         }
-        val batteryEstLabel = enrichedDevice?.let { dev ->
+        val batteryEst = enrichedDevice?.let { dev ->
             val pct = dev.batteryPercent
             val charging = ble.batteryReading?.isCharging == true
             val nowMs = System.currentTimeMillis()
@@ -404,12 +405,13 @@ class QoreViewModel(
             } else {
                 stored
             }
-            when (val est = BatteryEstimator.estimate(samples, pct, charging, nowMs)) {
-                is BatteryEstimate.Remaining -> est.label
-                BatteryEstimate.Charging -> "Charging"
-                BatteryEstimate.Estimating -> "Estimating…"
-                BatteryEstimate.Unknown -> null
-            }
+            BatteryEstimator.estimate(samples, pct, charging, nowMs)
+        } ?: BatteryEstimate.Unknown
+        val batteryEstLabel = when (batteryEst) {
+            is BatteryEstimate.Remaining -> batteryEst.label
+            BatteryEstimate.Charging -> "Charging"
+            is BatteryEstimate.Estimating -> "Learning usage"
+            BatteryEstimate.Unknown -> null
         }
 
         QoreUiState(
@@ -440,6 +442,7 @@ class QoreViewModel(
             pairedDevice = enrichedDevice,
             batteryIsCharging = ble.batteryReading?.isCharging == true,
             batteryEstimateLabel = batteryEstLabel,
+            batteryEstimate = batteryEst,
             bleConnectionState = ble.connectionState,
             bleScanResults = ble.scanResults,
             bleConnectedDevice = ble.connectedDevice,

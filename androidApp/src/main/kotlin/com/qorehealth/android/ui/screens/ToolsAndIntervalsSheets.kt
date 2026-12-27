@@ -156,10 +156,12 @@ fun buildToolsSections(nutritionEnabled: Boolean): List<Pair<String, List<Workou
 fun ToolsHubGridSections(
     nutritionEnabled: Boolean,
     liveSubtitles: Map<WorkoutToolDest, String> = emptyMap(),
+    columns: Int = 2,
     onSelect: (WorkoutToolDest) -> Unit
 ) {
     val colors = QoreTheme.colors
     val sections = remember(nutritionEnabled) { buildToolsSections(nutritionEnabled) }
+    val safeColumns = columns.coerceAtLeast(1)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         sections.forEach { (sectionTitle, items) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,9 +174,9 @@ fun ToolsHubGridSections(
                     color = colors.textSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
-                items.chunked(2).forEach { pair ->
+                items.chunked(safeColumns).forEach { rowItems ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { dest ->
+                        rowItems.forEach { dest ->
                             val (bg, fg, iconTint) = when (dest) {
                                 WorkoutToolDest.PROGRAMS, WorkoutToolDest.AWARDS ->
                                     Triple(colors.cardTintedLavender, colors.onCardLavender, colors.accentPrimary)
@@ -235,7 +237,9 @@ fun ToolsHubGridSections(
                                 }
                             }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        repeat(safeColumns - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }

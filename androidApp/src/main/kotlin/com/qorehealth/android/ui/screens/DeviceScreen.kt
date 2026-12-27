@@ -83,8 +83,10 @@ import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.QoreModalBottomSheet
 import com.qorehealth.android.ui.components.ScreenlessBandHero
 import com.qorehealth.android.ui.components.expressiveEnter
+import com.qorehealth.android.ui.components.rememberIsLandscape
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.usecase.BatteryEstimate
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleScanResult
 import com.qorehealth.core.protocol.WearableCapability
@@ -111,8 +113,10 @@ fun DeviceScreen(
     var showFinderSheet by remember { mutableStateOf(false) }
     var connectingAddress by remember { mutableStateOf<String?>(null) }
     var showHelpSheet by remember { mutableStateOf(false) }
+    var showBatterySheet by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showForgetConfirm by remember { mutableStateOf(false) }
+    val isLandscape = rememberIsLandscape()
 
     fun hasAllBlePermissions(): Boolean = AndroidBleManager.REQUIRED_PERMISSIONS.all { perm ->
         ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
@@ -156,6 +160,298 @@ fun DeviceScreen(
         BleConnectionState.DISCONNECTED -> "Not connected"
     }
 
+    val heroCard: @Composable () -> Unit = {
+        QoreCard(
+            modifier = Modifier.expressiveEnter(index = 0),
+            containerColor = colors.card,
+            shape = RoundedCornerShape(32.dp),
+            contentPadding = 16.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ScreenlessBandHero(isConnected = isConnected)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = state.bleConnectedDevice?.name
+                        ?: state.pairedDevice?.name
+                        ?: "No device paired",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    shape = ExpressiveShapes.Pill,
+                    color = if (isConnected) colors.cardTintedMint else colors.surfaceContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isBusyConnecting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(11.dp),
+                                strokeWidth = 1.8.dp,
+                                color = colors.accentPrimary
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isConnected -> colors.positiveGreen
+                                            state.bleConnectionState == BleConnectionState.ERROR -> colors.heartAccent
+                                            else -> colors.textSecondary.copy(alpha = 0.55f)
+                                        }
+                                    )
+                            )
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isConnected) colors.onCardMint else colors.textPrimary
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val liveStreamCard: @Composable () -> Unit = {
+        if (isConnected && state.liveTelemetry.hasAnyMetric) {
+            val t = state.liveTelemetry
+            val summaryParts = buildList {
+                t.lastHrBpm?.let { add("$it bpm") }
+                t.lastHrvRmssdMs?.let { add("HRV $it ms") }
+                t.lastSpo2Percent?.let { add("SpO₂ $it%") }
+                t.runningSpeedMps?.let { add("%.1f km/h".format(Locale.US, it * 3.6)) }
+                t.runningCadenceSpm?.let { add("$it spm") }
+                t.cyclingCadenceRpm?.let { add("$it rpm") }
+            }
+            QoreCard(
+                modifier = Modifier.expressiveEnter(index = 1),
+                containerColor = colors.cardTintedRose,
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 16.dp
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Live sensor stream", style = MaterialTheme.typography.labelMedium, color = colors.heartAccent)
+                    Text(summaryParts.joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = colors.onCardRose)
+                }
+            }
+        }
+    }
+
+    val batterySyncRow: @Composable () -> Unit = {
+        val battery = state.pairedDevice?.batteryPercent
+        val isCharging = state.batteryIsCharging
+        val isLowBattery = battery != null && battery <= 20 && !isCharging
+        val isCriticalBattery = battery != null && battery <= 10 && !isCharging
+        val battBg = if (isLowBattery) colors.cardTintedRose else colors.cardTintedMint
+        val battFg = if (isLowBattery) colors.onCardRose else colors.onCardMint
+        val battAccent = if (isLowBattery) colors.heartAccent else colors.positiveGreen
+        val battIcon = when {
+            isCharging -> Icons.Rounded.BatteryChargingFull
+            isLowBattery -> Icons.Rounded.BatteryAlert
+            else -> Icons.Rounded.BatteryStd
+        }
+        val battLabel = when {
+            isCharging -> "Charging"
+            isCriticalBattery -> "Critical"
+            isLowBattery -> "Low battery"
+            else -> "Battery"
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .expressiveEnter(index = 1),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QoreCard(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                containerColor = battBg,
+                shape = ExpressiveShapes.AsymmetricStart,
+                contentPadding = 14.dp,
+                onClick = if (battery != null) ({ showBatterySheet = true }) else null
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(battIcon, contentDescription = null, tint = battAccent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(battLabel, style = MaterialTheme.typography.labelMedium, color = battFg.copy(alpha = 0.82f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = battery?.let { "$it%" } ?: "–",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = battFg
+                )
+                if (battery != null) {
+                    Spacer(Modifier.height(4.dp))
+                    ExpressiveWavyLinearProgress(
+                        progress = battery / 100f,
+                        trackColor = battAccent.copy(alpha = 0.22f),
+                        progressColor = battAccent
+                    )
+                    state.batteryEstimateLabel?.let { est ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = est,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = battFg.copy(alpha = 0.78f),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            QoreCard(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                containerColor = colors.cardTintedLavender,
+                shape = ExpressiveShapes.AsymmetricEnd,
+                contentPadding = 16.dp
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Last sync", style = MaterialTheme.typography.labelMedium, color = colors.onCardLavender.copy(alpha = 0.78f))
+                    FilledTonalIconButton(
+                        onClick = { if (isConnected) onReadStandardInfo() },
+                        enabled = isConnected,
+                        modifier = Modifier.size(34.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colors.accentPrimary.copy(alpha = 0.16f),
+                            contentColor = colors.accentPrimary
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Sync now", modifier = Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = FormatUtils.relativeSyncTime(state.latestCheckpoint?.lastSyncEpochMs),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.onCardLavender
+                )
+            }
+        }
+    }
+
+    val errorCard: @Composable () -> Unit = {
+        state.bleError?.let {
+            QoreCard(containerColor = colors.cardTintedRose, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Couldn't connect", style = MaterialTheme.typography.labelLarge, color = colors.heartAccent)
+                        Text(
+                            "Keep your device nearby, close its other app, and try again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onCardRose
+                        )
+                    }
+                    TextButton(onClick = onClearBleError) { Text("Dismiss", color = colors.heartAccent) }
+                }
+            }
+        }
+    }
+
+    val primaryActionsRow: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .expressiveEnter(index = 2),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = {
+                    if (hasAllBlePermissions()) {
+                        showFinderSheet = true
+                        onStartScan()
+                    } else {
+                        showPermissionDialog = true
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp),
+                shape = ExpressiveShapes.Pill,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary)
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Find Devices", style = MaterialTheme.typography.labelLarge)
+            }
+            if (isConnected) {
+                OutlinedButton(
+                    onClick = onDisconnectDevice,
+                    modifier = Modifier.height(54.dp),
+                    shape = ExpressiveShapes.Pill
+                ) { Text("Disconnect") }
+            } else if (state.pairedDevice != null && !isBusyConnecting) {
+                OutlinedButton(
+                    onClick = {
+                        if (hasAllBlePermissions()) onReconnectDevice() else showPermissionDialog = true
+                    },
+                    modifier = Modifier.height(54.dp),
+                    shape = ExpressiveShapes.Pill
+                ) { Text("Reconnect") }
+            }
+        }
+    }
+
+    val actionsGroup: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            ExpressiveGroupRow(
+                icon = Icons.Rounded.Sync,
+                title = "Sync Now",
+                index = 0,
+                totalCount = 4,
+                enabled = isConnected,
+                onClick = onReadStandardInfo
+            )
+            ExpressiveGroupRow(
+                icon = Icons.Rounded.Memory,
+                title = "Software Version",
+                trailingText = state.pairedDevice?.firmwareVersion
+                    ?.split("_")
+                    ?.firstOrNull { it.contains('.') }
+                    ?: state.pairedDevice?.firmwareVersion
+                    ?: "–",
+                index = 1,
+                totalCount = 4,
+                enabled = false
+            )
+            ExpressiveGroupRow(
+                icon = Icons.Rounded.Info,
+                title = "Pairing Help",
+                index = 2,
+                totalCount = 4,
+                onClick = { showHelpSheet = true }
+            )
+            ExpressiveGroupRow(
+                icon = Icons.Rounded.LinkOff,
+                title = "Forget Device",
+                index = 3,
+                totalCount = 4,
+                iconBgColor = colors.cardTintedRose,
+                iconTint = colors.heartAccent,
+                titleColor = colors.heartAccent,
+                enabled = state.pairedDevice != null || isConnected,
+                onClick = { showForgetConfirm = true }
+            )
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -172,332 +468,104 @@ fun DeviceScreen(
             )
         }
 
-        // Universal health device hero
-        item {
-            QoreCard(
-                modifier = Modifier.expressiveEnter(index = 0),
-                containerColor = colors.card,
-                shape = RoundedCornerShape(32.dp),
-                contentPadding = 16.dp
-            ) {
-                Column(
+        if (isLandscape) {
+            item {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    ScreenlessBandHero(isConnected = isConnected)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = state.bleConnectedDevice?.name
-                            ?: state.pairedDevice?.name
-                            ?: "No device paired",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.textPrimary
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Surface(
-                        shape = ExpressiveShapes.Pill,
-                        color = if (isConnected) colors.cardTintedMint else colors.surfaceContainer
+                    Column(
+                        modifier = Modifier.weight(0.95f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (isBusyConnecting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(11.dp),
-                                    strokeWidth = 1.8.dp,
-                                    color = colors.accentPrimary
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                isConnected -> colors.positiveGreen
-                                                state.bleConnectionState == BleConnectionState.ERROR -> colors.heartAccent
-                                                else -> colors.textSecondary.copy(alpha = 0.55f)
-                                            }
-                                        )
-                                )
-                            }
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (isConnected) colors.onCardMint else colors.textPrimary
-                            )
-                        }
+                        heroCard()
+                        liveStreamCard()
                     }
-                    val visibleCaps = state.bleCapabilities.filter { it != WearableCapability.BATTERY }
-                    if (isConnected && visibleCaps.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            visibleCaps.forEach { cap ->
-                                Surface(
-                                    shape = ExpressiveShapes.Pill,
-                                    color = colors.accentPrimary.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = cap.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.accentPrimary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
+                    Column(
+                        modifier = Modifier.weight(1.05f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        batterySyncRow()
+                        errorCard()
+                        primaryActionsRow()
+                        actionsGroup()
                     }
                 }
             }
+        } else {
+            item { heroCard() }
+            if (isConnected && state.liveTelemetry.hasAnyMetric) {
+                item { liveStreamCard() }
+            }
+            item { batterySyncRow() }
+            if (state.bleError != null) {
+                item { errorCard() }
+            }
+            item { primaryActionsRow() }
+            item { actionsGroup() }
         }
+    }
 
-        // Live broadcast telemetry (only shown when a Bluetooth SIG strap/sensor/watch streams data)
-        if (isConnected && state.liveTelemetry.hasAnyMetric) {
-            item {
-                val t = state.liveTelemetry
-                val summaryParts = buildList {
-                    t.lastHrBpm?.let { add("$it bpm") }
-                    t.lastHrvRmssdMs?.let { add("HRV $it ms") }
-                    t.lastSpo2Percent?.let { add("SpO₂ $it%") }
-                    t.runningSpeedMps?.let {
-                        add("%.1f km/h".format(Locale.US, it * 3.6))
-                    }
-                    t.runningCadenceSpm?.let { add("$it spm") }
-                    t.cyclingCadenceRpm?.let { add("$it rpm") }
-                }
-                QoreCard(
-                    modifier = Modifier.expressiveEnter(index = 1),
-                    containerColor = colors.cardTintedRose,
-                    shape = RoundedCornerShape(24.dp),
-                    contentPadding = 16.dp
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Live sensor stream",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.heartAccent
-                        )
-                        Text(
-                            text = summaryParts.joinToString(" · "),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.onCardRose
-                        )
-                    }
-                }
-            }
-        }
-
-        // Battery & Last Sync pair
-        item {
-            val battery = state.pairedDevice?.batteryPercent
-            val isCharging = state.batteryIsCharging
-            val isLowBattery = battery != null && battery <= 20 && !isCharging
-            val isCriticalBattery = battery != null && battery <= 10 && !isCharging
-            val battBg = if (isLowBattery) colors.cardTintedRose else colors.cardTintedMint
-            val battFg = if (isLowBattery) colors.onCardRose else colors.onCardMint
-            val battAccent = if (isLowBattery) colors.heartAccent else colors.positiveGreen
-            val battIcon = when {
-                isCharging -> Icons.Rounded.BatteryChargingFull
-                isLowBattery -> Icons.Rounded.BatteryAlert
-                else -> Icons.Rounded.BatteryStd
-            }
-            val battLabel = when {
-                isCharging -> "Charging"
-                isCriticalBattery -> "Critical"
-                isLowBattery -> "Low battery"
-                else -> "Battery"
-            }
-            Row(
+    if (showBatterySheet) {
+        val battery = state.pairedDevice?.batteryPercent
+        val est = state.batteryEstimate
+        QoreModalBottomSheet(
+            onDismissRequest = { showBatterySheet = false },
+            containerColor = colors.surfaceLow
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .expressiveEnter(index = 1),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                QoreCard(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    containerColor = battBg,
-                    shape = ExpressiveShapes.AsymmetricStart,
-                    contentPadding = 14.dp
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(battIcon, contentDescription = null, tint = battAccent, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(battLabel, style = MaterialTheme.typography.labelMedium, color = battFg.copy(alpha = 0.82f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = battery?.let { "$it%" } ?: "–",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = battFg
-                    )
-                    if (battery != null) {
-                        Spacer(Modifier.height(4.dp))
-                        ExpressiveWavyLinearProgress(
-                            progress = battery / 100f,
-                            trackColor = battAccent.copy(alpha = 0.22f),
-                            progressColor = battAccent
-                        )
-                        state.batteryEstimateLabel?.let { est ->
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = est,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = battFg.copy(alpha = 0.78f),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                QoreCard(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    containerColor = colors.cardTintedLavender,
-                    shape = ExpressiveShapes.AsymmetricEnd,
-                    contentPadding = 16.dp
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Last sync", style = MaterialTheme.typography.labelMedium, color = colors.onCardLavender.copy(alpha = 0.78f))
-                        FilledTonalIconButton(
-                            onClick = { if (isConnected) onReadStandardInfo() },
-                            enabled = isConnected,
-                            modifier = Modifier.size(34.dp),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = colors.accentPrimary.copy(alpha = 0.16f),
-                                contentColor = colors.accentPrimary
-                            )
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Sync now", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = FormatUtils.relativeSyncTime(state.latestCheckpoint?.lastSyncEpochMs),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.onCardLavender
-                    )
-                }
-            }
-        }
-
-        // Friendly error card (plain language only)
-        state.bleError?.let {
-            item {
-                QoreCard(containerColor = colors.cardTintedRose, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Couldn't connect", style = MaterialTheme.typography.labelLarge, color = colors.heartAccent)
-                            Text(
-                                "Keep your device nearby, close its other app, and try again.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onCardRose
-                            )
-                        }
-                        TextButton(onClick = onClearBleError) { Text("Dismiss", color = colors.heartAccent) }
-                    }
-                }
-            }
-        }
-
-        // Primary Find / Disconnect / Reconnect actions
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .expressiveEnter(index = 2),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = {
-                        if (hasAllBlePermissions()) {
-                            showFinderSheet = true
-                            onStartScan()
-                        } else {
-                            showPermissionDialog = true
-                        }
+                Text("Battery estimate", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+                Text(
+                    text = when (est) {
+                        is BatteryEstimate.Remaining -> "${battery ?: "–"}% · ${est.label}"
+                        BatteryEstimate.Charging -> "${battery ?: "–"}% · Charging"
+                        is BatteryEstimate.Estimating -> "${battery ?: "–"}% · Learning usage"
+                        BatteryEstimate.Unknown -> "No battery reading yet"
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp),
-                    shape = ExpressiveShapes.Pill,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary)
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Find Devices", style = MaterialTheme.typography.labelLarge)
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.accentPrimary
+                )
+                val detailLines = when (est) {
+                    is BatteryEstimate.Remaining -> listOf(
+                        "Readings logged: ${est.sampleCount}",
+                        "Time tracked: ${"%.1f".format(Locale.US, est.trackedHours)} hours",
+                        "Observed drop: ${est.observedDropPercent}%",
+                        "Measured drain: ${"%.2f".format(Locale.US, est.drainPercentPerHour)}% per hour"
+                    )
+                    is BatteryEstimate.Estimating -> listOf(
+                        "Readings logged: ${est.sampleCount}",
+                        "Time tracked: ${"%.1f".format(Locale.US, est.trackedHours)} hours",
+                        "Observed drop: ${est.observedDropPercent}%"
+                    )
+                    BatteryEstimate.Charging -> listOf("Paused while your device is charging.")
+                    BatteryEstimate.Unknown -> emptyList()
                 }
-                if (isConnected) {
-                    OutlinedButton(
-                        onClick = onDisconnectDevice,
-                        modifier = Modifier.height(54.dp),
-                        shape = ExpressiveShapes.Pill
-                    ) { Text("Disconnect") }
-                } else if (state.pairedDevice != null && !isBusyConnecting) {
-                    OutlinedButton(
-                        onClick = {
-                            if (hasAllBlePermissions()) onReconnectDevice() else showPermissionDialog = true
-                        },
-                        modifier = Modifier.height(54.dp),
-                        shape = ExpressiveShapes.Pill
-                    ) { Text("Reconnect") }
+                if (detailLines.isNotEmpty()) {
+                    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(20.dp), contentPadding = 14.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            detailLines.forEach { line ->
+                                Text(line, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            }
+                        }
+                    }
                 }
-            }
-        }
-
-        // Clean consumer-only device actions (zero technical jargon / UUIDs / packet dumps)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                ExpressiveGroupRow(
-                    icon = Icons.Rounded.Sync,
-                    title = "Sync Now",
-                    index = 0,
-                    totalCount = 4,
-                    enabled = isConnected,
-                    onClick = onReadStandardInfo
+                Text(
+                    text = "Calculated strictly from your device's real battery readings. Needs a 1% drop over 4h (or 2% over 2h) after charging.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary
                 )
-                ExpressiveGroupRow(
-                    icon = Icons.Rounded.Memory,
-                    title = "Software Version",
-                    trailingText = state.pairedDevice?.firmwareVersion
-                        ?.split("_")
-                        ?.firstOrNull { it.contains('.') }
-                        ?: state.pairedDevice?.firmwareVersion
-                        ?: "–",
-                    index = 1,
-                    totalCount = 4,
-                    enabled = false
-                )
-                ExpressiveGroupRow(
-                    icon = Icons.Rounded.Info,
-                    title = "Pairing Help",
-                    index = 2,
-                    totalCount = 4,
-                    onClick = { showHelpSheet = true }
-                )
-                ExpressiveGroupRow(
-                    icon = Icons.Rounded.LinkOff,
-                    title = "Forget Device",
-                    index = 3,
-                    totalCount = 4,
-                    iconBgColor = colors.cardTintedRose,
-                    iconTint = colors.heartAccent,
-                    titleColor = colors.heartAccent,
-                    enabled = state.pairedDevice != null || isConnected,
-                    onClick = { showForgetConfirm = true }
-                )
+                Button(
+                    onClick = { showBatterySheet = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = ExpressiveShapes.Pill
+                ) { Text("Got it") }
+                Spacer(Modifier.height(14.dp))
             }
         }
     }

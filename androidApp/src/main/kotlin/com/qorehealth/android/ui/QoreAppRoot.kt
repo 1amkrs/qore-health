@@ -24,15 +24,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.BatteryAlert
@@ -57,6 +64,7 @@ import com.qorehealth.android.ui.components.ActiveWorkoutMiniPill
 import com.qorehealth.android.ui.components.ExpressiveFloatingToast
 import com.qorehealth.android.ui.components.MedalCelebrationDialog
 import com.qorehealth.android.ui.components.ScallopCookieShape
+import com.qorehealth.android.ui.components.rememberIsLandscape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -288,6 +296,7 @@ fun QoreAppRoot(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = innerPadding.calculateTopPadding())
+                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                     ) {
                         NavHost(
                             navController = navController,
@@ -332,15 +341,20 @@ fun QoreAppRoot(
                                 )
                             }
                             composable(QoreDestination.ACTIVITY.route) {
-                                ActivityScreen(
-                                    state = state,
-                                    workoutDetails = workoutDetails,
-                                    bottomContentPadding = tabBottomPadding,
-                                    onSelectRange = viewModel::setActivityRange,
-                                    onSelectDate = viewModel::selectDate,
-                                    onLogWorkout = viewModel::logManualWorkout,
-                                    onLogSteps = viewModel::logManualSteps
-                                )
+                                val isLandscape = rememberIsLandscape()
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                    Box(if (isLandscape) Modifier.widthIn(max = 860.dp).fillMaxSize() else Modifier.fillMaxSize()) {
+                                        ActivityScreen(
+                                            state = state,
+                                            workoutDetails = workoutDetails,
+                                            bottomContentPadding = tabBottomPadding,
+                                            onSelectRange = viewModel::setActivityRange,
+                                            onSelectDate = viewModel::selectDate,
+                                            onLogWorkout = viewModel::logManualWorkout,
+                                            onLogSteps = viewModel::logManualSteps
+                                        )
+                                    }
+                                }
                             }
                             composable(QoreDestination.WORKOUTS.route) {
                                 WorkoutsScreen(
@@ -792,50 +806,66 @@ private fun FloatingExpressiveNavPill(
                 ),
                 shadowElevation = 12.dp
             ) {
+                val isLandscapeMenu = rememberIsLandscape()
                 Column(
                     modifier = Modifier
-                        .width(192.dp)
+                        .width(if (isLandscapeMenu) 324.dp else 192.dp)
+                        .verticalScroll(rememberScrollState())
                         .padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    QoreDestination.entries.forEach { dest ->
-                        val selected = currentRoute == dest.route
-                        val rowBg by animateColorAsState(
-                            targetValue = if (selected) colors.accentPrimary else Color.Transparent,
-                            animationSpec = QoreMotion.effectsDefault(180),
-                            label = "navRowBg"
-                        )
-                        val rowTint by animateColorAsState(
-                            targetValue = if (selected) colors.onAccentPrimary else colors.textPrimary,
-                            animationSpec = QoreMotion.effectsDefault(180),
-                            label = "navRowTint"
-                        )
-
+                    val cols = if (isLandscapeMenu) 2 else 1
+                    QoreDestination.entries.chunked(cols).forEach { rowItems ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(ExpressiveShapes.Pill)
-                                .background(rowBg)
-                                .clickable { onSelect(dest.route) }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = dest.icon,
-                                contentDescription = null,
-                                tint = rowTint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = dest.label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = rowTint,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            rowItems.forEach { dest ->
+                                val selected = currentRoute == dest.route
+                                val rowBg by animateColorAsState(
+                                    targetValue = if (selected) colors.accentPrimary else Color.Transparent,
+                                    animationSpec = QoreMotion.effectsDefault(180),
+                                    label = "navRowBg"
+                                )
+                                val rowTint by animateColorAsState(
+                                    targetValue = if (selected) colors.onAccentPrimary else colors.textPrimary,
+                                    animationSpec = QoreMotion.effectsDefault(180),
+                                    label = "navRowTint"
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(ExpressiveShapes.Pill)
+                                        .background(rowBg)
+                                        .clickable { onSelect(dest.route) }
+                                        .padding(
+                                            horizontal = if (isLandscapeMenu) 12.dp else 16.dp,
+                                            vertical = if (isLandscapeMenu) 9.dp else 11.dp
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = dest.icon,
+                                        contentDescription = null,
+                                        tint = rowTint,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Text(
+                                        text = dest.label,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = rowTint,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            repeat(cols - rowItems.size) {
+                                Box(Modifier.weight(1f))
+                            }
                         }
                     }
                 }

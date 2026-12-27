@@ -12,17 +12,45 @@ class BatteryEstimatorTest {
     private val hour = 3_600_000L
 
     @Test
-    fun returnsUnknownOrChargingOrEstimatingHonestly() {
+    fun returnsUnknownOrChargingOrEstimatingWithDiagnostics() {
         assertEquals(BatteryEstimate.Unknown, BatteryEstimator.estimate(emptyList(), null, false))
         assertEquals(BatteryEstimate.Charging, BatteryEstimator.estimate(emptyList(), 50, true))
-        assertEquals(
-            BatteryEstimate.Estimating,
-            BatteryEstimator.estimate(
-                listOf(BatterySample(0L, 100, false), BatterySample(hour, 99, false)),
-                currentPercent = 99,
-                isCharging = false
-            )
+
+        val single = BatteryEstimator.estimate(
+            listOf(BatterySample(0L, 97, false)),
+            currentPercent = 97,
+            isCharging = false
         )
+        assertTrue(single is BatteryEstimate.Estimating)
+        assertEquals(1, (single as BatteryEstimate.Estimating).sampleCount)
+
+        val tooShort = BatteryEstimator.estimate(
+            listOf(BatterySample(0L, 100, false), BatterySample(hour, 99, false)),
+            currentPercent = 99,
+            isCharging = false
+        )
+        assertTrue(tooShort is BatteryEstimate.Estimating)
+        assertEquals(2, (tooShort as BatteryEstimate.Estimating).sampleCount)
+        assertEquals(1, tooShort.observedDropPercent)
+        assertEquals(1.0, tooShort.trackedHours, 0.01)
+    }
+
+    @Test
+    fun allowsEarlyOnePercentDropOverFourOrMoreHours() {
+        val t0 = 1_798_320_000_000L
+        val t1 = t0 + 5 * hour
+        val est = BatteryEstimator.estimate(
+            samples = listOf(BatterySample(t0, 100, false), BatterySample(t1, 99, false)),
+            currentPercent = 99,
+            isCharging = false,
+            nowEpochMs = t1
+        )
+        assertTrue(est is BatteryEstimate.Remaining)
+        val rem = est as BatteryEstimate.Remaining
+        assertEquals("~21d left", rem.label)
+        assertEquals(1, rem.observedDropPercent)
+        assertEquals(5.0, rem.trackedHours, 0.01)
+        assertEquals(2, rem.sampleCount)
     }
 
     @Test
@@ -61,6 +89,6 @@ class BatteryEstimatorTest {
     fun clampsUnrealisticRatesToEstimating() {
         val t0 = 1_798_320_000_000L
         val noisy = listOf(BatterySample(t0, 100, false), BatterySample(t0 + 2 * hour, 20, false)) // 40%/hr
-        assertEquals(BatteryEstimate.Estimating, BatteryEstimator.estimate(noisy, 20, false, nowEpochMs = t0 + 2 * hour))
+        assertTrue(BatteryEstimator.estimate(noisy, 20, false, nowEpochMs = t0 + 2 * hour) is BatteryEstimate.Estimating)
     }
 }
