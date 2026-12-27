@@ -1086,10 +1086,66 @@ class QoreViewModel(
                     }
                     savedCount++
                 }
-                if (savedCount > 0) {
+                val coveredDates = status.parsedNights.map { baseDate.minus(DatePeriod(days = it.daysAgo)) }.toSet()
+                var savedNaps = 0
+                for (nap in status.parsedNaps) {
+                    val napDate = baseDate.minus(DatePeriod(days = nap.daysAgo))
+                    if (napDate in coveredDates) continue
+                    val midnightZdt = java.time.LocalDate
+                        .of(napDate.year, napDate.monthNumber, napDate.dayOfMonth)
+                        .atStartOfDay(zoneId)
+                    val startMin = nap.sleepStartMin
+                    val endMin = if (nap.sleepEndMin <= startMin) nap.sleepEndMin + 1440 else nap.sleepEndMin
+                    val startEpochMs = midnightZdt.plusMinutes(startMin.toLong()).toInstant().toEpochMilli()
+                    var cursorMs = startEpochMs
+                    var deepSum = 0
+                    var lightSum = 0
+                    var remSum = 0
+                    var awakeSum = 0
+                    val segments = mutableListOf<SleepStageSegment>()
+                    for (block in nap.stages) {
+                        val stageType = when (block.stage) {
+                            QoreSleepStageKind.DEEP -> { deepSum += block.durationMinutes; SleepStageType.DEEP }
+                            QoreSleepStageKind.LIGHT -> { lightSum += block.durationMinutes; SleepStageType.LIGHT }
+                            QoreSleepStageKind.REM -> { remSum += block.durationMinutes; SleepStageType.REM }
+                            QoreSleepStageKind.AWAKE -> { awakeSum += block.durationMinutes; SleepStageType.AWAKE }
+                        }
+                        val nextMs = cursorMs + block.durationMinutes * 60_000L
+                        segments.add(SleepStageSegment(stage = stageType, startEpochMs = cursorMs, endEpochMs = nextMs))
+                        cursorMs = nextMs
+                    }
+                    val totalMin = (deepSum + lightSum + remSum + awakeSum).coerceAtLeast(1)
+                    healthRepo.upsertSleep(
+                        SleepSession(
+                            id = "ble-nap-$napDate",
+                            date = napDate,
+                            startEpochMs = startEpochMs,
+                            endEpochMs = cursorMs,
+                            timeZoneId = tzId,
+                            totalDurationMinutes = totalMin,
+                            deepMinutes = deepSum.takeIf { it > 0 },
+                            lightMinutes = lightSum.takeIf { it > 0 },
+                            remMinutes = remSum.takeIf { it > 0 },
+                            awakeMinutes = awakeSum.takeIf { it > 0 },
+                            sleepScore = null,
+                            stages = segments,
+                            source = DataSource.DEVICE_BLE
+                        )
+                    )
+                    savedNaps++
+                }
+                if (savedCount > 0 || savedNaps > 0) {
                     refreshRecordCount()
                     QoreWidgetProvider.refreshAll(appContext)
-                    showToast("Synced $savedCount sleep ${if (savedCount == 1) "night" else "nights"}", ToastTone.SUCCESS)
+                    val toastText = when {
+                        savedCount > 0 && savedNaps > 0 ->
+                            "Synced $savedCount sleep ${if (savedCount == 1) "night" else "nights"} & $savedNaps ${if (savedNaps == 1) "nap" else "naps"}"
+                        savedCount > 0 ->
+                            "Synced $savedCount sleep ${if (savedCount == 1) "night" else "nights"}"
+                        else ->
+                            "Synced $savedNaps ${if (savedNaps == 1) "nap" else "naps"}"
+                    }
+                    showToast(toastText, ToastTone.SUCCESS)
                 } else {
                     status.statusMessage?.let { showToast(it, ToastTone.INFO) }
                 }

@@ -72,11 +72,14 @@ import com.qorehealth.core.domain.model.LiveWorkoutPhase
 import com.qorehealth.core.domain.model.LiveWorkoutState
 import com.qorehealth.core.domain.model.WorkoutGoal
 import com.qorehealth.core.domain.usecase.HealthMath
+import com.qorehealth.core.protocol.LiveFitnessTelemetry
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
 fun ActiveWorkoutScreen(
     state: LiveWorkoutState,
+    liveTelemetry: LiveFitnessTelemetry = LiveFitnessTelemetry(),
     onMinimize: () -> Unit,
     onSkipCountdown: () -> Unit,
     onTogglePause: () -> Unit,
@@ -299,10 +302,25 @@ fun ActiveWorkoutScreen(
                     if (state.trackSteps) {
                         add(Triple("Steps", FormatUtils.steps(state.steps), colors.cardTintedMint to colors.onCardMint))
                     }
-                    state.liveHeartRateBpm?.let {
+                    val activeHr = state.liveHeartRateBpm ?: liveTelemetry.lastHrBpm
+                    activeHr?.let {
                         add(Triple("Heart rate", "$it bpm", colors.cardTintedRose to colors.onCardRose))
                     }
-                    if (state.splits.isNotEmpty() || (!state.trackGps && !state.trackSteps)) {
+                    liveTelemetry.lastHrvRmssdMs?.let {
+                        add(Triple("HRV", "$it ms", colors.cardTintedLavender to colors.onCardLavender))
+                    }
+                    liveTelemetry.lastSpo2Percent?.let {
+                        add(Triple("SpO₂", "$it%", colors.cardTintedSky to colors.onCardSky))
+                    }
+                    liveTelemetry.runningSpeedMps?.let {
+                        add(Triple("Speed", "%.1f km/h".format(Locale.US, it * 3.6), colors.cardTintedSky to colors.onCardSky))
+                    }
+                    val activeCadence = liveTelemetry.runningCadenceSpm?.let { "$it spm" }
+                        ?: liveTelemetry.cyclingCadenceRpm?.let { "$it rpm" }
+                    activeCadence?.let {
+                        add(Triple("Cadence", it, colors.cardTintedMint to colors.onCardMint))
+                    }
+                    if (state.splits.isNotEmpty() || (!state.trackGps && !state.trackSteps && activeHr == null)) {
                         add(Triple("Laps", state.splits.size.toString(), colors.cardTintedAmber to colors.onCardAmber))
                     }
                 }

@@ -474,6 +474,7 @@ fun QoreAppRoot(
                             composable(ROUTE_ACTIVE_WORKOUT) {
                                 ActiveWorkoutScreen(
                                     state = liveWorkout,
+                                    liveTelemetry = state.liveTelemetry,
                                     onMinimize = { navController.popBackStack() },
                                     onSkipCountdown = viewModel::skipWorkoutCountdown,
                                     onTogglePause = viewModel::toggleWorkoutPause,

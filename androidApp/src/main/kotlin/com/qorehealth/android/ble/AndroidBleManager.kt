@@ -179,6 +179,8 @@ class AndroidBleManager(
     @Volatile
     private var waitingForSleepReply = false
     @Volatile
+    private var pendingParsedNaps: List<com.qorehealth.core.protocol.QoreSleepNight> = emptyList()
+    @Volatile
     private var pendingBigDataSpo2Write: BluetoothGattCharacteristic? = null
     @Volatile
     private var expectedTodayActivityCount: Int? = null
@@ -508,6 +510,7 @@ class AndroidBleManager(
         syncInProgress = true
         syncDateIso = currentLocalDateIso()
         waitingForSleepReply = false
+        pendingParsedNaps = emptyList()
         pendingBigDataSpo2Write = null
         expectedTodayActivityCount = null
         sawFirstActivityDayResponse = false
@@ -1030,8 +1033,14 @@ class AndroidBleManager(
                                 "  SLEEP daysAgo=${n.daysAgo} startMin=${n.sleepStartMin} endMin=${n.sleepEndMin} stages=${n.stages.joinToString { "${it.stage}:${it.durationMinutes}m" }}"
                             )
                         }
+                        val naps = pendingParsedNaps
+                        val napMin = naps.sumOf { n -> n.stages.sumOf { it.durationMinutes } }
                         val msg = when {
+                            frame.dataLen == 1 && nightsReported == 0 && naps.isNotEmpty() ->
+                                "Synced ${naps.size} ${if (naps.size == 1) "nap" else "naps"} (${napMin}m). No overnight sleep stored yet."
                             frame.dataLen == 1 && nightsReported == 0 -> "Band reports 0 sleep nights stored."
+                            parsedNights.isNotEmpty() && naps.isNotEmpty() ->
+                                "Synced ${parsedNights.size} sleep ${if (parsedNights.size == 1) "night" else "nights"} and ${naps.size} ${if (naps.size == 1) "nap" else "naps"}."
                             parsedNights.isNotEmpty() -> "Synced ${parsedNights.size} sleep ${if (parsedNights.size == 1) "night" else "nights"}."
                             nightsReported != null && nightsReported > 0 -> "Received sleep reply (${frame.dataLen}B), no valid stages found."
                             else -> "Sleep response received (${frame.dataLen}B)."
@@ -1042,6 +1051,7 @@ class AndroidBleManager(
                             lastCheckedEpochMs = now,
                             nightsReported = nightsReported,
                             parsedNights = parsedNights,
+                            parsedNaps = naps,
                             rawPayloadHex = payloadHex,
                             statusMessage = msg
                         )
@@ -1056,12 +1066,29 @@ class AndroidBleManager(
                 } else if (frame.dataId == QoreCommandFrames.BIG_DATA_ID_NAP) {
                     if (frame.crcValid) {
                         val parsedNaps = QoreCommandFrames.parseSleepBigDataPayload(frame.payload)
+                        pendingParsedNaps = parsedNaps
                         Log.i(TAG, "NAP_LOG date=$syncDateIso parsed=${parsedNaps.size} len=${frame.dataLen}")
                         parsedNaps.forEach { n ->
                             Log.i(
                                 TAG,
                                 "  NAP daysAgo=${n.daysAgo} startMin=${n.sleepStartMin} endMin=${n.sleepEndMin} stages=${n.stages.joinToString { "${it.stage}:${it.durationMinutes}m" }}"
                             )
+                        }
+                        if (!waitingForSleepReply && parsedNaps.isNotEmpty()) {
+                            _sleepSyncStatus.update { prev ->
+                                val napMin = parsedNaps.sumOf { n -> n.stages.sumOf { it.durationMinutes } }
+                                prev.copy(
+                                    revision = sleepRevision.incrementAndGet(),
+                                    syncDateIso = prev.syncDateIso ?: syncDateIso,
+                                    lastCheckedEpochMs = now,
+                                    parsedNaps = parsedNaps,
+                                    statusMessage = if (prev.parsedNights.isEmpty()) {
+                                        "Synced ${parsedNaps.size} ${if (parsedNaps.size == 1) "nap" else "naps"} (${napMin}m)."
+                                    } else {
+                                        prev.statusMessage
+                                    }
+                                )
+                            }
                         }
                     } else {
                         Log.w(TAG, "Discarding BC 3E nap frame with invalid CRC")
@@ -1295,6 +1322,7 @@ class AndroidBleManager(
         _syncedActivitySlots.value = emptyList()
         _syncedVitals.value = QoreSyncedVitals(revision = vitalsRevision.incrementAndGet())
         _sleepSyncStatus.value = SleepSyncStatus()
+        pendingParsedNaps = emptyList()
         _liveSensorStatus.update { LiveSensorStatus(activeType = it.activeType) }
         _liveTelemetry.value = LiveFitnessTelemetry()
         protocolRegistry.resetAll()
@@ -1427,6 +1455,7 @@ class AndroidBleManager(
         mainHandler.removeCallbacks(syncTimeoutRunnable)
         syncInProgress = false
         waitingForSleepReply = false
+        pendingParsedNaps = emptyList()
         pendingBigDataSpo2Write = null
         enabledNotifyUuids.clear()
         activeServiceUuids = emptySet()

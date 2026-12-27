@@ -160,8 +160,8 @@ fun DeviceScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Text(
@@ -178,14 +178,14 @@ fun DeviceScreen(
                 modifier = Modifier.expressiveEnter(index = 0),
                 containerColor = colors.card,
                 shape = RoundedCornerShape(32.dp),
-                contentPadding = 22.dp
+                contentPadding = 16.dp
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     ScreenlessBandHero(isConnected = isConnected)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = state.bleConnectedDevice?.name
                             ?: state.pairedDevice?.name
@@ -193,7 +193,7 @@ fun DeviceScreen(
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.textPrimary
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(6.dp))
                     Surface(
                         shape = ExpressiveShapes.Pill,
                         color = if (isConnected) colors.cardTintedMint else colors.surfaceContainer
@@ -232,7 +232,7 @@ fun DeviceScreen(
                     }
                     val visibleCaps = state.bleCapabilities.filter { it != WearableCapability.BATTERY }
                     if (isConnected && visibleCaps.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(6.dp)

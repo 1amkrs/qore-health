@@ -338,6 +338,7 @@ data class SleepSyncStatus(
     val lastCheckedEpochMs: Long? = null,
     val nightsReported: Int? = null,
     val parsedNights: List<QoreSleepNight> = emptyList(),
+    val parsedNaps: List<QoreSleepNight> = emptyList(),
     val rawPayloadHex: String? = null,
     val statusMessage: String? = null
 )

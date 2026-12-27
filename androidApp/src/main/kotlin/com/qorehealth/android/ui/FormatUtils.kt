@@ -44,7 +44,8 @@ object FormatUtils {
     fun greetingForHour(hour: Int): String = when (hour) {
         in 4..11 -> "Good morning,"
         in 12..16 -> "Good afternoon,"
-        else -> "Good evening,"
+        in 17..21 -> "Good evening,"
+        else -> "Good night,"
     }
 
     fun relativeSyncTime(epochMs: Long?, nowMs: Long = System.currentTimeMillis()): String {
