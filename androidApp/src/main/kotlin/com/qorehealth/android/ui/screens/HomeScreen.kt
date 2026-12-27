@@ -467,7 +467,7 @@ fun HomeScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Sleep",
+                            text = if (sleep?.id?.startsWith("ble-nap-") == true) "Nap" else "Sleep",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.onCardLavender.copy(alpha = 0.75f)
                         )
@@ -567,7 +567,8 @@ fun HomeScreen(
                                 topInsight.tone == InsightTone.POSITIVE -> Icons.Rounded.AutoAwesome
                                 topInsight.title.contains("heart", ignoreCase = true) ||
                                     topInsight.title.contains("rhr", ignoreCase = true) -> Icons.Rounded.Favorite
-                                topInsight.title.contains("sleep", ignoreCase = true) -> Icons.Rounded.Bedtime
+                                topInsight.title.contains("sleep", ignoreCase = true) ||
+                                    topInsight.title.contains("nap", ignoreCase = true) -> Icons.Rounded.Bedtime
                                 else -> Icons.Rounded.Info
                             }
                             Icon(

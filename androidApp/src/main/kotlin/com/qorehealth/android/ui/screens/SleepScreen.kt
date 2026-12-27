@@ -182,7 +182,11 @@ fun SleepScreen(
                             color = colors.heroCardText
                         )
                         Text(
-                            text = if (state.sleepRange == TimeRange.DAY) "Asleep" else "Average asleep",
+                            text = when {
+                                state.sleepRange != TimeRange.DAY -> "Average asleep"
+                                sleep?.id?.startsWith("ble-nap-") == true -> "Nap"
+                                else -> "Asleep"
+                            },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             color = colors.heroCardSubtle
                         )

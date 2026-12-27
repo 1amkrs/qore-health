@@ -69,19 +69,27 @@ object GenerateHealthInsightsUseCase {
         latestSleep?.let { sleep ->
             val hours = sleep.totalDurationMinutes / 60
             val mins = sleep.totalDurationMinutes % 60
-            insights += if (sleep.totalDurationMinutes >= goals.dailySleepMinutes) {
-                HealthInsight(
+            val durationLabel = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+            val isNap = sleep.id.startsWith("ble-nap-")
+            insights += when {
+                isNap -> HealthInsight(
+                    id = "sleep-nap",
+                    title = "Daytime nap",
+                    message = "$durationLabel nap logged today.",
+                    tone = InsightTone.INFO,
+                    source = source
+                )
+                sleep.totalDurationMinutes >= goals.dailySleepMinutes -> HealthInsight(
                     id = "sleep-solid",
                     title = "Solid night's rest",
-                    message = "${hours}h ${mins}m of sleep. Right on target.",
+                    message = "$durationLabel of sleep. Right on target.",
                     tone = InsightTone.POSITIVE,
                     source = source
                 )
-            } else {
-                HealthInsight(
+                else -> HealthInsight(
                     id = "sleep-short",
                     title = "Shorter night",
-                    message = "${hours}h ${mins}m of sleep. Under your ${goals.dailySleepMinutes / 60}h goal.",
+                    message = "$durationLabel of sleep. Under your ${goals.dailySleepMinutes / 60}h goal.",
                     tone = InsightTone.CAUTION,
                     source = source
                 )

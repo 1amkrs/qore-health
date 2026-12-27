@@ -45,16 +45,20 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/gym-session-rest-dark.png" alt="Live strength session with wavy rest timer" width="30%" />
+  <img src="docs/screenshots/device-dark.png" alt="Device screen with adapter capabilities" width="30%" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/heart-dark.png" alt="Heart Health trends" width="30%" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/tools-dark.png" alt="Workout Tools hub" width="30%" />
 </p>
 
-<sub><em>Screenshots from the v0.6.0 dark build; fresh v0.7.5 device captures pending next USB session.</em></sub>
+<sub><em>Live dark-mode captures from the v0.7.6 OnePlus 6T build alongside v0.6.0 Workouts library previews.</em></sub>
 
 ---
 
 ## Features
 
-### Standalone Workouts Hub (`v0.7.5`)
+### Standalone Workouts Hub (`v0.7.6`)
 - **Discoverable Workout Tools Hub**: High-contrast `Tools` button, one-tap horizontal `Tools` carousel on `Train` with live counts, direct `Programs` pill on `Routines`, and a categorized 4-section Tools sheet (`Training`, `Body & Mind`, `Progress & Access`, `Data & Setup`).
 - **14 Program Templates, 12 Calculators & Extras**: Smart auto-fill from real logged measurements and best working sets, saved Height/Age/Sex profile, custom Gym Places with plate inventory, HIIT/EMOM Circuits, Recovery protocols, Body measurements, Progress Photos, Journal, Gym Pass (QR/barcode), Nutrition (Beta), and ZIP/CSV Backup & Importers.
 - **3D Extruded Achievement Medals**: Interactive 360-degree spin medals with watertight milled scalloped rim, specular lighting, raised emboss parallax, and matching 1080x1080 PNG share cards.
@@ -73,7 +77,8 @@
 
 ### Daily Health, Widgets & Sync
 - **Home, Activity, Sleep & Heart Health**: Step centerpiece with wavy progress ring, interactive tap/drag chart scrubbers across Activity, Sleep, and Heart Health, 4-metric vitals trends (`HR`, `SpO2`, `HRV`, `Stress`), real resting HR estimation from sleep-window/quiet samples, manual workout and step logging (`DataSource.MANUAL`), real sleep stage breakdowns (only when reported), and grace-day streaks with personal bests.
-- **Direct Pebble Qore BLE Sync (Offline-First)**: Auto-reconnects paired bands, syncs 7-day activity (`0x43`/`0x48`), 7-day HR (`0x15`), 7-day stress (`0x37`), 7-day HRV (`0x39`), SpO2 (`BC 2A`), sleep stages (`BC 27`), naps (`BC 3E`), live HR/SpO2 checks (`0x69`/`0x6A`), and `0x73` band events. Clean consumer-friendly Device screen with a pulsing radar `Find Devices` sheet, tiered low battery alerts, and real periodic `Auto Sync` (`WorkManager`).
+- **Pluggable Wearable Adapters & Standard Bluetooth SIG Sensors**: Modular `WearableProtocolAdapter` + `WearableProtocolRegistry` architecture supporting **Pebble Qore / QRing** (`oudmon-qring`) alongside standard Bluetooth SIG sensors: Heart Rate (`0x2A37` with RR-interval RMSSD HRV), Pulse Oximeter (`0x2A5E`/`0x2A5F` SpO₂), Running Speed & Cadence (`0x2A53`), Cycling Speed & Cadence (`0x2A5B`), and Battery (`0x2A19`), plus live sensor telemetry inside **Cardio & GPS** workouts.
+- **Direct Pebble Qore BLE Sync (Offline-First)**: Auto-reconnects paired bands, syncs 7-day activity (`0x43`/`0x48`), 7-day HR (`0x15`, replacing stale per-day log slots transactionally), 7-day stress (`0x37`), 7-day HRV (`0x39`), isolated multi-day 49-byte SpO₂ (`BC 2A`), sleep stages (`BC 27`), saved daytime naps (`BC 3E`), live HR/SpO₂ checks (`0x69`/`0x6A` on Heart Health), and `0x73` band events. Clean consumer-friendly Device screen with capability pills, pulsing radar `Find Devices` sheet, tiered low battery alerts, and real periodic `Auto Sync` (`WorkManager`).
 - **Home Screen Widget & Optional Daily Reminders**: Native 4x2 M3 Expressive widget with Android 12+ dynamic colours, live device battery badge (taps straight to Device), and optional off-by-default morning sleep and evening step check-ins.
 - **Inbuilt APK Updater**: Direct in-app GitHub Releases downloads and native install.
 
@@ -105,7 +110,7 @@ qore-health/
 │   └── ui/           # Roboto Flex theme, M3E components, Medal3D, MuscleMapCanvas, screens
 ├── docs/
 │   ├── assets/       # README banner
-│   ├── screenshots/  # Live v0.6.0 screenshots
+│   ├── screenshots/  # Live v0.7.6 & v0.6.0 screenshots
 │   └── PROTOCOL_INVESTIGATION.md
 └── tools/ble_probe/  # Read-only Python BLE scanner & Android btsnoop_hci.log parser
 ```
@@ -115,7 +120,7 @@ qore-health/
 ## Building From Source
 
 ```powershell
-# Run core unit tests (41 tests) and assemble debug APK
+# Run core unit tests (48 tests) and assemble debug APK
 .\gradlew.bat :core:domain:test :core:protocol:test :core:data:test :androidApp:assembleDebug
 ```
 
