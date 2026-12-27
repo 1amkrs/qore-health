@@ -13,6 +13,7 @@
 - **License:** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - These `473` monochrome 512x512 multi-frame SVG path files are distributed under **CC BY-SA 4.0** (matching their upstream licenses), tinted dynamically at runtime to match Qore Health's Material 3 Expressive Light/Dark palette. Mapped locally to Qore Health's offline exercise catalog via `androidApp/src/main/assets/exercise_art_map.json`.
 - Source archive used solely for the CC BY-SA 4.0 exercise path assets; Qore Health's Kotlin/Compose application code is written from scratch with no copied GPL-3.0 code.
+- Additional `45` monochrome 512x512 single-frame exercise vector path files (covering Barbell/Olympic lifts and initial Dumbbell additions) were generated specifically for Qore Health and vectorized locally into `EvenOdd` SVG paths matching the same visual format.
 
 ## Typography
 - **Roboto Flex** variable font (SIL Open Font License 1.1), bundled offline inside `androidApp/src/main/res/font/`.
