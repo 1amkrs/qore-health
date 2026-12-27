@@ -58,8 +58,8 @@
 
 ## Features
 
-### Standalone Workouts Hub (`v0.7.6`)
-- **Discoverable Workout Tools Hub**: High-contrast `Tools` button, one-tap horizontal `Tools` carousel on `Train` with live counts, direct `Programs` pill on `Routines`, and a categorized 4-section Tools sheet (`Training`, `Body & Mind`, `Progress & Access`, `Data & Setup`).
+### Standalone Workouts & Tools (`v0.7.7`)
+- **Dedicated Tools Page & Clean Preferences**: **Tools** now sits right next to **Workouts** in the expandable floating navigation menu as a full-screen categorized hub (**Programs**, **Circuits**, **Calculators**, **Places**, **Recovery**, **Body**, **Photos**, **Journal**, **Awards**, **Preferences**, **Backup**). Removed **Gym Pass** and renamed **Pro prefs** to plain-English **Preferences / Workout settings** (**Effort tracking**, **Lighter week weights**, **Voice rest timer**, **Rest alarm sound**).
 - **14 Program Templates, 12 Calculators & Extras**: Smart auto-fill from real logged measurements and best working sets, saved Height/Age/Sex profile, custom Gym Places with plate inventory, HIIT/EMOM Circuits, Recovery protocols, Body measurements, Progress Photos, Journal, Gym Pass (QR/barcode), Nutrition (Beta), and ZIP/CSV Backup & Importers.
 - **3D Extruded Achievement Medals**: Interactive 360-degree spin medals with watertight milled scalloped rim, specular lighting, raised emboss parallax, and matching 1080x1080 PNG share cards.
 - **932 offline exercises**: Bundles public-domain `yuhonas/free-exercise-db` (Unlicense, credited in [CREDITS.md](CREDITS.md)) merged with enriched starter templates, complete with multi-step form instructions, muscle groups, equipment types, difficulty levels (`Beginner`, `Intermediate`, `Expert`), search, favourites, and custom exercise creation.
@@ -71,14 +71,14 @@
 - **Live Cardio & GPS Workout Mode**: Full-screen timer, optional 3-2-1 countdown, `LocationManager` GPS route tracking (zero map SDKs), rolling/average pace, auto 1 km splits, hardware `TYPE_STEP_COUNTER` deltas, screen lock, hold-to-finish, ongoing foreground notification controls, and Compose `Canvas` route polyline previews.
 
 ### Navigation, Onboarding & Design System
-- **Expandable 6-item round pill navbar**: Compact bottom-right round trigger button expanding cleanly into a floating stack listing **Home**, **Activity**, **Workouts**, **Sleep**, **Device**, and **Settings**.
+- **Expandable 7-item round pill navbar & Landscape Layouts**: Compact bottom-right round trigger button expanding cleanly into a floating stack listing **Home**, **Activity**, **Workouts**, **Tools**, **Sleep**, **Device**, and **Settings** (switches to a compact scrollable 2-column grid in landscape). Added adaptive 2-column landscape layouts for **Home** and **Device**, 3-column **Tools** grid, centered **Activity** view, and horizontal display-cutout insets.
 - **Material 3 Expressive**: Android 12+ wallpaper-matched Dynamic Colour (luminance-guarded Light and Dark modes), layered tonal containers, scalloped badges, wavy progress indicators, calm motion tokens, and 100% **Roboto Flex** typography with expanded titles.
 - **One-time tutorial toasts & 4-page onboarding**: Concise, dismissible M3 Expressive first-visit tips across all core screens (reset when replaying onboarding).
 
 ### Daily Health, Widgets & Sync
 - **Home, Activity, Sleep & Heart Health**: Step centerpiece with wavy progress ring, interactive tap/drag chart scrubbers across Activity, Sleep, and Heart Health, 4-metric vitals trends (`HR`, `SpO2`, `HRV`, `Stress`), real resting HR estimation from sleep-window/quiet samples, manual workout and step logging (`DataSource.MANUAL`), real sleep stage breakdowns (only when reported), and grace-day streaks with personal bests.
 - **Pluggable Wearable Adapters & Standard Bluetooth SIG Sensors**: Modular `WearableProtocolAdapter` + `WearableProtocolRegistry` architecture supporting **Pebble Qore / QRing** (`oudmon-qring`) alongside standard Bluetooth SIG sensors: Heart Rate (`0x2A37` with RR-interval RMSSD HRV), Pulse Oximeter (`0x2A5E`/`0x2A5F` SpO₂), Running Speed & Cadence (`0x2A53`), Cycling Speed & Cadence (`0x2A5B`), and Battery (`0x2A19`), plus live sensor telemetry inside **Cardio & GPS** workouts.
-- **Direct Pebble Qore BLE Sync (Offline-First)**: Auto-reconnects paired bands, syncs 7-day activity (`0x43`/`0x48`), 7-day HR (`0x15`, replacing stale per-day log slots transactionally), 7-day stress (`0x37`), 7-day HRV (`0x39`), isolated multi-day 49-byte SpO₂ (`BC 2A`), sleep stages (`BC 27`), saved daytime naps (`BC 3E`), live HR/SpO₂ checks (`0x69`/`0x6A` on Heart Health), and `0x73` band events. Clean consumer-friendly Device screen with capability pills, pulsing radar `Find Devices` sheet, tiered low battery alerts, and real periodic `Auto Sync` (`WorkManager`).
+- **Direct Pebble Qore BLE Sync (Offline-First)**: Auto-reconnects paired bands, syncs 7-day activity (`0x43`/`0x48`), 7-day HR (`0x15`, replacing stale per-day log slots transactionally), 7-day stress (`0x37`), 7-day HRV (`0x39`), isolated multi-day 49-byte SpO₂ (`BC 2A`), sleep stages (`BC 27`), saved daytime naps (`BC 3E`), live HR/SpO₂ checks (`0x69`/`0x6A` on Heart Health), and `0x73` band events. Clean consumer-friendly Device screen with real drain-based battery time remaining (tappable details sheet), pulsing radar `Find Devices` sheet, tiered low battery alerts, and real periodic `Auto Sync` (`WorkManager`).
 - **Home Screen Widget & Optional Daily Reminders**: Native 4x2 M3 Expressive widget with Android 12+ dynamic colours, live device battery badge (taps straight to Device), and optional off-by-default morning sleep and evening step check-ins.
 - **Inbuilt APK Updater**: Direct in-app GitHub Releases downloads and native install.
 
@@ -120,7 +120,7 @@ qore-health/
 ## Building From Source
 
 ```powershell
-# Run core unit tests (48 tests) and assemble debug APK
+# Run core unit tests (53 tests) and assemble debug APK
 .\gradlew.bat :core:domain:test :core:protocol:test :core:data:test :androidApp:assembleDebug
 ```
 
