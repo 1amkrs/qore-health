@@ -633,14 +633,16 @@ private fun BodyHeroCard(
         color = colors.heroCardBg,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "$ageYears y · $heightCm cm · ${if (isMale) "M" else "F"}",
@@ -649,113 +651,129 @@ private fun BodyHeroCard(
                     modifier = Modifier
                         .clip(ExpressiveShapes.Pill)
                         .clickable(onClick = onEditProfile)
-                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                        .padding(vertical = 2.dp)
                 )
 
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = fmt(report.weightKg, 2),
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontSize = 48.sp,
+                            lineHeight = 50.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.heroCardText
+                    )
+                    Text(
+                        text = "kg",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.heroCardSubtle,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+
+                when {
+                    scaleBusy && !scaleMessage.isNullOrBlank() -> Text(
+                        text = scaleMessage,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.heroCardText,
+                        maxLines = 1
+                    )
+                    weightDeltaKg != null -> {
+                        val arrow = if (weightDeltaKg > 0) "↑" else "↓"
+                        Text(
+                            text = "$arrow ${fmt(abs(weightDeltaKg), 1)} kg · Body age ${report.bodyAge}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.heroCardSubtle,
+                            maxLines = 1
+                        )
+                    }
+                    else -> Text(
+                        text = "Body age ${report.bodyAge}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.heroCardSubtle,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(Modifier.height(2.dp))
                 if (scaleBusy) {
-                    OutlinedButton(onClick = onStopWeighIn, shape = ExpressiveShapes.Pill) {
-                        Text("Stop", color = colors.heroCardText)
+                    Surface(
+                        onClick = onStopWeighIn,
+                        shape = ExpressiveShapes.Pill,
+                        color = colors.heroCardText.copy(alpha = 0.2f)
+                    ) {
+                        Text(
+                            text = "Stop scan",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.heroCardText,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
                     }
                 } else {
                     Surface(
                         onClick = onStartWeighIn,
                         shape = ExpressiveShapes.Pill,
-                        color = colors.heroCardText.copy(alpha = 0.14f)
+                        color = colors.heroCardText.copy(alpha = 0.16f)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Rounded.MonitorWeight, contentDescription = null, tint = colors.heroCardText, modifier = Modifier.size(16.dp))
-                            Text("Weigh in", style = MaterialTheme.typography.labelLarge, color = colors.heroCardText)
+                            Icon(Icons.Rounded.MonitorWeight, contentDescription = null, tint = colors.heroCardText, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = "Weigh in",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.heroCardText
+                            )
                         }
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.width(12.dp))
+
+            Box(modifier = Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawArc(
+                        color = colors.heroCardText.copy(alpha = 0.16f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = 9.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = colors.heroCardText,
+                        startAngle = -90f,
+                        sweepAngle = 360f * (report.bodyScore / 100f),
+                        useCenter = false,
+                        style = Stroke(width = 9.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.08f))
+                        .background(colors.heroCardText.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = fmt(report.weightKg, 2),
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontSize = 50.sp,
-                                lineHeight = 52.sp,
+                            text = "${report.bodyScore}",
+                            style = MaterialTheme.typography.headlineSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
-                                fontFeatureSettings = "tnum"
+                                fontFeatureSettings = "tnum",
+                                lineHeight = 24.sp
                             ),
                             color = colors.heroCardText
                         )
                         Text(
-                            text = "kg",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.heroCardSubtle,
-                            modifier = Modifier.padding(bottom = 9.dp)
+                            text = report.bodyScoreLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 11.sp),
+                            color = colors.heroCardSubtle
                         )
-                    }
-                    when {
-                        scaleBusy && !scaleMessage.isNullOrBlank() -> Text(
-                            text = scaleMessage,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.heroCardText,
-                            maxLines = 1
-                        )
-                        weightDeltaKg != null -> {
-                            val arrow = if (weightDeltaKg > 0) "↑" else "↓"
-                            Text(
-                                text = "$arrow ${fmt(abs(weightDeltaKg), 1)} kg vs last",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = colors.heroCardSubtle
-                            )
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawArc(
-                            color = colors.heroCardText.copy(alpha = 0.16f),
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                        drawArc(
-                            color = colors.heroCardText,
-                            startAngle = -90f,
-                            sweepAngle = 360f * (report.bodyScore / 100f),
-                            useCenter = false,
-                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(62.dp)
-                            .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.08f))
-                            .background(colors.heroCardText.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "${report.bodyScore}",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFeatureSettings = "tnum",
-                                    lineHeight = 20.sp
-                                ),
-                                color = colors.heroCardText
-                            )
-                            Text(
-                                text = report.bodyScoreLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
-                                color = colors.heroCardSubtle
-                            )
-                        }
                     }
                 }
             }
