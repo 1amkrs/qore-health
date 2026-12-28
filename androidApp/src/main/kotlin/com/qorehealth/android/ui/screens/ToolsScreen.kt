@@ -226,7 +226,7 @@ fun ToolsScreen(
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Body composition", style = MaterialTheme.typography.titleSmall, color = colors.onCardLavender)
-                        Text("Smart scale, BMI, fat, muscle, water, BMR & goals", style = MaterialTheme.typography.bodySmall, color = colors.onCardLavender.copy(alpha = 0.72f), maxLines = 1)
+                        Text("Smart scale, fat, muscle, water & goals", style = MaterialTheme.typography.bodySmall, color = colors.onCardLavender.copy(alpha = 0.72f), maxLines = 1)
                     }
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onCardLavender.copy(alpha = 0.7f))
                 }

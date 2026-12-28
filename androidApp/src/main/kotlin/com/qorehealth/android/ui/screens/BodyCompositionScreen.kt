@@ -1,9 +1,5 @@
 package com.qorehealth.android.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,23 +18,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.components.QoreCard
 import com.qorehealth.android.ui.components.QoreModalBottomSheet
-import com.qorehealth.android.ui.components.QoreMotion
+import com.qorehealth.android.ui.components.ScallopCookieShape
 import com.qorehealth.android.ui.components.rememberIsLandscape
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
@@ -79,20 +75,18 @@ import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.usecase.BodyCompositionInput
 import com.qorehealth.core.domain.usecase.BodyCompositionMath
 import com.qorehealth.core.domain.usecase.BodyCompositionReport
-import com.qorehealth.core.domain.usecase.BodyTipTone
 import com.qorehealth.core.domain.usecase.BodyTrainingGoal
 import com.qorehealth.core.domain.usecase.BodyWorkoutRecommendation
 import com.qorehealth.core.domain.usecase.CompositionRating
 import com.qorehealth.core.protocol.ScaleStatus
 import com.qorehealth.core.protocol.SmartScaleState
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-private enum class BodyTab(val label: String) {
-    OVERVIEW("Overview"),
-    FAT("Fat"),
-    MUSCLE("Muscle"),
-    HYDRATION("Water & fuel")
+private enum class BodyDetailSheet {
+    FAT, MUSCLE, WATER, FUEL
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,7 +116,7 @@ fun BodyCompositionScreen(
     var showProfileDialog by remember { mutableStateOf(false) }
     var showTargetDialog by remember { mutableStateOf(false) }
     var showExplainSheet by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableStateOf(BodyTab.OVERVIEW) }
+    var activeDetailSheet by remember { mutableStateOf<BodyDetailSheet?>(null) }
 
     val sortedWeights = remember(measures) {
         measures.filter { it.key == BodyMeasureKey.WEIGHT }.sortedBy { it.dateEpochMs }
@@ -164,29 +158,55 @@ fun BodyCompositionScreen(
         smartScaleState.status == ScaleStatus.CONNECTING ||
         smartScaleState.status == ScaleStatus.CONNECTED
 
+    val lastDateLabel = remember(latestWeightEntry?.dateEpochMs, report?.isImpedanceDerived) {
+        val dateText = latestWeightEntry?.dateEpochMs?.let {
+            SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(it))
+        }
+        val modeText = when {
+            report?.isImpedanceDerived == true -> "Barefoot scan"
+            report?.isDirectBodyFatInput == true -> "Saved body fat"
+            report != null -> "Estimate"
+            else -> null
+        }
+        listOfNotNull(dateText, modeText).joinToString(" · ")
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas)
             .navigationBarsPadding()
     ) {
-        // Minimal top header
+        // Clean expressive top bar matching Home tone
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                 }
-                Text("Body composition", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
+                Column {
+                    Text(
+                        text = "Body",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                    if (lastDateLabel.isNotEmpty()) {
+                        Text(
+                            text = lastDateLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
             }
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(onClick = { showLogDialog = true }) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Log weight", tint = colors.accentPrimary)
+                    Icon(Icons.Rounded.Edit, contentDescription = "Log weight", tint = colors.textPrimary)
                 }
                 IconButton(onClick = { showExplainSheet = true }) {
                     Icon(Icons.Rounded.Info, contentDescription = "How it works", tint = colors.textSecondary)
@@ -197,63 +217,65 @@ fun BodyCompositionScreen(
         if (report == null) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(30.dp), contentPadding = 28.dp) {
+                    Surface(
+                        shape = RoundedCornerShape(32.dp),
+                        color = colors.heroCardBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.cardTintedLavender),
+                                    .size(72.dp)
+                                    .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.09f))
+                                    .background(colors.heroCardText.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.MonitorWeight, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(32.dp))
+                                Icon(Icons.Rounded.MonitorWeight, contentDescription = null, tint = colors.heroCardText, modifier = Modifier.size(32.dp))
                             }
-                            Text("Ready for your first weigh-in", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-                            Text(
-                                text = "$ageYears y · $heightCm cm · ${if (isMale) "Male" else "Female"}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.accentPrimary,
-                                modifier = Modifier.clickable { showProfileDialog = true }
-                            )
-                            Surface(
-                                onClick = { showTargetDialog = true },
-                                shape = ExpressiveShapes.Pill,
-                                color = colors.surfaceContainer
-                            ) {
-                                Text(
-                                    text = targetWeightKg?.let { "Goal ${fmt(it, 1)} kg · Edit" } ?: "Set target weight",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
+                            Text("Ready when you are", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.heroCardText)
                             Text(
                                 text = smartScaleState.statusMessage?.takeIf { scaleBusy }
-                                    ?: "Step barefoot on your Dr Trust scale or log a weight by hand.",
+                                    ?: "Step on your scale barefoot or log by hand.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
+                                color = colors.heroCardSubtle
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "$ageYears y · $heightCm cm · ${if (isMale) "M" else "F"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.heroCardSubtle,
+                                modifier = Modifier
+                                    .clip(ExpressiveShapes.Pill)
+                                    .clickable { showProfileDialog = true }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (scaleBusy) {
                                     OutlinedButton(onClick = onStopWeighIn, shape = ExpressiveShapes.Pill) {
                                         Text("Stop")
                                     }
                                 } else {
-                                    Button(onClick = onStartWeighIn, shape = ExpressiveShapes.Pill) {
+                                    Button(
+                                        onClick = onStartWeighIn,
+                                        shape = ExpressiveShapes.Pill,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.heroCardText,
+                                            contentColor = colors.heroCardBg
+                                        )
+                                    ) {
                                         Text("Weigh in")
                                     }
                                 }
                                 OutlinedButton(onClick = { showLogDialog = true }, shape = ExpressiveShapes.Pill) {
-                                    Text("Log")
+                                    Text("Log", color = colors.heroCardText)
                                 }
                             }
                         }
@@ -261,7 +283,6 @@ fun BodyCompositionScreen(
                 }
             }
         } else {
-            val tips = remember(report) { BodyCompositionMath.buildImprovementTips(report) }
             val workoutRec = remember(report, routines, exercises, equipmentPlace, trainingGoalOverride) {
                 BodyCompositionMath.recommendWorkout(
                     report = report,
@@ -271,8 +292,9 @@ fun BodyCompositionScreen(
                     goalOverride = trainingGoalOverride
                 )
             }
-            val heroBlock: @Composable () -> Unit = {
-                BodyHeroSummary(
+
+            val heroCard: @Composable () -> Unit = {
+                BodyHeroCard(
                     report = report,
                     weightDeltaKg = weightDeltaKg,
                     scaleBusy = scaleBusy,
@@ -285,206 +307,153 @@ fun BodyCompositionScreen(
                     onStopWeighIn = onStopWeighIn
                 )
             }
-            val makeupBlock: @Composable () -> Unit = {
-                BodyMakeupBarCard(report = report, onSelectTab = { selectedTab = it })
+            val bentoGrid: @Composable () -> Unit = {
+                BodyBentoGrid(
+                    report = report,
+                    onOpenFat = { activeDetailSheet = BodyDetailSheet.FAT },
+                    onOpenMuscle = { activeDetailSheet = BodyDetailSheet.MUSCLE },
+                    onOpenWater = { activeDetailSheet = BodyDetailSheet.WATER }
+                )
             }
-            val detailBlock: @Composable () -> Unit = {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(BodyTab.entries) { tab ->
-                            val active = tab == selectedTab
-                            Surface(
-                                onClick = { selectedTab = tab },
-                                shape = ExpressiveShapes.Pill,
-                                color = if (active) colors.accentPrimary else colors.surfaceContainer
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = if (active) colors.onAccentPrimary else colors.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    AnimatedContent(
-                        targetState = selectedTab,
-                        transitionSpec = { fadeIn(QoreMotion.effectsEnter()) togetherWith fadeOut(QoreMotion.effectsDefault(100)) },
-                        label = "bodyTabSwitch"
-                    ) { tab ->
-                        when (tab) {
-                            BodyTab.OVERVIEW -> OverviewTabContent(
-                                report = report,
-                                tips = tips,
-                                workoutRec = workoutRec,
-                                onEditTargetWeight = { showTargetDialog = true },
-                                onOpenWorkouts = onOpenWorkouts
-                            )
-                            BodyTab.FAT -> {
-                                val bfLow = if (report.isMale) 6.0 else 14.0
-                                val bfHigh = if (report.isMale) 32.0 else 40.0
-                                val bfHealthy = if (report.isMale) 10.0 to 18.0 else 18.0 to 25.0
-                                DetailListCard(
-                                    title = "Fat",
-                                    rows = listOf(
-                                        DetailRowData(
-                                            label = "Body fat",
-                                            helper = "${bfHealthy.first.toInt()}–${bfHealthy.second.toInt()}%",
-                                            value = "${fmt(report.bodyFatPercent, 1)}%",
-                                            rating = report.bodyFatRating,
-                                            gauge = RangeGaugeSpec(report.bodyFatPercent, bfLow, bfHigh, bfHealthy.first, bfHealthy.second)
-                                        ),
-                                        DetailRowData(
-                                            label = "Fat mass",
-                                            value = "${fmt(report.fatMassKg, 1)} kg",
-                                            rating = null
-                                        ),
-                                        DetailRowData(
-                                            label = "Under-skin fat",
-                                            value = "${fmt(report.subcutaneousFatPercent, 1)}%",
-                                            rating = report.subcutaneousFatRating
-                                        ),
-                                        DetailRowData(
-                                            label = "Deep core fat",
-                                            helper = "≤ 9",
-                                            value = fmt(report.visceralFat, 1),
-                                            rating = report.visceralFatRating,
-                                            gauge = RangeGaugeSpec(report.visceralFat, 1.0, 20.0, 1.0, 9.0)
-                                        ),
-                                        DetailRowData(
-                                            label = "BMI",
-                                            helper = "18.5–24.9",
-                                            value = fmt(report.bmi, 1),
-                                            rating = null,
-                                            gauge = RangeGaugeSpec(report.bmi, 15.0, 35.0, 18.5, 24.9)
-                                        )
-                                    )
-                                )
-                            }
-                            BodyTab.MUSCLE -> {
-                                val mLow = if (report.isMale) 58.0 else 50.0
-                                val mHigh = if (report.isMale) 88.0 else 80.0
-                                val mHealthy = if (report.isMale) 72.0 to 82.0 else 64.0 to 74.0
-                                DetailListCard(
-                                    title = "Muscle & bone",
-                                    rows = listOf(
-                                        DetailRowData(
-                                            label = "Muscle mass",
-                                            value = "${fmt(report.muscleMassKg, 1)} kg",
-                                            rating = report.muscleMassRating
-                                        ),
-                                        DetailRowData(
-                                            label = "Muscle share",
-                                            helper = "${mHealthy.first.toInt()}–${mHealthy.second.toInt()}%",
-                                            value = "${fmt(report.muscleRatePercent, 1)}%",
-                                            rating = null,
-                                            gauge = RangeGaugeSpec(report.muscleRatePercent, mLow, mHigh, mHealthy.first, mHealthy.second)
-                                        ),
-                                        DetailRowData(
-                                            label = "Active muscle",
-                                            value = "${fmt(report.skeletalMusclePercent, 1)}%",
-                                            rating = report.skeletalMuscleRating
-                                        ),
-                                        DetailRowData(
-                                            label = "Active weight",
-                                            value = "${fmt(report.skeletalMuscleMassKg, 1)} kg",
-                                            rating = null
-                                        ),
-                                        DetailRowData(
-                                            label = "Bone mass",
-                                            value = "${fmt(report.boneMassKg, 1)} kg",
-                                            rating = report.boneMassRating
-                                        ),
-                                        DetailRowData(
-                                            label = "Lean weight",
-                                            value = "${fmt(report.leanBodyMassKg, 1)} kg",
-                                            rating = null
-                                        )
-                                    )
-                                )
-                            }
-                            BodyTab.HYDRATION -> {
-                                val wHealthy = if (report.isMale) 55.0 to 65.0 else 48.0 to 58.0
-                                DetailListCard(
-                                    title = "Water & fuel",
-                                    rows = listOf(
-                                        DetailRowData(
-                                            label = "Body water",
-                                            helper = "${wHealthy.first.toInt()}–${wHealthy.second.toInt()}%",
-                                            value = "${fmt(report.bodyWaterPercent, 1)}%",
-                                            rating = report.bodyWaterRating,
-                                            gauge = RangeGaugeSpec(report.bodyWaterPercent, 38.0, 72.0, wHealthy.first, wHealthy.second)
-                                        ),
-                                        DetailRowData(
-                                            label = "Water weight",
-                                            value = "${fmt(report.waterWeightKg, 1)} kg",
-                                            rating = null
-                                        ),
-                                        DetailRowData(
-                                            label = "Protein share",
-                                            helper = "≥ 16%",
-                                            value = "${fmt(report.proteinPercent, 1)}%",
-                                            rating = report.proteinRating,
-                                            gauge = RangeGaugeSpec(report.proteinPercent, 10.0, 24.0, 16.0, 22.0)
-                                        ),
-                                        DetailRowData(
-                                            label = "Protein mass",
-                                            value = "${fmt(report.proteinMassKg, 1)} kg",
-                                            rating = null
-                                        ),
-                                        DetailRowData(
-                                            label = "Resting burn",
-                                            value = "${report.bmrKcal} kcal",
-                                            rating = report.bmrRating
-                                        ),
-                                        DetailRowData(
-                                            label = "Healthy midpoint",
-                                            value = "${fmt(report.idealBodyWeightKg, 1)} kg",
-                                            rating = null
-                                        )
-                                    )
-                                )
-                            }
-                        }
-                    }
+            val trendCard: @Composable () -> Unit = {
+                WeightTrendCard(
+                    weights = sortedWeights,
+                    currentWeightKg = report.weightKg,
+                    targetWeightKg = report.recommendedTargetWeightKg,
+                    weightControlKg = report.weightControlKg,
+                    onEditGoal = { showTargetDialog = true }
+                )
+            }
+            val splitStrip: @Composable () -> Unit = {
+                BodySplitCard(report = report)
+            }
+            val actionCards: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GoalWorkoutCard(
+                        report = report,
+                        rec = workoutRec,
+                        onOpenWorkouts = onOpenWorkouts
+                    )
+                    DailyFuelStrip(
+                        report = report,
+                        onClick = { activeDetailSheet = BodyDetailSheet.FUEL }
+                    )
                 }
             }
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (isLandscape) {
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             Column(
                                 modifier = Modifier.weight(0.95f),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                heroBlock()
-                                makeupBlock()
+                                heroCard()
+                                trendCard()
                             }
-                            Column(modifier = Modifier.weight(1.05f)) {
-                                detailBlock()
+                            Column(
+                                modifier = Modifier.weight(1.05f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                bentoGrid()
+                                splitStrip()
+                                actionCards()
                             }
                         }
                     }
                 } else {
-                    item { heroBlock() }
-                    item { makeupBlock() }
-                    item { detailBlock() }
+                    item { heroCard() }
+                    item { bentoGrid() }
+                    item { trendCard() }
+                    item { splitStrip() }
+                    item { actionCards() }
                 }
+            }
+        }
+    }
+
+    // Drill-down detail sheets (keeps main page calm while preserving every metric!)
+    if (report != null && activeDetailSheet != null) {
+        QoreModalBottomSheet(
+            onDismissRequest = { activeDetailSheet = null },
+            containerColor = colors.surfaceLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                when (activeDetailSheet) {
+                    BodyDetailSheet.FAT -> {
+                        val bfHealthy = if (report.isMale) 10.0 to 18.0 else 18.0 to 25.0
+                        val bfLow = if (report.isMale) 6.0 else 14.0
+                        val bfHigh = if (report.isMale) 32.0 else 40.0
+                        SheetHeader("Body fat", "${fmt(report.bodyFatPercent, 1)}%")
+                        SheetMetricRow("Body fat", "${bfHealthy.first.toInt()}–${bfHealthy.second.toInt()}%", "${fmt(report.bodyFatPercent, 1)}%", report.bodyFatRating, RangeGaugeSpec(report.bodyFatPercent, bfLow, bfHigh, bfHealthy.first, bfHealthy.second))
+                        SheetDivider()
+                        SheetMetricRow("Fat mass", null, "${fmt(report.fatMassKg, 1)} kg", null)
+                        SheetDivider()
+                        SheetMetricRow("Under-skin fat", null, "${fmt(report.subcutaneousFatPercent, 1)}%", report.subcutaneousFatRating)
+                        SheetDivider()
+                        SheetMetricRow("Deep core fat", "≤ 9", fmt(report.visceralFat, 1), report.visceralFatRating, RangeGaugeSpec(report.visceralFat, 1.0, 20.0, 1.0, 9.0))
+                        SheetDivider()
+                        SheetMetricRow("BMI", "18.5–24.9", fmt(report.bmi, 1), null, RangeGaugeSpec(report.bmi, 15.0, 35.0, 18.5, 24.9))
+                    }
+                    BodyDetailSheet.MUSCLE -> {
+                        val mHealthy = if (report.isMale) 72.0 to 82.0 else 64.0 to 74.0
+                        val mLow = if (report.isMale) 58.0 else 50.0
+                        val mHigh = if (report.isMale) 88.0 else 80.0
+                        SheetHeader("Muscle & bone", "${fmt(report.muscleMassKg, 1)} kg")
+                        SheetMetricRow("Muscle mass", null, "${fmt(report.muscleMassKg, 1)} kg", report.muscleMassRating)
+                        SheetDivider()
+                        SheetMetricRow("Muscle share", "${mHealthy.first.toInt()}–${mHealthy.second.toInt()}%", "${fmt(report.muscleRatePercent, 1)}%", null, RangeGaugeSpec(report.muscleRatePercent, mLow, mHigh, mHealthy.first, mHealthy.second))
+                        SheetDivider()
+                        SheetMetricRow("Active muscle", null, "${fmt(report.skeletalMusclePercent, 1)}%", report.skeletalMuscleRating)
+                        SheetDivider()
+                        SheetMetricRow("Active weight", null, "${fmt(report.skeletalMuscleMassKg, 1)} kg", null)
+                        SheetDivider()
+                        SheetMetricRow("Bone mass", null, "${fmt(report.boneMassKg, 1)} kg", report.boneMassRating)
+                        SheetDivider()
+                        SheetMetricRow("Lean weight", null, "${fmt(report.leanBodyMassKg, 1)} kg", null)
+                    }
+                    BodyDetailSheet.WATER -> {
+                        val wHealthy = if (report.isMale) 55.0 to 65.0 else 48.0 to 58.0
+                        SheetHeader("Water & protein", "${fmt(report.bodyWaterPercent, 1)}%")
+                        SheetMetricRow("Body water", "${wHealthy.first.toInt()}–${wHealthy.second.toInt()}%", "${fmt(report.bodyWaterPercent, 1)}%", report.bodyWaterRating, RangeGaugeSpec(report.bodyWaterPercent, 38.0, 72.0, wHealthy.first, wHealthy.second))
+                        SheetDivider()
+                        SheetMetricRow("Water weight", null, "${fmt(report.waterWeightKg, 1)} kg", null)
+                        SheetDivider()
+                        SheetMetricRow("Protein share", "≥ 16%", "${fmt(report.proteinPercent, 1)}%", report.proteinRating, RangeGaugeSpec(report.proteinPercent, 10.0, 24.0, 16.0, 22.0))
+                        SheetDivider()
+                        SheetMetricRow("Protein mass", null, "${fmt(report.proteinMassKg, 1)} kg", null)
+                    }
+                    BodyDetailSheet.FUEL -> {
+                        SheetHeader("Daily fuel", "${report.bmrKcal} kcal")
+                        SheetMetricRow("Resting burn", "Baseline at rest", "${report.bmrKcal} kcal", report.bmrRating)
+                        SheetDivider()
+                        SheetMetricRow("Protein", null, "${report.dailyProteinGrams} g", null)
+                        SheetDivider()
+                        SheetMetricRow("Carbs", null, "${report.dailyCarbsGrams} g", null)
+                        SheetDivider()
+                        SheetMetricRow("Fats", null, "${report.dailyFatsGrams} g", null)
+                        SheetDivider()
+                        SheetMetricRow("Body age", "Based on composition", "${report.bodyAge} y", null)
+                        SheetDivider()
+                        SheetMetricRow("Healthy midpoint", null, "${fmt(report.idealBodyWeightKg, 1)} kg", null)
+                    }
+                    null -> Unit
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -626,7 +595,7 @@ fun BodyCompositionScreen(
             ) {
                 Text("How it works", style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
                 Text(
-                    "Everything stays private on your phone. Step onto your scale barefoot for a full body scan; Qore Health combines your weight with your height, age, and gender to estimate fat, muscle, water, and daily energy needs. If you log weight by hand, we build a quick estimate from your profile instead. Numbers can vary slightly from other scale apps, so watch your weekly trend under the same morning routine.",
+                    "Everything stays private on your phone. Step onto your scale barefoot and Qore Health records automatically, combining your weight with your height, age, and gender to estimate fat, muscle, water, and daily fuel. Watch your weekly trend under the same morning routine.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )
@@ -641,8 +610,12 @@ fun BodyCompositionScreen(
     }
 }
 
+/**
+ * Harmonious hero card mirroring Home's Steps hero: soft tonal surface, single
+ * clean ring matching hero text tone (zero clashing neon), calm spacing.
+ */
 @Composable
-private fun BodyHeroSummary(
+private fun BodyHeroCard(
     report: BodyCompositionReport,
     weightDeltaKg: Double?,
     scaleBusy: Boolean,
@@ -662,7 +635,7 @@ private fun BodyHeroSummary(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -681,17 +654,22 @@ private fun BodyHeroSummary(
 
                 if (scaleBusy) {
                     OutlinedButton(onClick = onStopWeighIn, shape = ExpressiveShapes.Pill) {
-                        Text("Stop")
+                        Text("Stop", color = colors.heroCardText)
                     }
                 } else {
-                    Button(
+                    Surface(
                         onClick = onStartWeighIn,
                         shape = ExpressiveShapes.Pill,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        color = colors.heroCardText.copy(alpha = 0.14f)
                     ) {
-                        Icon(Icons.Rounded.MonitorWeight, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Weigh in", style = MaterialTheme.typography.labelLarge)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.MonitorWeight, contentDescription = null, tint = colors.heroCardText, modifier = Modifier.size(16.dp))
+                            Text("Weigh in", style = MaterialTheme.typography.labelLarge, color = colors.heroCardText)
+                        }
                     }
                 }
             }
@@ -701,13 +679,13 @@ private fun BodyHeroSummary(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = fmt(report.weightKg, 2),
                             style = MaterialTheme.typography.displayMedium.copy(
-                                fontSize = 48.sp,
-                                lineHeight = 50.sp,
+                                fontSize = 50.sp,
+                                lineHeight = 52.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = "tnum"
                             ),
@@ -717,20 +695,20 @@ private fun BodyHeroSummary(
                             text = "kg",
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.heroCardSubtle,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            modifier = Modifier.padding(bottom = 9.dp)
                         )
                     }
                     when {
                         scaleBusy && !scaleMessage.isNullOrBlank() -> Text(
                             text = scaleMessage,
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.heroCardText.copy(alpha = 0.85f),
+                            color = colors.heroCardText,
                             maxLines = 1
                         )
                         weightDeltaKg != null -> {
                             val arrow = if (weightDeltaKg > 0) "↑" else "↓"
                             Text(
-                                text = "$arrow ${fmt(abs(weightDeltaKg), 1)} kg",
+                                text = "$arrow ${fmt(abs(weightDeltaKg), 1)} kg vs last",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = colors.heroCardSubtle
                             )
@@ -738,38 +716,47 @@ private fun BodyHeroSummary(
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(modifier = Modifier.size(66.dp), contentAlignment = Alignment.Center) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawArc(
-                                color = colors.positiveGreen.copy(alpha = 0.22f),
-                                startAngle = -90f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = 6.5.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = colors.positiveGreen,
-                                startAngle = -90f,
-                                sweepAngle = 360f * (report.bodyScore / 100f),
-                                useCenter = false,
-                                style = Stroke(width = 6.5.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                        Text(
-                            text = "${report.bodyScore}",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = colors.positiveGreen
+                Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawArc(
+                            color = colors.heroCardText.copy(alpha = 0.16f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = colors.heroCardText,
+                            startAngle = -90f,
+                            sweepAngle = 360f * (report.bodyScore / 100f),
+                            useCenter = false,
+                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
                         )
                     }
-                    Text(
-                        text = report.bodyScoreLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.heroCardSubtle
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(62.dp)
+                            .clip(ScallopCookieShape(lobes = 9, depthFraction = 0.08f))
+                            .background(colors.heroCardText.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${report.bodyScore}",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = "tnum",
+                                    lineHeight = 20.sp
+                                ),
+                                color = colors.heroCardText
+                            )
+                            Text(
+                                text = report.bodyScoreLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                                color = colors.heroCardSubtle
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -777,19 +764,174 @@ private fun BodyHeroSummary(
 }
 
 /**
- * Single visual answer to "what is my weight made of?": stacked capsule split
- * showing muscle, bone, and body fat proportions side-by-side at a glance.
+ * Signature color-blocked 2-column Bento grid echoing Home's berry Heart Rate,
+ * cobalt Distance, and mint/amber tiles. Tapping any tile opens full details.
  */
 @Composable
-private fun BodyMakeupBarCard(
+private fun BodyBentoGrid(
     report: BodyCompositionReport,
-    onSelectTab: (BodyTab) -> Unit
+    onOpenFat: () -> Unit,
+    onOpenMuscle: () -> Unit,
+    onOpenWater: () -> Unit
 ) {
     val colors = QoreTheme.colors
-    val total = report.weightKg.coerceAtLeast(1.0)
-    val muscleFrac = (report.muscleMassKg / total).toFloat().coerceAtLeast(0.05f)
-    val boneFrac = (report.boneMassKg / total).toFloat().coerceAtLeast(0.03f)
-    val fatFrac = (report.fatMassKg / total).toFloat().coerceAtLeast(0.05f)
+    val bfHealthy = if (report.isMale) 10.0 to 18.0 else 18.0 to 25.0
+    val bfLow = if (report.isMale) 6.0 else 14.0
+    val bfHigh = if (report.isMale) 32.0 else 40.0
+
+    Row(
+        modifier = Modifier.fillMaxWidth().height(198.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Left tall Berry card: Body Fat
+        Surface(
+            onClick = onOpenFat,
+            shape = RoundedCornerShape(30.dp),
+            color = colors.cardTintedRose,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp).fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Body fat",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = colors.onCardRose.copy(alpha = 0.85f)
+                    )
+                    Surface(shape = ExpressiveShapes.Pill, color = colors.onCardRose.copy(alpha = 0.14f)) {
+                        Text(
+                            text = report.bodyFatRating.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.onCardRose,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "${fmt(report.bodyFatPercent, 1)}%",
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.onCardRose
+                    )
+                    Text(
+                        text = "${fmt(report.fatMassKg, 1)} kg · Core ${fmt(report.visceralFat, 1)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onCardRose.copy(alpha = 0.72f)
+                    )
+                }
+                TonalRangeBar(
+                    value = report.bodyFatPercent,
+                    min = bfLow,
+                    max = bfHigh,
+                    healthyStart = bfHealthy.first,
+                    healthyEnd = bfHealthy.second,
+                    tint = colors.onCardRose,
+                    cardBg = colors.cardTintedRose
+                )
+            }
+        }
+
+        // Right stacked Cobalt + Mint cards: Muscle & Water
+        Column(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                onClick = onOpenMuscle,
+                shape = RoundedCornerShape(26.dp),
+                color = colors.cardTintedSky,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.onCardSky.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.FitnessCenter, contentDescription = null, tint = colors.onCardSky, modifier = Modifier.size(20.dp))
+                    }
+                    Column {
+                        Text(
+                            text = "${fmt(report.muscleMassKg, 1)} kg",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+                            color = colors.onCardSky
+                        )
+                        Text(
+                            text = "Muscle · ${fmt(report.muscleRatePercent, 0)}%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = colors.onCardSky.copy(alpha = 0.78f)
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                onClick = onOpenWater,
+                shape = RoundedCornerShape(26.dp),
+                color = colors.cardTintedMint,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.onCardMint.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.WaterDrop, contentDescription = null, tint = colors.onCardMint, modifier = Modifier.size(20.dp))
+                    }
+                    Column {
+                        Text(
+                            text = "${fmt(report.bodyWaterPercent, 1)}%",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+                            color = colors.onCardMint
+                        )
+                        Text(
+                            text = "Water · ${report.bodyWaterRating.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onCardMint.copy(alpha = 0.78f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Honest weight history curve (zero fake progress bars!) with dashed target line.
+ */
+@Composable
+private fun WeightTrendCard(
+    weights: List<BodyMeasureEntry>,
+    currentWeightKg: Double,
+    targetWeightKg: Double,
+    weightControlKg: Double,
+    onEditGoal: () -> Unit
+) {
+    val colors = QoreTheme.colors
+    val points = remember(weights) { weights.takeLast(14).map { it.value } }
 
     QoreCard(containerColor = colors.card, shape = RoundedCornerShape(28.dp), contentPadding = 18.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -798,278 +940,274 @@ private fun BodyMakeupBarCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "What your weight is made of",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = "BMI ${fmt(report.bmi, 1)}",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = colors.textSecondary
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(16.dp)
-                    .clip(ExpressiveShapes.Pill),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Box(
-                    Modifier
-                        .weight(muscleFrac)
-                        .fillMaxHeight()
-                        .background(colors.positiveGreen)
-                        .clickable { onSelectTab(BodyTab.MUSCLE) }
-                )
-                Box(
-                    Modifier
-                        .weight(boneFrac)
-                        .fillMaxHeight()
-                        .background(colors.accentPrimary)
-                        .clickable { onSelectTab(BodyTab.MUSCLE) }
-                )
-                Box(
-                    Modifier
-                        .weight(fatFrac)
-                        .fillMaxHeight()
-                        .background(colors.heartAccent)
-                        .clickable { onSelectTab(BodyTab.FAT) }
-                )
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                MakeupLegendItem(
-                    label = "Muscle",
-                    value = "${fmt(report.muscleMassKg, 1)} kg",
-                    sub = "${fmt(report.muscleRatePercent, 0)}%",
-                    dotColor = colors.positiveGreen,
-                    onClick = { onSelectTab(BodyTab.MUSCLE) }
-                )
-                MakeupLegendItem(
-                    label = "Bone",
-                    value = "${fmt(report.boneMassKg, 1)} kg",
-                    sub = "${fmt(report.boneMassKg / total * 100.0, 0)}%",
-                    dotColor = colors.accentPrimary,
-                    onClick = { onSelectTab(BodyTab.MUSCLE) }
-                )
-                MakeupLegendItem(
-                    label = "Fat",
-                    value = "${fmt(report.fatMassKg, 1)} kg",
-                    sub = "${fmt(report.bodyFatPercent, 0)}%",
-                    dotColor = colors.heartAccent,
-                    onClick = { onSelectTab(BodyTab.FAT) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MakeupLegendItem(
-    label: String,
-    value: String,
-    sub: String,
-    dotColor: Color,
-    onClick: () -> Unit
-) {
-    val colors = QoreTheme.colors
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(dotColor))
-        Column {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-                color = colors.textPrimary
-            )
-            Text(
-                text = "$label · $sub",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textSecondary
-            )
-        }
-    }
-}
-
-@Composable
-private fun OverviewTabContent(
-    report: BodyCompositionReport,
-    tips: List<com.qorehealth.core.domain.usecase.BodyImprovementTip>,
-    workoutRec: BodyWorkoutRecommendation,
-    onEditTargetWeight: () -> Unit,
-    onOpenWorkouts: () -> Unit
-) {
-    val colors = QoreTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 1. Visual 2-tile snapshot: Body fat + Body water (zero prose)
-        val bfHealthy = if (report.isMale) 10.0 to 18.0 else 18.0 to 25.0
-        val wHealthy = if (report.isMale) 55.0 to 65.0 else 48.0 to 58.0
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VisualMetricTile(
-                modifier = Modifier.weight(1f),
-                label = "Body fat",
-                value = "${fmt(report.bodyFatPercent, 1)}%",
-                rangeLabel = "${bfHealthy.first.toInt()}–${bfHealthy.second.toInt()}%",
-                rating = report.bodyFatRating,
-                gauge = RangeGaugeSpec(
-                    value = report.bodyFatPercent,
-                    min = if (report.isMale) 6.0 else 14.0,
-                    max = if (report.isMale) 32.0 else 40.0,
-                    healthyStart = bfHealthy.first,
-                    healthyEnd = bfHealthy.second
-                )
-            )
-            VisualMetricTile(
-                modifier = Modifier.weight(1f),
-                label = "Body water",
-                value = "${fmt(report.bodyWaterPercent, 1)}%",
-                rangeLabel = "${wHealthy.first.toInt()}–${wHealthy.second.toInt()}%",
-                rating = report.bodyWaterRating,
-                gauge = RangeGaugeSpec(
-                    value = report.bodyWaterPercent,
-                    min = 38.0,
-                    max = 72.0,
-                    healthyStart = wHealthy.first,
-                    healthyEnd = wHealthy.second
-                )
-            )
-        }
-
-        // 2. Scannable focus chips (compact pills instead of paragraphs)
-        if (tips.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tips) { tip ->
-                    val (icon, tint, bg) = when (tip.tone) {
-                        BodyTipTone.FOCUS -> Triple(Icons.AutoMirrored.Rounded.TrendingUp, colors.heartAccent, colors.cardTintedRose)
-                        BodyTipTone.BOOST -> Triple(Icons.Rounded.AutoAwesome, colors.accentPrimary, colors.cardTintedLavender)
-                        BodyTipTone.GOOD -> Triple(Icons.Rounded.CheckCircle, colors.positiveGreen, colors.cardTintedMint)
+                Column {
+                    Text("Weight & goal", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+                    Text(
+                        text = if (abs(weightControlKg) < 0.1) "Right on target"
+                        else "${fmt(abs(weightControlKg), 1)} kg ${if (weightControlKg < 0) "to lose" else "to gain"}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.textSecondary
+                    )
+                }
+                Surface(
+                    onClick = onEditGoal,
+                    shape = ExpressiveShapes.Pill,
+                    color = colors.surfaceContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Goal ${fmt(targetWeightKg, 1)} kg",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                            color = colors.textPrimary
+                        )
+                        Icon(Icons.Rounded.Edit, contentDescription = "Edit goal", tint = colors.accentPrimary, modifier = Modifier.size(12.dp))
                     }
-                    Surface(shape = RoundedCornerShape(18.dp), color = bg) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = tip.title,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.textPrimary,
-                                maxLines = 1
-                            )
+                }
+            }
+
+            if (points.size >= 2) {
+                val dataMin = points.minOrNull() ?: currentWeightKg
+                val dataMax = points.maxOrNull() ?: currentWeightKg
+                val includeGoalLine = targetWeightKg in (dataMin - 3.0)..(dataMax + 3.0)
+                val minVal = (if (includeGoalLine) minOf(dataMin, targetWeightKg) else dataMin) - 0.35
+                val maxVal = (if (includeGoalLine) maxOf(dataMax, targetWeightKg) else dataMax) + 0.35
+                val span = (maxVal - minVal).coerceAtLeast(0.8)
+                val lineColor = colors.accentPrimary
+                val targetColor = colors.positiveGreen.copy(alpha = 0.5f)
+                val dotBg = colors.card
+
+                Canvas(modifier = Modifier.fillMaxWidth().height(72.dp)) {
+                    val padX = 10.dp.toPx()
+                    val padY = 8.dp.toPx()
+                    val plotW = (size.width - padX * 2).coerceAtLeast(1f)
+                    val plotH = (size.height - padY * 2).coerceAtLeast(1f)
+
+                    if (includeGoalLine) {
+                        val goalY = padY + (1f - ((targetWeightKg - minVal) / span).toFloat()) * plotH
+                        drawLine(
+                            color = targetColor,
+                            start = Offset(padX, goalY),
+                            end = Offset(size.width - padX, goalY),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                        )
+                    }
+
+                    val coords = points.mapIndexed { i, v ->
+                        val x = padX + (i.toFloat() / (points.size - 1)) * plotW
+                        val y = padY + (1f - ((v - minVal) / span).toFloat()) * plotH
+                        Offset(x, y)
+                    }
+                    val path = Path().apply {
+                        moveTo(coords.first().x, coords.first().y)
+                        for (i in 0 until coords.lastIndex) {
+                            val p0 = coords[i]
+                            val p1 = coords[i + 1]
+                            val cx = (p0.x + p1.x) / 2f
+                            cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                        }
+                    }
+                    drawPath(path = path, color = lineColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                    coords.forEachIndexed { idx, pt ->
+                        if (idx == coords.lastIndex) {
+                            drawCircle(color = dotBg, radius = 6.5.dp.toPx(), center = pt)
+                            drawCircle(color = lineColor, radius = 4.5.dp.toPx(), center = pt)
+                        } else {
+                            drawCircle(color = lineColor.copy(alpha = 0.55f), radius = 2.8.dp.toPx(), center = pt)
                         }
                     }
                 }
-            }
-        }
-
-        // 3. Target weight + Workout link in one crisp visual card
-        BodyTrainingLinkCard(
-            report = report,
-            recommendation = workoutRec,
-            onEditTargetWeight = onEditTargetWeight,
-            onOpenWorkouts = onOpenWorkouts
-        )
-
-        // 4. Daily fuel visual bar
-        QoreCard(containerColor = colors.card, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Daily fuel", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
-                    Text("${report.bmrKcal} kcal", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold), color = colors.textSecondary)
-                }
-                val totalG = (report.dailyProteinGrams + report.dailyCarbsGrams + report.dailyFatsGrams).coerceAtLeast(1)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(ExpressiveShapes.Pill),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Box(Modifier.weight(report.dailyProteinGrams.toFloat() / totalG).fillMaxSize().background(colors.accentPrimary))
-                    Box(Modifier.weight(report.dailyCarbsGrams.toFloat() / totalG).fillMaxSize().background(colors.cautionAmber))
-                    Box(Modifier.weight(report.dailyFatsGrams.toFloat() / totalG).fillMaxSize().background(colors.heartAccent))
-                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MacroItem("Protein", "${report.dailyProteinGrams} g", colors.accentPrimary)
-                    MacroItem("Carbs", "${report.dailyCarbsGrams} g", colors.cautionAmber)
-                    MacroItem("Fats", "${report.dailyFatsGrams} g", colors.heartAccent)
+                    Text(
+                        text = "${fmt(points.first(), 1)} kg",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        text = "${fmt(points.last(), 1)} kg now",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary
+                    )
                 }
             }
         }
     }
 }
 
+/**
+ * Single crisp stacked composition strip reusing the exact bento palette colors.
+ */
 @Composable
-private fun VisualMetricTile(
-    modifier: Modifier = Modifier,
-    label: String,
-    value: String,
-    rangeLabel: String,
-    rating: CompositionRating,
-    gauge: RangeGaugeSpec
-) {
+private fun BodySplitCard(report: BodyCompositionReport) {
     val colors = QoreTheme.colors
-    val badgeColor = when (rating) {
-        CompositionRating.EXCELLENT, CompositionRating.OPTIMAL -> colors.positiveGreen
-        CompositionRating.STANDARD -> colors.accentPrimary
-        CompositionRating.LOW -> colors.cautionAmber
-        CompositionRating.HIGH -> colors.heartAccent
-    }
-    QoreCard(modifier = modifier, containerColor = colors.card, shape = RoundedCornerShape(24.dp), contentPadding = 14.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val total = report.weightKg.coerceAtLeast(1.0)
+    val muscleFrac = (report.muscleMassKg / total).toFloat().coerceAtLeast(0.05f)
+    val boneFrac = (report.boneMassKg / total).toFloat().coerceAtLeast(0.03f)
+    val fatFrac = (report.fatMassKg / total).toFloat().coerceAtLeast(0.05f)
+
+    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, maxLines = 1)
-                Surface(shape = ExpressiveShapes.Pill, color = badgeColor.copy(alpha = 0.14f)) {
-                    Text(
-                        text = rating.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
+                Text("Split", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+                Text("BMI ${fmt(report.bmi, 1)}", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.textSecondary)
             }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
-                color = colors.textPrimary
-            )
-            RangeGaugeBar(spec = gauge, markerColor = badgeColor)
-            Text(
-                text = "Ideal $rangeLabel",
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = colors.textSecondary
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(ExpressiveShapes.Pill),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Box(Modifier.weight(muscleFrac).fillMaxHeight().background(colors.distanceAccent))
+                Box(Modifier.weight(boneFrac).fillMaxHeight().background(colors.heroCardText.copy(alpha = 0.7f)))
+                Box(Modifier.weight(fatFrac).fillMaxHeight().background(colors.heartAccent))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                SplitLegend("Muscle", "${fmt(report.muscleRatePercent, 0)}%", colors.distanceAccent)
+                SplitLegend("Bone", "${fmt(report.boneMassKg, 1)} kg", colors.heroCardText.copy(alpha = 0.7f))
+                SplitLegend("Fat", "${fmt(report.bodyFatPercent, 0)}%", colors.heartAccent)
+            }
         }
     }
 }
 
 @Composable
-private fun MacroItem(label: String, value: String, dotColor: Color) {
+private fun SplitLegend(label: String, value: String, color: Color) {
     val colors = QoreTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-        Column {
-            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = colors.textPrimary)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(
+            text = "$label $value",
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium),
+            color = colors.textSecondary
+        )
+    }
+}
+
+@Composable
+private fun GoalWorkoutCard(
+    report: BodyCompositionReport,
+    rec: BodyWorkoutRecommendation,
+    onOpenWorkouts: () -> Unit
+) {
+    val colors = QoreTheme.colors
+    Surface(
+        onClick = onOpenWorkouts,
+        shape = RoundedCornerShape(26.dp),
+        color = colors.card,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = rec.goal.label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.accentPrimary
+                )
+                Text(
+                    text = rec.recommendedRoutineName ?: "${rec.recommendedCardioMinutes}m ${rec.recommendedCardioCategory.displayName}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = "${rec.weeklyStrengthSessions} lifts · ${rec.weeklyCardioSessions} cardio / wk · ${report.dailyProteinGrams}g protein",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = colors.textSecondary
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(ScallopCookieShape(lobes = 8, depthFraction = 0.08f))
+                    .background(colors.accentPrimary),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = "Open Workouts", tint = colors.onAccentPrimary, modifier = Modifier.size(22.dp))
+            }
         }
+    }
+}
+
+@Composable
+private fun DailyFuelStrip(
+    report: BodyCompositionReport,
+    onClick: () -> Unit
+) {
+    val colors = QoreTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        color = colors.cardTintedAmber,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(colors.onCardAmber.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = colors.onCardAmber, modifier = Modifier.size(20.dp))
+                }
+                Column {
+                    Text(
+                        text = "${report.bmrKcal} kcal",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+                        color = colors.onCardAmber
+                    )
+                    Text(
+                        text = "P ${report.dailyProteinGrams}g · C ${report.dailyCarbsGrams}g · F ${report.dailyFatsGrams}g",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onCardAmber.copy(alpha = 0.78f)
+                    )
+                }
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = "Details", tint = colors.onCardAmber.copy(alpha = 0.72f))
+        }
+    }
+}
+
+@Composable
+private fun TonalRangeBar(
+    value: Double,
+    min: Double,
+    max: Double,
+    healthyStart: Double,
+    healthyEnd: Double,
+    tint: Color,
+    cardBg: Color,
+    healthyZoneColor: Color = tint
+) {
+    val span = (max - min).coerceAtLeast(1.0)
+    val startFrac = ((healthyStart - min) / span).toFloat().coerceIn(0f, 1f)
+    val endFrac = ((healthyEnd - min) / span).toFloat().coerceIn(startFrac, 1f)
+    val valueFrac = ((value - min) / span).toFloat().coerceIn(0.03f, 0.97f)
+    Canvas(modifier = Modifier.fillMaxWidth().height(12.dp)) {
+        val cy = size.height / 2f
+        val h = 5.dp.toPx()
+        drawLine(color = tint.copy(alpha = 0.18f), start = Offset(0f, cy), end = Offset(size.width, cy), strokeWidth = h, cap = StrokeCap.Round)
+        drawLine(color = healthyZoneColor.copy(alpha = 0.52f), start = Offset(size.width * startFrac, cy), end = Offset(size.width * endFrac, cy), strokeWidth = h, cap = StrokeCap.Round)
+        val mx = size.width * valueFrac
+        drawCircle(color = cardBg, radius = 6.dp.toPx(), center = Offset(mx, cy))
+        drawCircle(color = tint, radius = 4.dp.toPx(), center = Offset(mx, cy))
     }
 }
 
@@ -1081,251 +1219,82 @@ private data class RangeGaugeSpec(
     val healthyEnd: Double
 )
 
-private data class DetailRowData(
-    val label: String,
-    val helper: String? = null,
-    val value: String,
-    val rating: CompositionRating?,
-    val note: String? = null,
-    val gauge: RangeGaugeSpec? = null,
-    val actionLabel: String? = null,
-    val onClick: (() -> Unit)? = null
-)
+@Composable
+private fun SheetHeader(title: String, value: String) {
+    val colors = QoreTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+        Text(value, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"), color = colors.accentPrimary)
+    }
+}
 
 @Composable
-private fun DetailListCard(
-    title: String,
-    rows: List<DetailRowData>
+private fun SheetDivider() {
+    HorizontalDivider(color = QoreTheme.colors.surfaceHigh.copy(alpha = 0.55f), thickness = 0.75.dp)
+}
+
+@Composable
+private fun SheetMetricRow(
+    label: String,
+    rangeHint: String?,
+    value: String,
+    rating: CompositionRating?,
+    gauge: RangeGaugeSpec? = null
 ) {
     val colors = QoreTheme.colors
-    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(26.dp), contentPadding = 18.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = colors.textPrimary,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-            rows.forEachIndexed { idx, row ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .then(if (row.onClick != null) Modifier.clickable(onClick = row.onClick) else Modifier)
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(row.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.textPrimary)
-                            row.helper?.let {
-                                Text(it, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            when {
-                                row.rating != null -> {
-                                    val badgeColor = when (row.rating) {
-                                        CompositionRating.EXCELLENT, CompositionRating.OPTIMAL -> colors.positiveGreen
-                                        CompositionRating.STANDARD -> colors.accentPrimary
-                                        CompositionRating.LOW -> colors.cautionAmber
-                                        CompositionRating.HIGH -> colors.heartAccent
-                                    }
-                                    Surface(shape = ExpressiveShapes.Pill, color = badgeColor.copy(alpha = 0.14f)) {
-                                        Text(
-                                            text = row.rating.label,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = badgeColor,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-                                !row.note.isNullOrBlank() -> {
-                                    Text(row.note, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                                }
-                                !row.actionLabel.isNullOrBlank() -> {
-                                    Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedLavender) {
-                                        Text(
-                                            text = row.actionLabel,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = colors.accentPrimary,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = row.value,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = colors.textPrimary
-                            )
-                        }
-                    }
-                    row.gauge?.let { spec ->
-                        RangeGaugeBar(spec = spec, markerColor = when (row.rating) {
-                            CompositionRating.EXCELLENT, CompositionRating.OPTIMAL -> colors.positiveGreen
-                            CompositionRating.HIGH -> colors.heartAccent
-                            CompositionRating.LOW -> colors.cautionAmber
-                            else -> colors.accentPrimary
-                        })
-                    }
-                }
-                if (idx < rows.lastIndex) {
-                    HorizontalDivider(color = colors.surfaceHigh.copy(alpha = 0.55f), thickness = 0.75.dp)
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.textPrimary)
+                rangeHint?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = colors.textSecondary)
                 }
             }
-        }
-    }
-}
-
-/**
- * Clean 3-zone horizontal gauge showing low, healthy, and high ranges with a crisp
- * marker dot indicating exactly where the user currently sits.
- */
-@Composable
-private fun RangeGaugeBar(
-    spec: RangeGaugeSpec,
-    markerColor: Color
-) {
-    val colors = QoreTheme.colors
-    val span = (spec.max - spec.min).coerceAtLeast(1.0)
-    val startFrac = ((spec.healthyStart - spec.min) / span).toFloat().coerceIn(0f, 1f)
-    val endFrac = ((spec.healthyEnd - spec.min) / span).toFloat().coerceIn(startFrac, 1f)
-    val valueFrac = ((spec.value - spec.min) / span).toFloat().coerceIn(0.02f, 0.98f)
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(14.dp)
-    ) {
-        val barH = 6.dp.toPx()
-        val cy = size.height / 2f
-        val trackColor = colors.surfaceHigh
-        drawLine(
-            color = trackColor,
-            start = Offset(0f, cy),
-            end = Offset(size.width, cy),
-            strokeWidth = barH,
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = colors.positiveGreen.copy(alpha = 0.5f),
-            start = Offset(size.width * startFrac, cy),
-            end = Offset(size.width * endFrac, cy),
-            strokeWidth = barH,
-            cap = StrokeCap.Round
-        )
-        val mx = size.width * valueFrac
-        drawCircle(color = colors.card, radius = 7.dp.toPx(), center = Offset(mx, cy))
-        drawCircle(color = markerColor, radius = 5.dp.toPx(), center = Offset(mx, cy))
-    }
-}
-
-private fun fmt(v: Double, decimals: Int): String = "%.${decimals}f".format(Locale.US, v)
-
-@Composable
-private fun BodyTrainingLinkCard(
-    report: BodyCompositionReport,
-    recommendation: BodyWorkoutRecommendation,
-    onEditTargetWeight: () -> Unit,
-    onOpenWorkouts: () -> Unit
-) {
-    val colors = QoreTheme.colors
-    val (badgeBg, badgeFg) = when (recommendation.goal) {
-        BodyTrainingGoal.FAT_LOSS -> colors.cardTintedRose to colors.heartAccent
-        BodyTrainingGoal.MUSCLE_GAIN -> colors.cardTintedLavender to colors.accentPrimary
-        BodyTrainingGoal.RECOMP -> colors.cardTintedSky to colors.distanceAccent
-        BodyTrainingGoal.MAINTAIN -> colors.cardTintedMint to colors.positiveGreen
-    }
-    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = ExpressiveShapes.Pill, color = badgeBg) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rating?.let { r ->
+                    val badgeColor = when (r) {
+                        CompositionRating.EXCELLENT, CompositionRating.OPTIMAL -> colors.positiveGreen
+                        CompositionRating.STANDARD -> colors.accentPrimary
+                        CompositionRating.LOW -> colors.cautionAmber
+                        CompositionRating.HIGH -> colors.heartAccent
+                    }
+                    Surface(shape = ExpressiveShapes.Pill, color = badgeColor.copy(alpha = 0.14f)) {
                         Text(
-                            text = recommendation.goal.label,
+                            text = r.label,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = badgeFg,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-                    Text(
-                        text = if (abs(report.weightControlKg) < 0.1) "On target" else "${signed(report.weightControlKg)} kg",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-                        color = colors.textPrimary
-                    )
                 }
-                Surface(
-                    onClick = onEditTargetWeight,
-                    shape = ExpressiveShapes.Pill,
-                    color = colors.surfaceContainer
-                ) {
-                    Text(
-                        text = "Edit goal",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = colors.accentPrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = colors.textPrimary)
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "${fmt(report.weightKg, 1)}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-                    color = colors.textPrimary
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(8.dp)
-                        .clip(ExpressiveShapes.Pill)
-                        .background(colors.surfaceHigh)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(if (abs(report.weightControlKg) < 0.1) 1f else 0.35f)
-                            .fillMaxHeight()
-                            .clip(ExpressiveShapes.Pill)
-                            .background(badgeFg)
-                    )
-                }
-                Text(
-                    text = "${fmt(report.recommendedTargetWeightKg, 1)} kg",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-                    color = badgeFg
-                )
+        }
+        gauge?.let { spec ->
+            val markerColor = when (rating) {
+                CompositionRating.EXCELLENT, CompositionRating.OPTIMAL -> colors.positiveGreen
+                CompositionRating.HIGH -> colors.heartAccent
+                CompositionRating.LOW -> colors.cautionAmber
+                else -> colors.accentPrimary
             }
-
-            Button(
-                onClick = onOpenWorkouts,
-                shape = ExpressiveShapes.Pill,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.FitnessCenter, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = recommendation.recommendedRoutineName ?: "${recommendation.recommendedCardioMinutes}m ${recommendation.recommendedCardioCategory.displayName}",
-                    maxLines = 1
-                )
-                Spacer(Modifier.width(2.dp))
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
-            }
+            TonalRangeBar(
+                value = spec.value,
+                min = spec.min,
+                max = spec.max,
+                healthyStart = spec.healthyStart,
+                healthyEnd = spec.healthyEnd,
+                tint = markerColor,
+                cardBg = colors.surfaceLow,
+                healthyZoneColor = colors.positiveGreen
+            )
         }
     }
 }
@@ -1352,15 +1321,13 @@ private fun TargetWeightDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Your workout picks in the Workouts tab adjust automatically to match this goal.",
+                    text = "Workouts adjusts automatically to match this goal.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { raw ->
-                        text = raw.filter { it.isDigit() || it == '.' }
-                    },
+                    onValueChange = { raw -> text = raw.filter { it.isDigit() || it == '.' } },
                     label = { Text("Goal weight (kg)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1389,9 +1356,9 @@ private fun TargetWeightDialog(
                 previewDelta?.let { d ->
                     Text(
                         text = when {
-                            abs(d) < 0.1 -> "Matches your current weight (${fmt(currentWeightKg!!, 1)} kg)."
-                            d < 0 -> "${fmt(abs(d), 1)} kg to lose from ${fmt(currentWeightKg!!, 1)} kg."
-                            else -> "${fmt(d, 1)} kg to gain from ${fmt(currentWeightKg!!, 1)} kg."
+                            abs(d) < 0.1 -> "Matches current (${fmt(currentWeightKg!!, 1)} kg)."
+                            d < 0 -> "${fmt(abs(d), 1)} kg to lose."
+                            else -> "${fmt(d, 1)} kg to gain."
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.accentPrimary
@@ -1401,34 +1368,19 @@ private fun TargetWeightDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = {
-                    val v = parsed ?: return@TextButton
-                    onSave(v)
-                },
+                onClick = { val v = parsed ?: return@TextButton; onSave(v) },
                 enabled = parsed != null
             ) { Text("Save", color = if (parsed != null) colors.accentPrimary else colors.textSecondary) }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (savedTargetWeightKg != null) {
-                    TextButton(onClick = { onSave(null) }) {
-                        Text("Suggested", color = colors.textSecondary)
-                    }
+                    TextButton(onClick = { onSave(null) }) { Text("Suggested", color = colors.textSecondary) }
                 }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = colors.textPrimary)
-                }
+                TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textPrimary) }
             }
         }
     )
 }
-private fun signed(v: Double): String = when {
-    abs(v) < 0.05 -> "0.0"
-    v > 0 -> "+${fmt(v, 1)}"
-    else -> fmt(v, 1)
-}
-private fun controlNote(v: Double): String = when {
-    v < -0.05 -> "to lose"
-    v > 0.05 -> "to gain"
-    else -> "on track"
-}
+
+private fun fmt(v: Double, decimals: Int): String = "%.${decimals}f".format(Locale.US, v)
