@@ -172,6 +172,7 @@ fun QoreAppRoot(
     val calcIsMale by viewModel.calcIsMale.collectAsStateWithLifecycle()
     val targetWeightKg by viewModel.targetWeightKg.collectAsStateWithLifecycle()
     val trainingGoalOverride by viewModel.trainingGoalOverride.collectAsStateWithLifecycle()
+    val autoWeighInEnabled by viewModel.autoWeighInEnabled.collectAsStateWithLifecycle()
     val pendingCelebrationMedals by viewModel.pendingCelebrationMedals.collectAsStateWithLifecycle()
     val lowBatteryPrompt by viewModel.lowBatteryPrompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -623,6 +624,8 @@ fun QoreAppRoot(
                                     isMale = calcIsMale,
                                     targetWeightKg = targetWeightKg,
                                     trainingGoalOverride = trainingGoalOverride,
+                                    autoWeighInEnabled = autoWeighInEnabled,
+                                    onToggleAutoWeighIn = viewModel::setAutoWeighInEnabled,
                                     routines = routines,
                                     exercises = allExercises,
                                     equipmentPlace = equipmentPlace,

@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -17,6 +18,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelUuid
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.qorehealth.core.protocol.BluetoothSigLabels
@@ -50,6 +52,20 @@ class SmartScaleManager(
     @Volatile
     private var pendingConfigParams = ConfigParams()
     @Volatile
+    private var autoListenEnabled = false
+    @Volatile
+    private var knownScaleAddress: String? = null
+    @Volatile
+    private var profileProvider: (() -> ScaleProfile)? = null
+    @Volatile
+    private var passiveScanActive = false
+    @Volatile
+    private var passiveGattArmed = false
+    @Volatile
+    private var manualSessionActive = false
+    @Volatile
+    var onScaleConnected: ((address: String, name: String?) -> Unit)? = null
+    @Volatile
     private var opInFlight = false
     @Volatile
     private var lastLiveKg: Double? = null
@@ -61,6 +77,14 @@ class SmartScaleManager(
     private var lastImpedanceOhm: Int? = null
     private val notifyQueue = ArrayDeque<BluetoothGattCharacteristic>()
 
+    data class ScaleProfile(
+        val heightCm: Int = 170,
+        val ageYears: Int = 28,
+        val isMale: Boolean = true,
+        val initialWeightKg: Double = 70.0,
+        val targetWeightKg: Double = initialWeightKg
+    )
+
     private data class ConfigParams(
         val heightCm: Int = 170,
         val ageYears: Int = 28,
@@ -68,6 +92,10 @@ class SmartScaleManager(
         val initialWeightKg: Double = 70.0,
         val targetWeightKg: Double = initialWeightKg
     )
+
+    private val rearmPassiveRunnable = Runnable {
+        armPassiveIfReady()
+    }
 
     private val _state = MutableStateFlow(SmartScaleState())
     val state: StateFlow<SmartScaleState> = _state.asStateFlow()
@@ -110,9 +138,9 @@ class SmartScaleManager(
                 }
             }
 
-            if (_state.value.status == ScaleStatus.SCANNING) {
+            if (_state.value.status == ScaleStatus.SCANNING || (passiveScanActive && activeGatt == null)) {
                 stopScanInternal()
-                connectInternal(device, name)
+                connectInternal(device, name, autoConnect = false)
             }
         }
 
@@ -130,18 +158,57 @@ class SmartScaleManager(
             if (gatt != activeGatt) return
             Log.i(TAG, "onConnectionStateChange addr=${gatt.device.address} status=$status newState=$newState")
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                val wasPassive = passiveGattArmed && _state.value.capturedPacketCount == 0
                 closeGatt()
-                _state.update {
-                    it.copy(
-                        status = ScaleStatus.ERROR,
-                        statusMessage = "Scale disconnected (status $status). Step on it and retry."
-                    )
+                if (wasPassive) {
+                    _state.update { it.copy(status = ScaleStatus.IDLE, statusMessage = null) }
+                } else {
+                    _state.update {
+                        it.copy(
+                            status = ScaleStatus.ERROR,
+                            statusMessage = "Scale disconnected (status $status). Step on it and retry."
+                        )
+                    }
                 }
+                manualSessionActive = false
+                schedulePassiveRearm()
                 return
             }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    _state.update { it.copy(status = ScaleStatus.CONNECTED, statusMessage = "Connected. Reading services…") }
+                    val wasPassive = passiveGattArmed
+                    passiveGattArmed = false
+                    lastLiveKg = null
+                    stableRepeatCount = 0
+                    lockedWeightSaved = false
+                    lastImpedanceOhm = null
+                    configSent = false
+                    opInFlight = false
+                    profileProvider?.invoke()?.let { prof ->
+                        pendingConfigParams = ConfigParams(
+                            heightCm = prof.heightCm,
+                            ageYears = prof.ageYears,
+                            isMale = prof.isMale,
+                            initialWeightKg = prof.initialWeightKg,
+                            targetWeightKg = prof.targetWeightKg
+                        )
+                    }
+                    val devAddr = gatt.device.address
+                    val devName = if (hasConnectPermission()) runCatching { gatt.device.name }.getOrNull() else null
+                    if (!devAddr.isNullOrBlank()) {
+                        knownScaleAddress = devAddr
+                        onScaleConnected?.invoke(devAddr, devName)
+                    }
+                    Log.i(TAG, "SCALE_CONNECTED addr=$devAddr passive=$wasPassive")
+                    _state.update {
+                        it.copy(
+                            status = ScaleStatus.CONNECTED,
+                            deviceName = devName ?: it.deviceName ?: "Smart scale",
+                            deviceAddress = devAddr,
+                            capturedPacketCount = 0,
+                            statusMessage = "Connected. Reading…"
+                        )
+                    }
                     mainHandler.postDelayed({
                         if (gatt == activeGatt && hasConnectPermission()) {
                             runCatching { gatt.discoverServices() }
@@ -150,17 +217,22 @@ class SmartScaleManager(
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     val hadPackets = _state.value.capturedPacketCount > 0
+                    val wasManual = manualSessionActive
+                    manualSessionActive = false
                     closeGatt()
                     _state.update {
                         it.copy(
-                            status = ScaleStatus.DISCONNECTED,
-                            statusMessage = if (hadPackets) {
-                                "Done (${it.capturedPacketCount} frames captured)."
-                            } else {
-                                "Scale went to sleep. Step on it to wake it."
+                            status = if (hadPackets || wasManual) ScaleStatus.DISCONNECTED else ScaleStatus.IDLE,
+                            statusMessage = when {
+                                hadPackets && it.latestReading?.impedanceOhm != null ->
+                                    "%.2f kg · Scan complete".format(it.latestReading!!.weightKg)
+                                hadPackets -> "Weigh-in complete."
+                                wasManual -> "Scale went to sleep. Step on it to wake it."
+                                else -> null
                             }
                         )
                     }
+                    schedulePassiveRearm()
                 }
             }
         }
@@ -413,6 +485,69 @@ class SmartScaleManager(
         }
     }
 
+    fun configureAutoListen(
+        enabled: Boolean,
+        knownAddress: String?,
+        provider: () -> ScaleProfile
+    ) {
+        autoListenEnabled = enabled
+        if (!knownAddress.isNullOrBlank()) knownScaleAddress = knownAddress
+        profileProvider = provider
+        if (!enabled) {
+            mainHandler.removeCallbacks(rearmPassiveRunnable)
+            if (passiveScanActive) stopScanInternal()
+            if (passiveGattArmed && !manualSessionActive) {
+                closeGatt()
+                _state.update { it.copy(status = ScaleStatus.IDLE, statusMessage = null) }
+            }
+            return
+        }
+        armPassiveIfReady()
+    }
+
+    private fun schedulePassiveRearm() {
+        mainHandler.removeCallbacks(rearmPassiveRunnable)
+        if (autoListenEnabled) {
+            mainHandler.postDelayed(rearmPassiveRunnable, PASSIVE_REARM_DELAY_MS)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun armPassiveIfReady() {
+        if (!autoListenEnabled || manualSessionActive || activeGatt != null) return
+        val btAdapter = adapter ?: return
+        if (!btAdapter.isEnabled || !hasScanPermission() || !hasConnectPermission()) return
+
+        val savedAddr = knownScaleAddress
+        if (!savedAddr.isNullOrBlank()) {
+            // Hardware-whitelisted low-power reconnect for the user's known scale (works even screen-off, zero scan throttle).
+            stopScanInternal()
+            runCatching { btAdapter.getRemoteDevice(savedAddr) }.getOrNull()?.let { device ->
+                Log.i(TAG, "PASSIVE_AUTOCONNECT armed for $savedAddr")
+                connectInternal(device, null, autoConnect = true)
+            }
+            return
+        }
+
+        // First-time discovery: quiet low-power filtered scan while app is alive.
+        if (passiveScanActive) return
+        val scanner = btAdapter.bluetoothLeScanner ?: return
+        val filters = listOf(
+            ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(SmartScaleUuids.DR_TRUST_VENDOR_SERVICE)).build(),
+            ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(SmartScaleUuids.SIG_WEIGHT_SCALE_SERVICE)).build(),
+            ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(SmartScaleUuids.SIG_BODY_COMPOSITION_SERVICE)).build()
+        )
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build()
+        runCatching {
+            passiveScanActive = true
+            scanner.startScan(filters, settings, scanCallback)
+            Log.i(TAG, "PASSIVE_SCAN armed (LOW_POWER)")
+        }.onFailure { err ->
+            passiveScanActive = false
+            Log.w(TAG, "PASSIVE_SCAN failed", err)
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun startWeighIn(
         heightCm: Int = 170,
@@ -421,6 +556,8 @@ class SmartScaleManager(
         initialWeightKg: Double = 70.0,
         targetWeightKg: Double = initialWeightKg
     ) {
+        mainHandler.removeCallbacks(rearmPassiveRunnable)
+        manualSessionActive = true
         pendingConfigParams = ConfigParams(
             heightCm = heightCm,
             ageYears = ageYears,
@@ -430,13 +567,16 @@ class SmartScaleManager(
         )
         val btAdapter = adapter
         if (btAdapter == null || !btAdapter.isEnabled) {
+            manualSessionActive = false
             _state.update { it.copy(status = ScaleStatus.ERROR, statusMessage = "Turn Bluetooth on first.") }
             return
         }
         if (!hasScanPermission() || !hasConnectPermission()) {
+            manualSessionActive = false
             _state.update { it.copy(status = ScaleStatus.ERROR, statusMessage = "Allow Bluetooth permissions first.") }
             return
         }
+        stopScanInternal()
         closeGatt()
 
         // First scan actively so we capture live advertisements (some scales stream weight in ADV).
@@ -465,34 +605,40 @@ class SmartScaleManager(
     }
 
     fun stopWeighIn() {
+        manualSessionActive = false
         stopScanInternal()
         closeGatt()
         _state.update { it.copy(status = ScaleStatus.IDLE, statusMessage = null) }
+        schedulePassiveRearm()
     }
 
     @SuppressLint("MissingPermission")
-    private fun connectInternal(device: BluetoothDevice, name: String?) {
+    private fun connectInternal(device: BluetoothDevice, name: String?, autoConnect: Boolean = false) {
         if (!hasConnectPermission()) return
         closeGatt()
-        _state.update {
-            it.copy(
-                status = ScaleStatus.CONNECTING,
-                deviceName = name ?: "Smart scale",
-                deviceAddress = device.address,
-                statusMessage = "Connecting to ${name ?: device.address}…"
-            )
+        passiveGattArmed = autoConnect
+        if (!autoConnect) {
+            _state.update {
+                it.copy(
+                    status = ScaleStatus.CONNECTING,
+                    deviceName = name ?: "Smart scale",
+                    deviceAddress = device.address,
+                    statusMessage = "Connecting to ${name ?: device.address}…"
+                )
+            }
         }
-        Log.i(TAG, "connectGatt addr=${device.address} name=${name ?: "?"}")
+        Log.i(TAG, "connectGatt addr=${device.address} name=${name ?: "?"} autoConnect=$autoConnect")
         activeGatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            device.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE)
         } else {
-            device.connectGatt(context, false, gattCallback)
+            device.connectGatt(context, autoConnect, gattCallback)
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun stopScanInternal() {
         mainHandler.removeCallbacks(scanTimeoutRunnable)
+        passiveScanActive = false
         if (!hasScanPermission()) return
         runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
     }
@@ -503,6 +649,7 @@ class SmartScaleManager(
         writeChar = null
         configSent = false
         opInFlight = false
+        passiveGattArmed = false
         val old = activeGatt
         activeGatt = null
         if (old != null) {
@@ -533,6 +680,7 @@ class SmartScaleManager(
     companion object {
         private const val TAG = "QoreScale"
         private const val SCAN_DURATION_MS = 30_000L
+        private const val PASSIVE_REARM_DELAY_MS = 6_000L
         private const val STABLE_REPEAT_THRESHOLD = 4
     }
 }

@@ -67,6 +67,26 @@ class GymExtrasPrefs(context: Context) {
     )
     val trainingGoalOverride: StateFlow<BodyTrainingGoal?> = _trainingGoalOverride.asStateFlow()
 
+    private val _autoWeighInEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_WEIGH_IN, true))
+    val autoWeighInEnabled: StateFlow<Boolean> = _autoWeighInEnabled.asStateFlow()
+
+    private val _lastScaleAddress = MutableStateFlow(
+        prefs.getString(KEY_LAST_SCALE_ADDRESS, null)?.takeIf { it.isNotBlank() }
+    )
+    val lastScaleAddress: StateFlow<String?> = _lastScaleAddress.asStateFlow()
+
+    fun setAutoWeighInEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_WEIGH_IN, enabled).apply()
+        _autoWeighInEnabled.value = enabled
+    }
+
+    fun setLastScaleAddress(address: String?) {
+        val clean = address?.trim()?.takeIf { it.isNotBlank() }
+        if (clean == null) prefs.edit().remove(KEY_LAST_SCALE_ADDRESS).apply()
+        else prefs.edit().putString(KEY_LAST_SCALE_ADDRESS, clean).apply()
+        _lastScaleAddress.value = clean
+    }
+
     fun setTrainingGoalOverride(goal: BodyTrainingGoal?) {
         if (goal == null) {
             prefs.edit().remove(KEY_TRAINING_GOAL_OVERRIDE).apply()
@@ -184,5 +204,7 @@ class GymExtrasPrefs(context: Context) {
         private const val KEY_CALC_IS_MALE = "calc_is_male"
         private const val KEY_TARGET_WEIGHT_BITS = "target_weight_kg_bits"
         private const val KEY_TRAINING_GOAL_OVERRIDE = "training_goal_override"
+        private const val KEY_AUTO_WEIGH_IN = "auto_weigh_in_enabled"
+        private const val KEY_LAST_SCALE_ADDRESS = "last_scale_address"
     }
 }

@@ -105,6 +105,8 @@ fun BodyCompositionScreen(
     isMale: Boolean,
     targetWeightKg: Double? = null,
     trainingGoalOverride: BodyTrainingGoal? = null,
+    autoWeighInEnabled: Boolean = true,
+    onToggleAutoWeighIn: (Boolean) -> Unit = {},
     routines: List<RoutineDef> = emptyList(),
     exercises: List<ExerciseDef> = emptyList(),
     equipmentPlace: EquipmentPlace = EquipmentPlace.ALL,
@@ -242,7 +244,19 @@ fun BodyCompositionScreen(
                                 color = colors.textSecondary
                             )
                             Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    onClick = { onToggleAutoWeighIn(!autoWeighInEnabled) },
+                                    shape = ExpressiveShapes.Pill,
+                                    color = if (autoWeighInEnabled) colors.positiveGreen.copy(alpha = 0.16f) else colors.surfaceContainer
+                                ) {
+                                    Text(
+                                        text = if (autoWeighInEnabled) "Auto on" else "Auto off",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (autoWeighInEnabled) colors.positiveGreen else colors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                    )
+                                }
                                 if (scaleBusy) {
                                     OutlinedButton(onClick = onStopWeighIn, shape = ExpressiveShapes.Pill) {
                                         Text("Stop")
@@ -253,7 +267,7 @@ fun BodyCompositionScreen(
                                     }
                                 }
                                 OutlinedButton(onClick = { showLogDialog = true }, shape = ExpressiveShapes.Pill) {
-                                    Text("Log weight")
+                                    Text("Log")
                                 }
                             }
                         }
@@ -280,6 +294,8 @@ fun BodyCompositionScreen(
                     ageYears = ageYears,
                     heightCm = heightCm,
                     isMale = isMale,
+                    autoWeighInEnabled = autoWeighInEnabled,
+                    onToggleAutoWeighIn = onToggleAutoWeighIn,
                     onEditProfile = { showProfileDialog = true },
                     onEditTargetWeight = { showTargetDialog = true },
                     onStartWeighIn = onStartWeighIn,
@@ -651,6 +667,8 @@ private fun BodyHeroSummary(
     ageYears: Int,
     heightCm: Int,
     isMale: Boolean,
+    autoWeighInEnabled: Boolean,
+    onToggleAutoWeighIn: (Boolean) -> Unit,
     onEditProfile: () -> Unit,
     onEditTargetWeight: () -> Unit,
     onStartWeighIn: () -> Unit,
@@ -684,15 +702,29 @@ private fun BodyHeroSummary(
                     )
                 }
 
-                if (scaleBusy) {
-                    OutlinedButton(onClick = onStopWeighIn, shape = ExpressiveShapes.Pill) {
-                        Text("Stop")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        onClick = { onToggleAutoWeighIn(!autoWeighInEnabled) },
+                        shape = ExpressiveShapes.Pill,
+                        color = if (autoWeighInEnabled) colors.positiveGreen.copy(alpha = 0.16f) else colors.card.copy(alpha = 0.55f)
+                    ) {
+                        Text(
+                            text = if (autoWeighInEnabled) "Auto" else "Manual",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (autoWeighInEnabled) colors.positiveGreen else colors.heroCardSubtle,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
                     }
-                } else {
-                    Button(onClick = onStartWeighIn, shape = ExpressiveShapes.Pill) {
-                        Icon(Icons.Rounded.MonitorWeight, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Weigh in")
+                    if (scaleBusy) {
+                        OutlinedButton(onClick = onStopWeighIn, shape = ExpressiveShapes.Pill) {
+                            Text("Stop")
+                        }
+                    } else {
+                        Button(onClick = onStartWeighIn, shape = ExpressiveShapes.Pill) {
+                            Icon(Icons.Rounded.MonitorWeight, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Weigh in")
+                        }
                     }
                 }
             }

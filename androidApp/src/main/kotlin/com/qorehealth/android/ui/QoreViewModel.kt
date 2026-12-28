@@ -263,6 +263,8 @@ class QoreViewModel(
     val calcIsMale: StateFlow<Boolean> = gymExtrasPrefs.calcIsMale
     val targetWeightKg: StateFlow<Double?> = gymExtrasPrefs.targetWeightKg
     val trainingGoalOverride: StateFlow<BodyTrainingGoal?> = gymExtrasPrefs.trainingGoalOverride
+    val autoWeighInEnabled: StateFlow<Boolean> = gymExtrasPrefs.autoWeighInEnabled
+    val lastScaleAddress: StateFlow<String?> = gymExtrasPrefs.lastScaleAddress
     val liveSensorStatus: StateFlow<LiveSensorStatus> = bleTransport.liveSensorStatus
     val smartScaleState: StateFlow<SmartScaleState> = smartScaleManager.state
     private val _workoutLiveHr = MutableStateFlow(WorkoutLiveHeartRate())
@@ -510,7 +512,11 @@ class QoreViewModel(
         observeSyncedVitals()
         observeSleepSyncStatus()
         observeBatteryAlerts()
+        smartScaleManager.onScaleConnected = { address, _ ->
+            gymExtrasPrefs.setLastScaleAddress(address)
+        }
         observeSmartScaleReadings()
+        syncSmartScaleAutoListen()
         observeWorkoutHeartRateLifecycle()
         startAutoVitalsLoop()
         maybeAutoReconnectPairedDevice()
@@ -528,6 +534,7 @@ class QoreViewModel(
         }
         refreshBluetoothState()
         maybeAutoReconnectPairedDevice()
+        syncSmartScaleAutoListen()
         maybeRunScheduledAutoVitals()
     }
 
@@ -655,16 +662,41 @@ class QoreViewModel(
 
     fun startBleScan() = bleTransport.startScan()
     fun stopBleScan() = bleTransport.stopScan()
-    fun startScaleWeighIn() {
+    private fun currentScaleProfile(): SmartScaleManager.ScaleProfile {
         val latestWeight = bodyMeasures.value
             .filter { it.key == BodyMeasureKey.WEIGHT }
             .maxByOrNull { it.dateEpochMs }?.value ?: 70.0
-        smartScaleManager.startWeighIn(
+        return SmartScaleManager.ScaleProfile(
             heightCm = calcHeightCm.value,
             ageYears = calcAge.value,
             isMale = calcIsMale.value,
             initialWeightKg = latestWeight,
             targetWeightKg = targetWeightKg.value ?: latestWeight
+        )
+    }
+
+    private fun syncSmartScaleAutoListen() {
+        smartScaleManager.configureAutoListen(
+            enabled = autoWeighInEnabled.value,
+            knownAddress = lastScaleAddress.value,
+            provider = ::currentScaleProfile
+        )
+    }
+
+    fun setAutoWeighInEnabled(enabled: Boolean) {
+        gymExtrasPrefs.setAutoWeighInEnabled(enabled)
+        syncSmartScaleAutoListen()
+        showToast(if (enabled) "Auto weigh-in on" else "Auto weigh-in off", ToastTone.INFO)
+    }
+
+    fun startScaleWeighIn() {
+        val p = currentScaleProfile()
+        smartScaleManager.startWeighIn(
+            heightCm = p.heightCm,
+            ageYears = p.ageYears,
+            isMale = p.isMale,
+            initialWeightKg = p.initialWeightKg,
+            targetWeightKg = p.targetWeightKg
         )
     }
     fun stopScaleWeighIn() = smartScaleManager.stopWeighIn()
@@ -709,7 +741,9 @@ class QoreViewModel(
                         )
                     }
                     lastSavedScaleWeightEpochMs = reading.timestampEpochMs
-                    showToast("Saved ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg · Full scan", ToastTone.SUCCESS)
+                    val savedMsg = "Saved ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg · Full scan"
+                    showToast(savedMsg, ToastTone.SUCCESS)
+                    notifyScaleSaveIfBackground(savedMsg)
                     checkNewlyUnlockedAwards()
                     return@collect
                 }
@@ -727,9 +761,45 @@ class QoreViewModel(
                         note = reading.sourceProtocol
                     )
                 )
-                showToast("Weigh-in saved: ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg", ToastTone.SUCCESS)
+                val savedMsg = "Weigh-in saved: ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg"
+                showToast(savedMsg, ToastTone.SUCCESS)
+                notifyScaleSaveIfBackground(savedMsg)
                 checkNewlyUnlockedAwards()
             }
+        }
+    }
+
+    private fun notifyScaleSaveIfBackground(message: String) {
+        runCatching {
+            val info = android.app.ActivityManager.RunningAppProcessInfo()
+            android.app.ActivityManager.getMyMemoryState(info)
+            if (info.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    appContext,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) return
+            val nm = appContext.getSystemService(android.app.NotificationManager::class.java) ?: return
+            val chId = "qore_scale_saves"
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                nm.getNotificationChannel(chId) == null
+            ) {
+                nm.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        chId,
+                        "Smart scale weigh-ins",
+                        android.app.NotificationManager.IMPORTANCE_LOW
+                    )
+                )
+            }
+            val n = androidx.core.app.NotificationCompat.Builder(appContext, chId)
+                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setContentTitle("Body composition updated")
+                .setContentText(message)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(8810, n)
         }
     }
     fun refreshBluetoothState() = bleTransport.refreshBluetoothState()
