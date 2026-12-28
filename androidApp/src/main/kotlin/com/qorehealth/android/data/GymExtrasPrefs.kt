@@ -2,6 +2,7 @@ package com.qorehealth.android.data
 
 import android.content.Context
 import com.qorehealth.core.domain.model.EffortScale
+import com.qorehealth.core.domain.usecase.BodyTrainingGoal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,21 @@ class GymExtrasPrefs(context: Context) {
         }
     )
     val targetWeightKg: StateFlow<Double?> = _targetWeightKg.asStateFlow()
+
+    private val _trainingGoalOverride = MutableStateFlow(
+        prefs.getString(KEY_TRAINING_GOAL_OVERRIDE, null)
+            ?.let { raw -> runCatching { BodyTrainingGoal.valueOf(raw) }.getOrNull() }
+    )
+    val trainingGoalOverride: StateFlow<BodyTrainingGoal?> = _trainingGoalOverride.asStateFlow()
+
+    fun setTrainingGoalOverride(goal: BodyTrainingGoal?) {
+        if (goal == null) {
+            prefs.edit().remove(KEY_TRAINING_GOAL_OVERRIDE).apply()
+        } else {
+            prefs.edit().putString(KEY_TRAINING_GOAL_OVERRIDE, goal.name).apply()
+        }
+        _trainingGoalOverride.value = goal
+    }
 
     fun setTargetWeightKg(kg: Double?) {
         val valid = kg?.takeIf { it.isFinite() }?.coerceIn(25.0, 250.0)
@@ -167,5 +183,6 @@ class GymExtrasPrefs(context: Context) {
         private const val KEY_CALC_AGE = "calc_age"
         private const val KEY_CALC_IS_MALE = "calc_is_male"
         private const val KEY_TARGET_WEIGHT_BITS = "target_weight_kg_bits"
+        private const val KEY_TRAINING_GOAL_OVERRIDE = "training_goal_override"
     }
 }

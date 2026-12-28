@@ -3,6 +3,7 @@ package com.qorehealth.core.domain.usecase
 import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.MuscleGroup
+import com.qorehealth.core.domain.model.ProgramTemplate
 import com.qorehealth.core.domain.model.RoutineDef
 import com.qorehealth.core.domain.model.WorkoutCategory
 import kotlinx.serialization.Serializable
@@ -55,7 +56,9 @@ data class BodyWorkoutRecommendation(
     val suggestedMuscles: Set<MuscleGroup>,
     val weeklyCardioSessions: Int,
     val weeklyStrengthSessions: Int,
-    val dailyProteinGrams: Int
+    val dailyProteinGrams: Int,
+    val isManualGoal: Boolean = false,
+    val recommendedProgramIds: List<String> = emptyList()
 )
 
 @Serializable
@@ -525,18 +528,155 @@ object BodyCompositionMath {
     }
 
     /**
+     * Strictly verifies every exercise in a routine can be performed with the selected equipment.
+     * Unknown exercise IDs fail closed for restricted categories so gym gear never leaks into home workouts.
+     */
+    fun isRoutineDoable(
+        routine: RoutineDef,
+        exerciseMap: Map<String, ExerciseDef>,
+        equipmentPlace: EquipmentPlace
+    ): Boolean {
+        if (equipmentPlace == EquipmentPlace.ALL) return routine.exercises.isNotEmpty()
+        if (routine.exercises.isEmpty()) return false
+        return routine.exercises.all { target ->
+            exerciseMap[target.exerciseId]?.equipment in equipmentPlace.allowed
+        }
+    }
+
+    /** Strictly verifies every exercise across all days of a program fits the selected equipment. */
+    fun isProgramDoable(
+        template: ProgramTemplate,
+        exerciseMap: Map<String, ExerciseDef>,
+        equipmentPlace: EquipmentPlace
+    ): Boolean {
+        if (equipmentPlace == EquipmentPlace.ALL) return true
+        val allIds = template.days.flatMap { d -> d.exercises.map { it.exerciseId } }
+        if (allIds.isEmpty()) return false
+        return allIds.all { id ->
+            val eq = exerciseMap[id]?.equipment
+            eq != null && eq in equipmentPlace.allowed
+        }
+    }
+
+    /** Strict goal-to-program mapping so only relevant programs appear for the chosen goal. */
+    fun programFitsGoal(template: ProgramTemplate, goal: BodyTrainingGoal): Boolean = when (goal) {
+        BodyTrainingGoal.FAT_LOSS -> template.id in setOf(
+            "tpl-express-30", "tpl-bw-basics", "tpl-fullbody-3", "tpl-minimal-2", "tpl-athlete", "tpl-home-db-3"
+        )
+        BodyTrainingGoal.MUSCLE_GAIN -> template.id in setOf(
+            "tpl-ppl-6", "tpl-upper-lower-4", "tpl-strength-5x5", "tpl-phul", "tpl-bro-5", "tpl-home-db-3", "tpl-cali-ppl", "tpl-powerbuild"
+        )
+        BodyTrainingGoal.RECOMP -> template.id in setOf(
+            "tpl-upper-lower-4", "tpl-fullbody-3", "tpl-phul", "tpl-glute-lower", "tpl-home-db-3", "tpl-express-30", "tpl-bw-basics", "tpl-cali-ppl"
+        )
+        BodyTrainingGoal.MAINTAIN -> template.id in setOf(
+            "tpl-fullbody-3", "tpl-minimal-2", "tpl-upper-lower-4", "tpl-home-db-3", "tpl-express-30", "tpl-bw-basics"
+        )
+    }
+
+    /** Checks whether a saved routine matches the selected training goal. */
+    fun routineMatchesGoal(
+        routine: RoutineDef,
+        goal: BodyTrainingGoal,
+        exerciseMap: Map<String, ExerciseDef>
+    ): Boolean {
+        if (routine.exercises.isEmpty()) return false
+        val name = routine.name.lowercase()
+        val folder = routine.folder.lowercase()
+        val muscleCount = routine.exercises.mapNotNull { exerciseMap[it.exerciseId]?.primaryMuscle }.toSet().size
+        return when (goal) {
+            BodyTrainingGoal.FAT_LOSS ->
+                "full" in name || "express" in name || "circuit" in name || "bodyweight" in name ||
+                    "minimal" in name || "hiit" in name || "condition" in folder || muscleCount >= 3
+            BodyTrainingGoal.MUSCLE_GAIN ->
+                "push" in name || "pull" in name || "leg" in name || "upper" in name || "lower" in name ||
+                    "full" in name || "5×5" in name || "5x5" in name || "strength" in name ||
+                    "hyper" in name || "chest" in name || "back" in name || "arm" in name || "shoulder" in name ||
+                    "ppl" in folder || routine.exercises.size >= 3
+            BodyTrainingGoal.RECOMP ->
+                "full" in name || "upper" in name || "lower" in name || "push" in name || "pull" in name ||
+                    "bodyweight" in name || "express" in name || muscleCount >= 2
+            BodyTrainingGoal.MAINTAIN ->
+                "full" in name || "upper" in name || "lower" in name || "minimal" in name ||
+                    "bodyweight" in name || "express" in name || routine.exercises.size in 2..6
+        }
+    }
+
+    /** Returns strictly doable, goal-aligned program templates from the catalog. */
+    fun recommendPrograms(
+        goal: BodyTrainingGoal,
+        equipmentPlace: EquipmentPlace,
+        exercises: List<ExerciseDef>
+    ): List<ProgramTemplate> {
+        val exerciseMap = exercises.associateBy { it.id }
+        return GymProgramsCatalog.templates.filter { tpl ->
+            isProgramDoable(tpl, exerciseMap, equipmentPlace) && programFitsGoal(tpl, goal)
+        }
+    }
+
+    /**
+     * Resolves goal strictly (manual override wins over Body Composition auto-mode) and returns
+     * only doable, goal-aligned routines and programs with zero equipment leakage.
+     */
+    fun recommendForGoalOnly(
+        goal: BodyTrainingGoal,
+        routines: List<RoutineDef>,
+        exercises: List<ExerciseDef>,
+        equipmentPlace: EquipmentPlace,
+        todayRoutine: RoutineDef? = null
+    ): BodyWorkoutRecommendation {
+        val exerciseMap = exercises.associateBy { it.id }
+        val doableGoalRoutines = routines.filter {
+            isRoutineDoable(it, exerciseMap, equipmentPlace) && routineMatchesGoal(it, goal, exerciseMap)
+        }
+        val pickedRoutine = pickBestRoutine(doableGoalRoutines, goal, exerciseMap, todayRoutine)
+        val cardio = defaultCardioForGoal(goal, bmi = 22.0, visceralHigh = false)
+        val programIds = recommendPrograms(goal, equipmentPlace, exercises).take(3).map { it.id }
+        val muscles = defaultMusclesForGoal(goal, visceralHigh = false)
+        val headline = when (goal) {
+            BodyTrainingGoal.FAT_LOSS -> "${cardio.label} + full-body lifts"
+            BodyTrainingGoal.MUSCLE_GAIN -> "Progressive lifts + easy walks"
+            BodyTrainingGoal.RECOMP -> "Strength + steady conditioning"
+            BodyTrainingGoal.MAINTAIN -> "Balanced weekly split"
+        }
+        val summary = "${cardio.weeklyStrength} strength + ${cardio.weeklyCardio} cardio / week · ${equipmentPlace.label}"
+        return BodyWorkoutRecommendation(
+            goal = goal,
+            headline = headline,
+            summary = summary,
+            currentWeightKg = 0.0,
+            targetWeightKg = 0.0,
+            weightDeltaKg = 0.0,
+            isCustomTarget = false,
+            recommendedRoutineId = pickedRoutine?.id,
+            recommendedRoutineName = pickedRoutine?.name,
+            recommendedRoutineReason = pickedRoutine?.let { reasonForGoal(goal) },
+            recommendedCardioCategory = cardio.category,
+            recommendedCardioMinutes = cardio.minutes,
+            recommendedCardioLabel = cardio.label,
+            suggestedMuscles = muscles,
+            weeklyCardioSessions = cardio.weeklyCardio,
+            weeklyStrengthSessions = cardio.weeklyStrength,
+            dailyProteinGrams = 0,
+            isManualGoal = true,
+            recommendedProgramIds = programIds
+        )
+    }
+
+    /**
      * Connects the user's real body composition report and target weight directly
-     * to actionable workout picks without inventing fake routines.
+     * to strictly doable, goal-aligned workout picks without inventing fake routines.
      */
     fun recommendWorkout(
         report: BodyCompositionReport,
         routines: List<RoutineDef>,
         exercises: List<ExerciseDef>,
         equipmentPlace: EquipmentPlace = EquipmentPlace.ALL,
-        todayRoutine: RoutineDef? = null
+        todayRoutine: RoutineDef? = null,
+        goalOverride: BodyTrainingGoal? = null
     ): BodyWorkoutRecommendation {
         val delta = report.weightControlKg
-        val goal = when {
+        val goal = goalOverride ?: when {
             delta <= -1.0 -> BodyTrainingGoal.FAT_LOSS
             !report.isCustomTargetWeight && report.bmi >= 25.0 -> BodyTrainingGoal.FAT_LOSS
             report.bodyFatRating == CompositionRating.HIGH && delta <= 0.5 -> BodyTrainingGoal.FAT_LOSS
@@ -547,94 +687,30 @@ object BodyCompositionMath {
             else -> BodyTrainingGoal.MAINTAIN
         }
 
-        val (cardioCategory, cardioMinutes, cardioLabel, weeklyCardio, weeklyStrength) = when (goal) {
-            BodyTrainingGoal.FAT_LOSS -> {
-                if (report.bmi >= 27.0 || report.visceralFatRating == CompositionRating.HIGH) {
-                    CardioPlan(WorkoutCategory.WALK, 30, "30 min brisk walk", 3, 3)
-                } else {
-                    CardioPlan(WorkoutCategory.RUN, 25, "25 min steady run", 3, 3)
-                }
-            }
-            BodyTrainingGoal.MUSCLE_GAIN -> CardioPlan(WorkoutCategory.WALK, 15, "15 min easy walk", 2, 4)
-            BodyTrainingGoal.RECOMP -> {
-                if (report.visceralFatRating == CompositionRating.HIGH) {
-                    CardioPlan(WorkoutCategory.WALK, 25, "25 min brisk walk", 2, 3)
-                } else {
-                    CardioPlan(WorkoutCategory.HIIT, 20, "20 min sweat session", 2, 3)
-                }
-            }
-            BodyTrainingGoal.MAINTAIN -> CardioPlan(WorkoutCategory.RUN, 20, "20 min steady run", 2, 3)
-        }
-
+        val visceralHigh = report.visceralFatRating == CompositionRating.HIGH
+        val cardio = defaultCardioForGoal(goal, bmi = report.bmi, visceralHigh = visceralHigh)
         val exerciseMap = exercises.associateBy { it.id }
-        val nonEmptyRoutines = routines.filter { it.exercises.isNotEmpty() }
-        val pickedRoutine = nonEmptyRoutines.maxByOrNull { r ->
-            var score = 0.0
-            val matchedExercises = r.exercises.mapNotNull { exerciseMap[it.exerciseId] }
-            if (matchedExercises.isNotEmpty()) {
-                val allowedRatio = matchedExercises.count { it.equipment in equipmentPlace.allowed }.toDouble() / matchedExercises.size
-                score += allowedRatio * 4.0
-                val uniqueMuscles = matchedExercises.map { it.primaryMuscle }.toSet().size
-                score += when (goal) {
-                    BodyTrainingGoal.FAT_LOSS, BodyTrainingGoal.RECOMP -> uniqueMuscles * 1.1
-                    BodyTrainingGoal.MUSCLE_GAIN -> (r.exercises.size.coerceAtMost(8)) * 0.7 + uniqueMuscles * 0.4
-                    BodyTrainingGoal.MAINTAIN -> uniqueMuscles * 0.8
-                }
-            }
-            val lowerName = r.name.lowercase()
-            score += when (goal) {
-                BodyTrainingGoal.FAT_LOSS -> when {
-                    "full" in lowerName || "express" in lowerName || "circuit" in lowerName -> 3.0
-                    "lower" in lowerName || "leg" in lowerName || "push" in lowerName || "pull" in lowerName -> 1.8
-                    else -> 0.5
-                }
-                BodyTrainingGoal.MUSCLE_GAIN -> when {
-                    "push" in lowerName || "pull" in lowerName || "upper" in lowerName || "hypertrophy" in lowerName || "strength" in lowerName -> 2.8
-                    "full" in lowerName -> 1.8
-                    else -> 0.6
-                }
-                BodyTrainingGoal.RECOMP -> when {
-                    "full" in lowerName || "upper" in lowerName || "lower" in lowerName -> 2.6
-                    else -> 1.0
-                }
-                BodyTrainingGoal.MAINTAIN -> if ("full" in lowerName) 2.2 else 1.0
-            }
-            if (todayRoutine?.id == r.id) score += 2.0
-            score
-        }
 
-        val routineReason = pickedRoutine?.let {
-            when (goal) {
-                BodyTrainingGoal.FAT_LOSS -> "Full-body lifts help keep muscle as you lean out"
-                BodyTrainingGoal.MUSCLE_GAIN -> "Big compound lifts to drive strength and size"
-                BodyTrainingGoal.RECOMP -> "Balanced resistance work to tone up and trim fat"
-                BodyTrainingGoal.MAINTAIN -> "Steady strength work to keep your baseline strong"
-            }
+        // Strict filter: ONLY doable for equipmentPlace AND aligned with goal!
+        val strictRoutines = routines.filter {
+            isRoutineDoable(it, exerciseMap, equipmentPlace) && routineMatchesGoal(it, goal, exerciseMap)
         }
-
-        val suggestedMuscles = when (goal) {
-            BodyTrainingGoal.FAT_LOSS -> if (report.visceralFatRating == CompositionRating.HIGH) {
-                setOf(MuscleGroup.CORE, MuscleGroup.BACK, MuscleGroup.QUADS)
-            } else {
-                setOf(MuscleGroup.QUADS, MuscleGroup.BACK, MuscleGroup.CHEST)
-            }
-            BodyTrainingGoal.MUSCLE_GAIN -> setOf(MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS)
-            BodyTrainingGoal.RECOMP -> setOf(MuscleGroup.GLUTES, MuscleGroup.BACK, MuscleGroup.CORE)
-            BodyTrainingGoal.MAINTAIN -> setOf(MuscleGroup.QUADS, MuscleGroup.BACK, MuscleGroup.SHOULDERS)
-        }
+        val pickedRoutine = pickBestRoutine(strictRoutines, goal, exerciseMap, todayRoutine)
+        val programIds = recommendPrograms(goal, equipmentPlace, exercises).take(3).map { it.id }
+        val suggestedMuscles = defaultMusclesForGoal(goal, visceralHigh)
 
         val targetStr = "%.1f".format(java.util.Locale.US, report.recommendedTargetWeightKg)
         val headline = when (goal) {
-            BodyTrainingGoal.FAT_LOSS -> "$cardioLabel + strength"
-            BodyTrainingGoal.MUSCLE_GAIN -> "Lift heavy + short recovery walk"
-            BodyTrainingGoal.RECOMP -> "Tone up + steady conditioning"
-            BodyTrainingGoal.MAINTAIN -> "Keep your momentum going"
+            BodyTrainingGoal.FAT_LOSS -> "${cardio.label} + lifts"
+            BodyTrainingGoal.MUSCLE_GAIN -> "Progressive lifts + walks"
+            BodyTrainingGoal.RECOMP -> "Tone up + conditioning"
+            BodyTrainingGoal.MAINTAIN -> "Steady weekly balance"
         }
         val summary = when (goal) {
-            BodyTrainingGoal.FAT_LOSS -> "$weeklyStrength strength + $weeklyCardio cardio a week · aim for ${report.dailyProteinGrams} g protein toward $targetStr kg"
-            BodyTrainingGoal.MUSCLE_GAIN -> "$weeklyStrength strength + $weeklyCardio easy walks a week · ${report.dailyProteinGrams} g protein toward $targetStr kg"
-            BodyTrainingGoal.RECOMP -> "$weeklyStrength strength + $weeklyCardio cardio a week · keep protein near ${report.dailyProteinGrams} g/day"
-            BodyTrainingGoal.MAINTAIN -> "$weeklyStrength strength + $weeklyCardio cardio a week to hold steady near $targetStr kg"
+            BodyTrainingGoal.FAT_LOSS -> "${cardio.weeklyStrength} lifts + ${cardio.weeklyCardio} cardio/wk · ${report.dailyProteinGrams}g protein"
+            BodyTrainingGoal.MUSCLE_GAIN -> "${cardio.weeklyStrength} lifts + ${cardio.weeklyCardio} walks/wk · ${report.dailyProteinGrams}g protein"
+            BodyTrainingGoal.RECOMP -> "${cardio.weeklyStrength} lifts + ${cardio.weeklyCardio} cardio/wk · ${report.dailyProteinGrams}g protein"
+            BodyTrainingGoal.MAINTAIN -> "${cardio.weeklyStrength} lifts + ${cardio.weeklyCardio} cardio/wk · hold ~$targetStr kg"
         }
 
         return BodyWorkoutRecommendation(
@@ -647,15 +723,77 @@ object BodyCompositionMath {
             isCustomTarget = report.isCustomTargetWeight,
             recommendedRoutineId = pickedRoutine?.id,
             recommendedRoutineName = pickedRoutine?.name,
-            recommendedRoutineReason = routineReason,
-            recommendedCardioCategory = cardioCategory,
-            recommendedCardioMinutes = cardioMinutes,
-            recommendedCardioLabel = cardioLabel,
+            recommendedRoutineReason = pickedRoutine?.let { reasonForGoal(goal) },
+            recommendedCardioCategory = cardio.category,
+            recommendedCardioMinutes = cardio.minutes,
+            recommendedCardioLabel = cardio.label,
             suggestedMuscles = suggestedMuscles,
-            weeklyCardioSessions = weeklyCardio,
-            weeklyStrengthSessions = weeklyStrength,
-            dailyProteinGrams = report.dailyProteinGrams
+            weeklyCardioSessions = cardio.weeklyCardio,
+            weeklyStrengthSessions = cardio.weeklyStrength,
+            dailyProteinGrams = report.dailyProteinGrams,
+            isManualGoal = goalOverride != null,
+            recommendedProgramIds = programIds
         )
+    }
+
+    private fun defaultCardioForGoal(goal: BodyTrainingGoal, bmi: Double, visceralHigh: Boolean): CardioPlan =
+        when (goal) {
+            BodyTrainingGoal.FAT_LOSS -> if (bmi >= 27.0 || visceralHigh) {
+                CardioPlan(WorkoutCategory.WALK, 30, "30 min walk", 3, 3)
+            } else {
+                CardioPlan(WorkoutCategory.RUN, 25, "25 min run", 3, 3)
+            }
+            BodyTrainingGoal.MUSCLE_GAIN -> CardioPlan(WorkoutCategory.WALK, 15, "15 min walk", 2, 4)
+            BodyTrainingGoal.RECOMP -> if (visceralHigh) {
+                CardioPlan(WorkoutCategory.WALK, 25, "25 min walk", 2, 3)
+            } else {
+                CardioPlan(WorkoutCategory.HIIT, 20, "20 min HIIT", 2, 3)
+            }
+            BodyTrainingGoal.MAINTAIN -> CardioPlan(WorkoutCategory.RUN, 20, "20 min run", 2, 3)
+        }
+
+    private fun defaultMusclesForGoal(goal: BodyTrainingGoal, visceralHigh: Boolean): Set<MuscleGroup> =
+        when (goal) {
+            BodyTrainingGoal.FAT_LOSS -> if (visceralHigh) {
+                setOf(MuscleGroup.CORE, MuscleGroup.BACK, MuscleGroup.QUADS)
+            } else {
+                setOf(MuscleGroup.QUADS, MuscleGroup.BACK, MuscleGroup.CHEST)
+            }
+            BodyTrainingGoal.MUSCLE_GAIN -> setOf(MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS)
+            BodyTrainingGoal.RECOMP -> setOf(MuscleGroup.GLUTES, MuscleGroup.BACK, MuscleGroup.CORE)
+            BodyTrainingGoal.MAINTAIN -> setOf(MuscleGroup.QUADS, MuscleGroup.BACK, MuscleGroup.SHOULDERS)
+        }
+
+    private fun reasonForGoal(goal: BodyTrainingGoal): String = when (goal) {
+        BodyTrainingGoal.FAT_LOSS -> "Full-body lifts protect muscle while leaning out"
+        BodyTrainingGoal.MUSCLE_GAIN -> "Compound lifts for strength and size"
+        BodyTrainingGoal.RECOMP -> "Balanced lifting to tone up"
+        BodyTrainingGoal.MAINTAIN -> "Steady strength work to stay sharp"
+    }
+
+    private fun pickBestRoutine(
+        candidates: List<RoutineDef>,
+        goal: BodyTrainingGoal,
+        exerciseMap: Map<String, ExerciseDef>,
+        todayRoutine: RoutineDef?
+    ): RoutineDef? = candidates.maxByOrNull { r ->
+        var score = 0.0
+        val matched = r.exercises.mapNotNull { exerciseMap[it.exerciseId] }
+        val uniqueMuscles = matched.map { it.primaryMuscle }.toSet().size
+        score += when (goal) {
+            BodyTrainingGoal.FAT_LOSS, BodyTrainingGoal.RECOMP -> uniqueMuscles * 1.2
+            BodyTrainingGoal.MUSCLE_GAIN -> (r.exercises.size.coerceAtMost(8)) * 0.7 + uniqueMuscles * 0.4
+            BodyTrainingGoal.MAINTAIN -> uniqueMuscles * 0.9
+        }
+        val lower = r.name.lowercase()
+        score += when (goal) {
+            BodyTrainingGoal.FAT_LOSS -> if ("full" in lower || "express" in lower || "bodyweight" in lower) 3.0 else 0.5
+            BodyTrainingGoal.MUSCLE_GAIN -> if ("push" in lower || "pull" in lower || "upper" in lower || "strength" in lower) 2.5 else 1.0
+            BodyTrainingGoal.RECOMP -> if ("full" in lower || "upper" in lower || "lower" in lower) 2.5 else 1.0
+            BodyTrainingGoal.MAINTAIN -> if ("full" in lower || "minimal" in lower) 2.5 else 1.0
+        }
+        if (todayRoutine?.id == r.id) score += 2.0
+        score
     }
 
     private data class CardioPlan(

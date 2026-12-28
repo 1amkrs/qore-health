@@ -68,6 +68,8 @@ object GymCatalog {
         ExerciseDef("ex-leg-ext", "Leg Extension", MuscleGroup.QUADS, emptyList(), EquipmentType.MACHINE, "Pause briefly at the top and lower with controlled tension."),
         ExerciseDef("ex-bulgarian-split", "Bulgarian Split Squat", MuscleGroup.QUADS, listOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS), EquipmentType.DUMBBELL, "Control the knee smoothly downward and push hard through front heel."),
         ExerciseDef("ex-walking-lunge", "Walking Lunge", MuscleGroup.QUADS, listOf(MuscleGroup.GLUTES), EquipmentType.DUMBBELL, "Take crisp, stable strides keeping torso upright."),
+        ExerciseDef("fdb-bodyweight-squat", "Bodyweight Squat", MuscleGroup.QUADS, listOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS), EquipmentType.BODYWEIGHT, "Stand with feet shoulder width apart, sit back cleanly, keep chest proud and knees tracking out."),
+        ExerciseDef("fdb-bodyweight-walking-lunge", "Bodyweight Walking Lunge", MuscleGroup.QUADS, listOf(MuscleGroup.CALVES, MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS), EquipmentType.BODYWEIGHT, "Step forward with upright posture, lower rear knee gently, drive up through lead heel."),
 
         // Hamstrings
         ExerciseDef("ex-rdl", "Romanian Deadlift", MuscleGroup.HAMSTRINGS, listOf(MuscleGroup.GLUTES, MuscleGroup.BACK), EquipmentType.BARBELL, "Push hips straight back while sliding bar smoothly down thighs."),

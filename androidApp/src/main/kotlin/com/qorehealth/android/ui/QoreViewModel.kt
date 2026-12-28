@@ -72,6 +72,7 @@ import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutGoal
 import com.qorehealth.core.domain.model.WorkoutSession
+import com.qorehealth.core.domain.usecase.BodyTrainingGoal
 import com.qorehealth.core.domain.usecase.GymMath
 import kotlinx.datetime.DayOfWeek
 import com.qorehealth.core.domain.repository.AppPreferencesRepository
@@ -261,6 +262,7 @@ class QoreViewModel(
     val calcAge: StateFlow<Int> = gymExtrasPrefs.calcAge
     val calcIsMale: StateFlow<Boolean> = gymExtrasPrefs.calcIsMale
     val targetWeightKg: StateFlow<Double?> = gymExtrasPrefs.targetWeightKg
+    val trainingGoalOverride: StateFlow<BodyTrainingGoal?> = gymExtrasPrefs.trainingGoalOverride
     val liveSensorStatus: StateFlow<LiveSensorStatus> = bleTransport.liveSensorStatus
     val smartScaleState: StateFlow<SmartScaleState> = smartScaleManager.state
     private val _workoutLiveHr = MutableStateFlow(WorkoutLiveHeartRate())
@@ -1649,6 +1651,10 @@ class QoreViewModel(
             val place = prefsRepo.equipmentPlace.first()
             val allowed = if (place == EquipmentPlace.ALL) null else place.allowed
             val picked = GymMath.buildMuscleFocusExercises(muscles, catalog, allowedEquipment = allowed)
+            if (picked.isEmpty()) {
+                showToast("No ${place.label} exercises found for those muscles", ToastTone.INFO)
+                return@launch
+            }
             val title = muscles.take(2).joinToString(" & ") { it.displayName }.ifBlank { "Strength session" }
             liveGymController.startFromExercises(title = title, exercises = picked, history = history)
         }
@@ -1788,6 +1794,12 @@ class QoreViewModel(
             "Using suggested target weight"
         }
         showToast(msg, ToastTone.SUCCESS)
+    }
+
+    fun setTrainingGoalOverride(goal: BodyTrainingGoal?) {
+        gymExtrasPrefs.setTrainingGoalOverride(goal)
+        val label = goal?.label ?: "Auto (from body)"
+        showToast("Training goal: $label", ToastTone.INFO)
     }
 
     fun importProgramTemplate(template: ProgramTemplate) {

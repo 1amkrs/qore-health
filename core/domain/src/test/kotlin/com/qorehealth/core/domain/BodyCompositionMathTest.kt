@@ -1,5 +1,6 @@
 package com.qorehealth.core.domain
 
+import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.EquipmentType
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.MuscleGroup
@@ -9,6 +10,7 @@ import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.usecase.BodyCompositionInput
 import com.qorehealth.core.domain.usecase.BodyCompositionMath
 import com.qorehealth.core.domain.usecase.BodyTrainingGoal
+import com.qorehealth.core.domain.usecase.GymMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -142,5 +144,57 @@ class BodyCompositionMathTest {
         assertEquals(BodyTrainingGoal.MAINTAIN, emptyRoutineRec.goal)
         assertNull(emptyRoutineRec.recommendedRoutineId)
         assertTrue(emptyRoutineRec.suggestedMuscles.isNotEmpty())
+    }
+
+    @Test
+    fun strictlyFiltersEquipmentAndManualGoalOverride() {
+        val bwSquat = ExerciseDef("fdb-bodyweight-squat", "Bodyweight Squat", MuscleGroup.QUADS, equipment = EquipmentType.BODYWEIGHT)
+        val bwLunge = ExerciseDef("fdb-bodyweight-walking-lunge", "Bodyweight Walking Lunge", MuscleGroup.QUADS, equipment = EquipmentType.BODYWEIGHT)
+        val pushup = ExerciseDef("ex-pushup", "Push-up", MuscleGroup.CHEST, equipment = EquipmentType.BODYWEIGHT)
+        val pullup = ExerciseDef("ex-pullup", "Pull-up", MuscleGroup.BACK, equipment = EquipmentType.BODYWEIGHT)
+        val dip = ExerciseDef("ex-chest-dip", "Chest Dip", MuscleGroup.CHEST, equipment = EquipmentType.BODYWEIGHT)
+        val deadBug = ExerciseDef("ex-dead-bug", "Dead Bug", MuscleGroup.CORE, equipment = EquipmentType.BODYWEIGHT)
+        val plank = ExerciseDef("ex-plank", "Plank", MuscleGroup.CORE, equipment = EquipmentType.BODYWEIGHT)
+        val gluteHam = ExerciseDef("ex-glute-ham", "Nordic Curl", MuscleGroup.HAMSTRINGS, equipment = EquipmentType.BODYWEIGHT)
+        val hangingKnee = ExerciseDef("ex-hanging-knee", "Hanging Knee Raise", MuscleGroup.CORE, equipment = EquipmentType.BODYWEIGHT)
+        val benchBb = ExerciseDef("ex-bench-barbell", "Barbell Bench Press", MuscleGroup.CHEST, equipment = EquipmentType.BARBELL)
+        val dbRow = ExerciseDef("ex-db-row", "DB Row", MuscleGroup.BACK, equipment = EquipmentType.DUMBBELL)
+        val exercises = listOf(bwSquat, bwLunge, pushup, pullup, dip, deadBug, plank, gluteHam, hangingKnee, benchBb, dbRow)
+
+        val gymRoutine = RoutineDef("r-gym", "Full Body Gym", exercises = listOf(RoutineExerciseTarget("ex-bench-barbell"), RoutineExerciseTarget("ex-db-row")))
+        val bwRoutine = RoutineDef("r-bw", "Bodyweight Full", exercises = listOf(RoutineExerciseTarget("ex-pushup"), RoutineExerciseTarget("fdb-bodyweight-squat"), RoutineExerciseTarget("ex-plank")))
+
+        val report = BodyCompositionMath.calculate(
+            BodyCompositionInput(weightKg = 68.0, heightCm = 175.0, ageYears = 25, isMale = true, knownBodyFatPercent = 15.0)
+        )!!
+        // Manual override to FAT_LOSS + BODYWEIGHT must NEVER pick gymRoutine
+        val recBw = BodyCompositionMath.recommendWorkout(
+            report = report,
+            routines = listOf(gymRoutine),
+            exercises = exercises,
+            equipmentPlace = EquipmentPlace.BODYWEIGHT,
+            goalOverride = BodyTrainingGoal.FAT_LOSS
+        )
+        assertEquals(BodyTrainingGoal.FAT_LOSS, recBw.goal)
+        assertTrue(recBw.isManualGoal)
+        assertNull(recBw.recommendedRoutineId)
+        assertTrue(recBw.recommendedProgramIds.all { it in setOf("tpl-bw-basics") })
+
+        val recWithBw = BodyCompositionMath.recommendWorkout(
+            report = report,
+            routines = listOf(gymRoutine, bwRoutine),
+            exercises = exercises,
+            equipmentPlace = EquipmentPlace.BODYWEIGHT,
+            goalOverride = BodyTrainingGoal.FAT_LOSS
+        )
+        assertEquals("r-bw", recWithBw.recommendedRoutineId)
+
+        // Focus generator must NEVER silently fall back to barbell when BODYWEIGHT lacks a muscle
+        val strictFocus = GymMath.buildMuscleFocusExercises(
+            selectedMuscles = setOf(MuscleGroup.FOREARMS),
+            catalog = listOf(benchBb, dbRow),
+            allowedEquipment = EquipmentPlace.BODYWEIGHT.allowed
+        )
+        assertTrue(strictFocus.isEmpty())
     }
 }

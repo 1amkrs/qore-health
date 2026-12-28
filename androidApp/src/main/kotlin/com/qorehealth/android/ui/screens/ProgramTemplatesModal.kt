@@ -62,9 +62,12 @@ import com.qorehealth.android.ui.components.exerciseEquipmentIcon
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreExtendedColors
 import com.qorehealth.android.ui.theme.QoreTheme
+import com.qorehealth.core.domain.model.EquipmentPlace
 import com.qorehealth.core.domain.model.ExerciseDef
 import com.qorehealth.core.domain.model.MuscleGroup
 import com.qorehealth.core.domain.model.ProgramTemplate
+import com.qorehealth.core.domain.usecase.BodyCompositionMath
+import com.qorehealth.core.domain.usecase.BodyTrainingGoal
 import com.qorehealth.core.domain.usecase.GymProgramsCatalog
 
 private enum class ProgramFilter(val label: String) {
@@ -143,11 +146,22 @@ private fun prettyExerciseFallback(id: String): String =
 @Composable
 fun ProgramTemplatesModal(
     exercises: List<ExerciseDef> = emptyList(),
+    initialPlaceFilter: EquipmentPlace = EquipmentPlace.ALL,
+    activeGoal: BodyTrainingGoal? = null,
     onImport: (ProgramTemplate) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = QoreTheme.colors
-    var selectedFilter by remember { mutableStateOf(ProgramFilter.ALL) }
+    var selectedFilter by remember(initialPlaceFilter) {
+        mutableStateOf(
+            when (initialPlaceFilter) {
+                EquipmentPlace.COMMERCIAL_GYM -> ProgramFilter.GYM
+                EquipmentPlace.HOME_DUMBBELLS -> ProgramFilter.HOME
+                EquipmentPlace.BODYWEIGHT -> ProgramFilter.BODYWEIGHT
+                EquipmentPlace.ALL -> ProgramFilter.ALL
+            }
+        )
+    }
     var previewTemplate by remember { mutableStateOf<ProgramTemplate?>(null) }
     val exerciseMap = remember(exercises) { exercises.associateBy { it.id } }
 
@@ -165,6 +179,8 @@ fun ProgramTemplatesModal(
             if (activeTpl == null) {
                 ProgramGridContent(
                     selectedFilter = selectedFilter,
+                    exerciseMap = exerciseMap,
+                    activeGoal = activeGoal,
                     onSelectFilter = { selectedFilter = it },
                     onPreview = { previewTemplate = it },
                     onQuickAdd = onImport
@@ -184,13 +200,25 @@ fun ProgramTemplatesModal(
 @Composable
 private fun ProgramGridContent(
     selectedFilter: ProgramFilter,
+    exerciseMap: Map<String, ExerciseDef>,
+    activeGoal: BodyTrainingGoal?,
     onSelectFilter: (ProgramFilter) -> Unit,
     onPreview: (ProgramTemplate) -> Unit,
     onQuickAdd: (ProgramTemplate) -> Unit
 ) {
     val colors = QoreTheme.colors
-    val filtered = remember(selectedFilter) {
-        GymProgramsCatalog.templates.filter { matchesFilter(it, selectedFilter) }
+    val filtered = remember(selectedFilter, exerciseMap, activeGoal) {
+        val placeMatches = GymProgramsCatalog.templates.filter { tpl ->
+            when (selectedFilter) {
+                ProgramFilter.HOME -> BodyCompositionMath.isProgramDoable(tpl, exerciseMap, EquipmentPlace.HOME_DUMBBELLS)
+                ProgramFilter.BODYWEIGHT -> BodyCompositionMath.isProgramDoable(tpl, exerciseMap, EquipmentPlace.BODYWEIGHT)
+                else -> matchesFilter(tpl, selectedFilter)
+            }
+        }
+        val goalMatches = if (activeGoal == null) placeMatches else placeMatches.filter {
+            BodyCompositionMath.programFitsGoal(it, activeGoal)
+        }
+        goalMatches.ifEmpty { placeMatches }
     }
 
     Column(

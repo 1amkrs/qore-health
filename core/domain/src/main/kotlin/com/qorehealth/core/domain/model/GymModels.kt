@@ -36,11 +36,11 @@ enum class EquipmentPlace(
     ),
     HOME_DUMBBELLS(
         "Home DB",
-        setOf(EquipmentType.DUMBBELL, EquipmentType.BODYWEIGHT, EquipmentType.BAND, EquipmentType.KETTLEBELL)
+        setOf(EquipmentType.DUMBBELL, EquipmentType.BODYWEIGHT)
     ),
     BODYWEIGHT(
         "Bodyweight",
-        setOf(EquipmentType.BODYWEIGHT, EquipmentType.BAND)
+        setOf(EquipmentType.BODYWEIGHT)
     )
 }
 

@@ -373,11 +373,15 @@ fun ToolModalHost(
     onImportSessions: (List<GymSessionRecord>) -> Unit,
     onImportGpxRoute: (String, List<RoutePoint>) -> Unit,
     onShowToast: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    equipmentPlace: com.qorehealth.core.domain.model.EquipmentPlace = com.qorehealth.core.domain.model.EquipmentPlace.ALL,
+    activeGoal: com.qorehealth.core.domain.usecase.BodyTrainingGoal? = null
 ) {
     when (activeTool) {
         WorkoutToolDest.PROGRAMS -> ProgramTemplatesModal(
             exercises = exercises,
+            initialPlaceFilter = equipmentPlace,
+            activeGoal = activeGoal,
             onImport = { tpl ->
                 onImportProgram(tpl)
                 onDismiss()

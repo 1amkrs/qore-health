@@ -171,6 +171,7 @@ fun QoreAppRoot(
     val calcAge by viewModel.calcAge.collectAsStateWithLifecycle()
     val calcIsMale by viewModel.calcIsMale.collectAsStateWithLifecycle()
     val targetWeightKg by viewModel.targetWeightKg.collectAsStateWithLifecycle()
+    val trainingGoalOverride by viewModel.trainingGoalOverride.collectAsStateWithLifecycle()
     val pendingCelebrationMedals by viewModel.pendingCelebrationMedals.collectAsStateWithLifecycle()
     val lowBatteryPrompt by viewModel.lowBatteryPrompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -428,6 +429,8 @@ fun QoreAppRoot(
                                     calcAge = calcAge,
                                     calcIsMale = calcIsMale,
                                     targetWeightKg = targetWeightKg,
+                                    trainingGoalOverride = trainingGoalOverride,
+                                    onSetTrainingGoalOverride = viewModel::setTrainingGoalOverride,
                                     onOpenBodyComposition = {
                                         navController.navigate(ROUTE_BODY_COMPOSITION) { launchSingleTop = true }
                                     },
@@ -619,6 +622,7 @@ fun QoreAppRoot(
                                     heightCm = calcHeightCm,
                                     isMale = calcIsMale,
                                     targetWeightKg = targetWeightKg,
+                                    trainingGoalOverride = trainingGoalOverride,
                                     routines = routines,
                                     exercises = allExercises,
                                     equipmentPlace = equipmentPlace,

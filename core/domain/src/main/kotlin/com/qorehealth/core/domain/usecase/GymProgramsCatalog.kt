@@ -95,7 +95,7 @@ object GymProgramsCatalog {
             level = "Beginner",
             equipmentLabel = "Bodyweight",
             days = listOf(
-                ProgramDayPlan("Bodyweight Full", listOf(e("ex-pushup", 4, 12, 75), e("ex-pullup", 3, 6, 120), e("ex-bulgarian-split", 3, 12, 75), e("ex-chest-dip", 3, 8, 90), e("ex-dead-bug", 3, 12, 45), e("ex-plank", 3, 60, 60)))
+                ProgramDayPlan("Bodyweight Full", listOf(e("ex-pushup", 4, 12, 75), e("ex-pullup", 3, 6, 120), e("fdb-bodyweight-squat", 4, 15, 75), e("ex-chest-dip", 3, 8, 90), e("ex-dead-bug", 3, 12, 45), e("ex-plank", 3, 60, 60)))
             )
         ),
         ProgramTemplate(
@@ -108,7 +108,7 @@ object GymProgramsCatalog {
             days = listOf(
                 ProgramDayPlan("Cali Push", listOf(e("ex-chest-dip", 4, 10, 120), e("ex-pushup", 4, 15, 75), e("ex-plank", 3, 60, 60))),
                 ProgramDayPlan("Cali Pull", listOf(e("ex-pullup", 4, 8, 120), e("ex-hanging-knee", 3, 12, 60), e("ex-dead-bug", 3, 15, 45))),
-                ProgramDayPlan("Cali Legs", listOf(e("ex-bulgarian-split", 4, 12, 90), e("ex-walking-lunge", 3, 14, 75), e("ex-glute-ham", 3, 6, 120)))
+                ProgramDayPlan("Cali Legs", listOf(e("fdb-bodyweight-squat", 4, 15, 75), e("fdb-bodyweight-walking-lunge", 3, 14, 75), e("ex-glute-ham", 3, 6, 120)))
             )
         ),
         ProgramTemplate(
@@ -174,7 +174,7 @@ object GymProgramsCatalog {
             equipmentLabel = "Home DB",
             days = listOf(
                 ProgramDayPlan("Express A", listOf(e("ex-goblet-squat", 3, 12, 60), e("ex-pushup", 3, 12, 45), e("ex-db-row", 3, 12, 60), e("ex-plank", 2, 45, 45))),
-                ProgramDayPlan("Express B", listOf(e("ex-kb-swing", 3, 15, 60), e("ex-bench-dumbbell", 3, 10, 60), e("ex-ohp-db", 3, 10, 60), e("ex-dead-bug", 2, 12, 45)))
+                ProgramDayPlan("Express B", listOf(e("ex-db-rdl", 3, 12, 60), e("ex-bench-dumbbell", 3, 10, 60), e("ex-ohp-db", 3, 10, 60), e("ex-dead-bug", 2, 12, 45)))
             )
         ),
         ProgramTemplate(

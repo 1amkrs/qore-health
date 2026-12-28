@@ -349,7 +349,7 @@ object GymMath {
     ): List<ExerciseDef> {
         if (selectedMuscles.isEmpty()) return emptyList()
         val eligible = if (allowedEquipment == null) catalog else catalog.filter { it.equipment in allowedEquipment }
-        val pool = if (eligible.isNotEmpty()) eligible else catalog
+        if (eligible.isEmpty()) return emptyList()
         val picked = mutableListOf<ExerciseDef>()
         val muscles = selectedMuscles.toList()
         var round = 0
@@ -357,7 +357,7 @@ object GymMath {
             var addedThisRound = false
             for (muscle in muscles) {
                 if (picked.size >= maxExercises) break
-                val next = pool.firstOrNull { it.primaryMuscle == muscle && it !in picked }
+                val next = eligible.firstOrNull { it.primaryMuscle == muscle && it !in picked }
                 if (next != null) {
                     picked.add(next)
                     addedThisRound = true

@@ -153,6 +153,7 @@ import com.qorehealth.core.domain.usecase.BodyCompositionMath
 import com.qorehealth.core.domain.usecase.BodyTrainingGoal
 import com.qorehealth.core.domain.usecase.BodyWorkoutRecommendation
 import com.qorehealth.core.domain.usecase.GymMath
+import com.qorehealth.core.domain.usecase.GymProgramsCatalog
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.Instant
@@ -224,6 +225,8 @@ fun WorkoutsScreen(
     calcAge: Int = 26,
     calcIsMale: Boolean = true,
     targetWeightKg: Double? = null,
+    trainingGoalOverride: BodyTrainingGoal? = null,
+    onSetTrainingGoalOverride: (BodyTrainingGoal?) -> Unit = {},
     onOpenBodyComposition: () -> Unit = {},
     onSaveCalcProfile: (heightCm: Int, age: Int, isMale: Boolean) -> Unit = { _, _, _ -> },
     onImportProgram: (ProgramTemplate) -> Unit = {},
@@ -287,6 +290,7 @@ fun WorkoutsScreen(
         GymMath.computeMuscleSetLoadLast7Days(gymSessions, todayDate)
     }
     val planMap = remember(weeklyPlan) { weeklyPlan.associateBy { it.dayOfWeek } }
+    val exerciseMap = remember(exercises) { exercises.associateBy { it.id } }
     val todayRoutine = remember(scheduleMode, planMap, todayDate, routines, gymSessions) {
         if (scheduleMode == TrainingScheduleMode.ROTATION) {
             GymMath.resolveNextRotationRoutine(routines, gymSessions)
@@ -301,6 +305,7 @@ fun WorkoutsScreen(
         calcAge,
         calcIsMale,
         targetWeightKg,
+        trainingGoalOverride,
         routines,
         exercises,
         equipmentPlace,
@@ -308,29 +313,62 @@ fun WorkoutsScreen(
     ) {
         val latestWeightEntry = bodyMeasures
             .filter { it.key == BodyMeasureKey.WEIGHT }
-            .maxByOrNull { it.dateEpochMs } ?: return@remember null
-        val imp = BodyCompositionMath.parseImpedanceFromNote(latestWeightEntry.note)
-        val latestBf = bodyMeasures
-            .filter { it.key == BodyMeasureKey.BODY_FAT }
-            .maxByOrNull { it.dateEpochMs }?.value
-        val report = BodyCompositionMath.calculate(
-            BodyCompositionInput(
-                weightKg = latestWeightEntry.value,
-                heightCm = calcHeightCm.toDouble(),
-                ageYears = calcAge,
-                isMale = calcIsMale,
-                impedanceOhm = imp,
-                knownBodyFatPercent = if (imp == null) latestBf else null,
-                targetWeightKg = targetWeightKg
+            .maxByOrNull { it.dateEpochMs }
+        val report = latestWeightEntry?.let { entry ->
+            val imp = BodyCompositionMath.parseImpedanceFromNote(entry.note)
+            val latestBf = bodyMeasures
+                .filter { it.key == BodyMeasureKey.BODY_FAT }
+                .maxByOrNull { it.dateEpochMs }?.value
+            BodyCompositionMath.calculate(
+                BodyCompositionInput(
+                    weightKg = entry.value,
+                    heightCm = calcHeightCm.toDouble(),
+                    ageYears = calcAge,
+                    isMale = calcIsMale,
+                    impedanceOhm = imp,
+                    knownBodyFatPercent = if (imp == null) latestBf else null,
+                    targetWeightKg = targetWeightKg
+                )
             )
-        ) ?: return@remember null
-        BodyCompositionMath.recommendWorkout(
-            report = report,
-            routines = routines,
-            exercises = exercises,
-            equipmentPlace = equipmentPlace,
-            todayRoutine = todayRoutine
-        )
+        }
+        when {
+            report != null -> BodyCompositionMath.recommendWorkout(
+                report = report,
+                routines = routines,
+                exercises = exercises,
+                equipmentPlace = equipmentPlace,
+                todayRoutine = todayRoutine,
+                goalOverride = trainingGoalOverride
+            )
+            trainingGoalOverride != null -> BodyCompositionMath.recommendForGoalOnly(
+                goal = trainingGoalOverride,
+                routines = routines,
+                exercises = exercises,
+                equipmentPlace = equipmentPlace,
+                todayRoutine = todayRoutine
+            )
+            else -> null
+        }
+    }
+    val doableTodayRoutine = remember(todayRoutine, bodyRecommendation, routines, exerciseMap, equipmentPlace) {
+        val scheduledDoable = todayRoutine?.takeIf {
+            BodyCompositionMath.isRoutineDoable(it, exerciseMap, equipmentPlace)
+        }
+        when {
+            scheduledDoable != null && (bodyRecommendation == null ||
+                BodyCompositionMath.routineMatchesGoal(scheduledDoable, bodyRecommendation.goal, exerciseMap)) -> scheduledDoable
+            bodyRecommendation?.recommendedRoutineId != null -> routines.firstOrNull { it.id == bodyRecommendation.recommendedRoutineId }
+            else -> scheduledDoable
+        }
+    }
+    val doablePrograms = remember(bodyRecommendation, equipmentPlace, exercises) {
+        val goal = bodyRecommendation?.goal
+        val list = if (goal != null) {
+            BodyCompositionMath.recommendPrograms(goal, equipmentPlace, exercises)
+        } else {
+            GymProgramsCatalog.templates.filter { BodyCompositionMath.isProgramDoable(it, exerciseMap, equipmentPlace) }
+        }
+        list.take(3)
     }
 
     val toolSubtitles = remember(
@@ -451,8 +489,11 @@ fun WorkoutsScreen(
                             todayDate = todayDate,
                             weightUnit = weightUnit,
                             equipmentPlace = equipmentPlace,
+                            goalOverride = trainingGoalOverride,
+                            onSelectGoal = onSetTrainingGoalOverride,
                             scheduleMode = scheduleMode,
-                            todayRoutine = todayRoutine,
+                            todayRoutine = doableTodayRoutine,
+                            scheduledWasFilteredOut = todayRoutine != null && doableTodayRoutine?.id != todayRoutine.id,
                             progress = progress,
                             planMap = planMap,
                             muscleLoad7d = muscleLoad7d,
@@ -476,6 +517,8 @@ fun WorkoutsScreen(
                             onOpenCardio = { showCardioSheet = true },
                             bodyRecommendation = bodyRecommendation,
                             routines = routines,
+                            doablePrograms = doablePrograms,
+                            onImportProgram = onImportProgram,
                             onOpenBodyComposition = onOpenBodyComposition,
                             toolSubtitles = toolSubtitles,
                             onOpenTool = { activeTool = it },
@@ -483,6 +526,9 @@ fun WorkoutsScreen(
                         )
                         1 -> RoutinesTabContent(
                             routines = routines,
+                            exerciseMap = exerciseMap,
+                            equipmentPlace = equipmentPlace,
+                            activeGoal = trainingGoalOverride ?: bodyRecommendation?.goal,
                             planMap = planMap,
                             scheduleMode = scheduleMode,
                             onSetScheduleMode = onSetScheduleMode,
@@ -1029,15 +1075,20 @@ fun WorkoutsScreen(
         onImportSessions = onImportSessions,
         onImportGpxRoute = onImportGpxRoute,
         onShowToast = onShowToast,
-        onDismiss = { activeTool = null }
+        onDismiss = { activeTool = null },
+        equipmentPlace = equipmentPlace,
+        activeGoal = trainingGoalOverride ?: bodyRecommendation?.goal
     )
 }
 
 @Composable
 private fun BodyGoalWorkoutCard(
     recommendation: BodyWorkoutRecommendation?,
+    equipmentPlace: EquipmentPlace,
     weightUnit: WeightUnit,
     matchedRoutine: RoutineDef?,
+    doablePrograms: List<ProgramTemplate>,
+    onImportProgram: (ProgramTemplate) -> Unit,
     onStartCardio: (WorkoutCategory, Int) -> Unit,
     onStartRoutine: (RoutineDef) -> Unit,
     onStartSuggestedMuscles: (Set<MuscleGroup>) -> Unit,
@@ -1060,19 +1111,19 @@ private fun BodyGoalWorkoutCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Tailor workouts to your body",
+                        text = "Auto-match to your body",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "Weigh in or set a target weight to personalize picks.",
+                        text = "Pick a goal above or add your weight.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
                     )
                 }
                 Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedLavender) {
                     Text(
-                        text = "Set up",
+                        text = "Body",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.accentPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1089,8 +1140,7 @@ private fun BodyGoalWorkoutCard(
         BodyTrainingGoal.RECOMP -> colors.cardTintedSky to colors.distanceAccent
         BodyTrainingGoal.MAINTAIN -> colors.cardTintedMint to colors.positiveGreen
     }
-    val curText = formatBodyWeight(recommendation.currentWeightKg, weightUnit)
-    val goalText = formatBodyWeight(recommendation.targetWeightKg, weightUnit)
+    val hasWeights = recommendation.currentWeightKg > 0.0 && recommendation.targetWeightKg > 0.0
 
     QoreCard(containerColor = colors.card, shape = RoundedCornerShape(26.dp), contentPadding = 16.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1099,23 +1149,25 @@ private fun BodyGoalWorkoutCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(shape = ExpressiveShapes.Pill, color = badgeBg) {
                         Text(
-                            text = recommendation.goal.label,
+                            text = if (recommendation.isManualGoal) recommendation.goal.label else "${recommendation.goal.label} · Auto",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = badgeFg,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
-                    Text(
-                        text = "$curText → $goalText",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = colors.textSecondary
-                    )
+                    if (hasWeights) {
+                        Text(
+                            text = "${formatBodyWeight(recommendation.currentWeightKg, weightUnit)} → ${formatBodyWeight(recommendation.targetWeightKg, weightUnit)}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = colors.textSecondary
+                        )
+                    }
                 }
                 Surface(
                     onClick = onOpenBodyComposition,
@@ -1181,11 +1233,37 @@ private fun BodyGoalWorkoutCard(
                         Icon(Icons.Rounded.FitnessCenter, contentDescription = null, tint = colors.onCardLavender, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = matchedRoutine?.name ?: "Focus lifts",
+                            text = matchedRoutine?.name ?: "${equipmentPlace.label} lifts",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.onCardLavender,
                             maxLines = 1
                         )
+                    }
+                }
+            }
+
+            if (matchedRoutine == null && doablePrograms.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(doablePrograms, key = { it.id }) { tpl ->
+                        Surface(
+                            onClick = { onImportProgram(tpl) },
+                            shape = ExpressiveShapes.Pill,
+                            color = colors.surfaceContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = tpl.name,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = colors.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1203,8 +1281,11 @@ private fun TrainTabContent(
     todayDate: LocalDate,
     weightUnit: WeightUnit,
     equipmentPlace: EquipmentPlace,
+    goalOverride: BodyTrainingGoal?,
+    onSelectGoal: (BodyTrainingGoal?) -> Unit,
     scheduleMode: TrainingScheduleMode,
     todayRoutine: RoutineDef?,
+    scheduledWasFilteredOut: Boolean,
     progress: com.qorehealth.core.domain.model.GymProgressStats,
     planMap: Map<DayOfWeek, WeeklyPlanDay>,
     muscleLoad7d: Map<MuscleGroup, Int>,
@@ -1222,6 +1303,8 @@ private fun TrainTabContent(
     onOpenCardio: () -> Unit,
     bodyRecommendation: BodyWorkoutRecommendation?,
     routines: List<RoutineDef>,
+    doablePrograms: List<ProgramTemplate>,
+    onImportProgram: (ProgramTemplate) -> Unit,
     onOpenBodyComposition: () -> Unit,
     toolSubtitles: Map<WorkoutToolDest, String>,
     onOpenTool: (WorkoutToolDest) -> Unit,
@@ -1250,6 +1333,44 @@ private fun TrainTabContent(
         }
     }
 
+    // Goal selector ("Auto" follows Body Composition & target weight)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            val selected = goalOverride == null
+            Surface(
+                onClick = { onSelectGoal(null) },
+                shape = ExpressiveShapes.Pill,
+                color = if (selected) colors.accentPrimary else colors.surfaceContainer
+            ) {
+                Text(
+                    text = "Auto goal",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = if (selected) colors.onAccentPrimary else colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+        }
+        items(BodyTrainingGoal.entries) { goal ->
+            val selected = goalOverride == goal
+            Surface(
+                onClick = { onSelectGoal(goal) },
+                shape = ExpressiveShapes.Pill,
+                color = if (selected) colors.accentPrimary else colors.surfaceContainer
+            ) {
+                Text(
+                    text = goal.label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = if (selected) colors.onAccentPrimary else colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+        }
+    }
+
     // Today's Routine hero card
     QoreCard(
         containerColor = colors.heroCardBg,
@@ -1264,25 +1385,29 @@ private fun TrainTabContent(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = when {
+                        todayRoutine != null && scheduledWasFilteredOut -> "${equipmentPlace.label.uppercase()} MATCH"
                         todayRoutine != null && bodyRecommendation?.recommendedRoutineId == todayRoutine.id && scheduleMode == TrainingScheduleMode.ROTATION ->
                             "NEXT IN ROTATION · MATCHES GOAL"
                         todayRoutine != null && bodyRecommendation?.recommendedRoutineId == todayRoutine.id ->
                             "TODAY'S PLAN · MATCHES GOAL"
                         todayRoutine != null && scheduleMode == TrainingScheduleMode.ROTATION -> "NEXT IN ROTATION"
                         todayRoutine != null -> "TODAY'S PLAN"
+                        scheduledWasFilteredOut -> "${equipmentPlace.label.uppercase()} ONLY"
                         else -> "READY TO TRAIN"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.heroCardSubtle
                 )
                 Text(
-                    text = todayRoutine?.name ?: "Strength session",
+                    text = todayRoutine?.name ?: if (scheduledWasFilteredOut) "${equipmentPlace.label} focus" else "Strength session",
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.heroCardText
                 )
                 Text(
                     text = if (todayRoutine != null) {
-                        "${todayRoutine.exercises.size} exercises ready"
+                        "${todayRoutine.exercises.size} exercises · ${equipmentPlace.label}"
+                    } else if (bodyRecommendation != null) {
+                        "${bodyRecommendation.goal.label} · ${equipmentPlace.label} only"
                     } else {
                         "Pick muscles below or start fresh"
                     },
@@ -1302,7 +1427,13 @@ private fun TrainTabContent(
         }
         Spacer(Modifier.height(14.dp))
         Button(
-            onClick = { if (todayRoutine != null) onStartRoutine(todayRoutine) else onStartEmptyStrength() },
+            onClick = {
+                when {
+                    todayRoutine != null -> onStartRoutine(todayRoutine)
+                    bodyRecommendation != null -> onStartSuggestedMuscles(bodyRecommendation.suggestedMuscles)
+                    else -> onStartEmptyStrength()
+                }
+            },
             shape = ExpressiveShapes.Pill,
             colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary, contentColor = colors.onAccentPrimary),
             modifier = Modifier.fillMaxWidth().height(50.dp)
@@ -1310,7 +1441,11 @@ private fun TrainTabContent(
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (todayRoutine != null) "Start ${todayRoutine.name}" else "Start empty session",
+                text = when {
+                    todayRoutine != null -> "Start ${todayRoutine.name}"
+                    bodyRecommendation != null -> "Start ${equipmentPlace.label} focus"
+                    else -> "Start empty session"
+                },
                 style = MaterialTheme.typography.titleSmall
             )
         }
@@ -1319,8 +1454,11 @@ private fun TrainTabContent(
     // Body Composition & Target Weight linked workout suggestion card
     BodyGoalWorkoutCard(
         recommendation = bodyRecommendation,
+        equipmentPlace = equipmentPlace,
         weightUnit = weightUnit,
         matchedRoutine = bodyRecommendation?.recommendedRoutineId?.let { id -> routines.firstOrNull { it.id == id } },
+        doablePrograms = doablePrograms,
+        onImportProgram = onImportProgram,
         onStartCardio = onStartRecommendedCardio,
         onStartRoutine = onStartRoutine,
         onStartSuggestedMuscles = onStartSuggestedMuscles,
@@ -1571,6 +1709,9 @@ private fun TrainTabContent(
 @Composable
 private fun RoutinesTabContent(
     routines: List<RoutineDef>,
+    exerciseMap: Map<String, ExerciseDef>,
+    equipmentPlace: EquipmentPlace,
+    activeGoal: BodyTrainingGoal?,
     planMap: Map<DayOfWeek, WeeklyPlanDay>,
     scheduleMode: TrainingScheduleMode,
     onSetScheduleMode: (TrainingScheduleMode) -> Unit,
@@ -1582,6 +1723,19 @@ private fun RoutinesTabContent(
     onOpenPrograms: () -> Unit
 ) {
     val colors = QoreTheme.colors
+    var showOtherEquipment by remember(equipmentPlace, activeGoal) { mutableStateOf(false) }
+    val matchingRoutines = remember(routines, exerciseMap, equipmentPlace, activeGoal) {
+        routines.filter { r ->
+            BodyCompositionMath.isRoutineDoable(r, exerciseMap, equipmentPlace) &&
+                (activeGoal == null || BodyCompositionMath.routineMatchesGoal(r, activeGoal, exerciseMap))
+        }
+    }
+    val hiddenCount = (routines.size - matchingRoutines.size).coerceAtLeast(0)
+    val visibleRoutines = if (showOtherEquipment || (equipmentPlace == EquipmentPlace.ALL && activeGoal == null)) {
+        routines
+    } else {
+        matchingRoutines
+    }
 
     // Fixed week vs Rotation mode toggle
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1673,14 +1827,18 @@ private fun RoutinesTabContent(
         }
     }
 
-    if (routines.isEmpty()) {
+    if (visibleRoutines.isEmpty()) {
         EmptyStateCard(
             icon = Icons.Rounded.FitnessCenter,
-            title = "No routines yet",
-            message = "Tap New to build your first training template."
+            title = if (routines.isEmpty()) "No routines yet" else "No ${equipmentPlace.label} matches",
+            message = if (routines.isEmpty()) {
+                "Tap Programs to add a ready-made plan."
+            } else {
+                "Tap Programs for ${equipmentPlace.label} plans${activeGoal?.let { " · ${it.label}" } ?: ""}."
+            }
         )
     } else {
-        routines.forEach { routine ->
+        visibleRoutines.forEach { routine ->
             QoreCard(containerColor = colors.card, shape = RoundedCornerShape(26.dp), contentPadding = 16.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1709,6 +1867,23 @@ private fun RoutinesTabContent(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (hiddenCount > 0 && (equipmentPlace != EquipmentPlace.ALL || activeGoal != null)) {
+        Surface(
+            onClick = { showOtherEquipment = !showOtherEquipment },
+            shape = ExpressiveShapes.Pill,
+            color = colors.surfaceContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (showOtherEquipment) "Hide non-matching routines" else "Show $hiddenCount other routines",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textSecondary
+                )
             }
         }
     }
