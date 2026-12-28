@@ -281,7 +281,6 @@ fun BodyCompositionScreen(
                     heightCm = heightCm,
                     isMale = isMale,
                     onEditProfile = { showProfileDialog = true },
-                    onEditTargetWeight = { showTargetDialog = true },
                     onStartWeighIn = onStartWeighIn,
                     onStopWeighIn = onStopWeighIn
                 )
@@ -652,7 +651,6 @@ private fun BodyHeroSummary(
     heightCm: Int,
     isMale: Boolean,
     onEditProfile: () -> Unit,
-    onEditTargetWeight: () -> Unit,
     onStartWeighIn: () -> Unit,
     onStopWeighIn: () -> Unit
 ) {
@@ -663,36 +661,37 @@ private fun BodyHeroSummary(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    onClick = onEditProfile,
-                    shape = ExpressiveShapes.Pill,
-                    color = colors.card.copy(alpha = 0.55f)
-                ) {
-                    Text(
-                        text = "$ageYears y · $heightCm cm · ${if (isMale) "Male" else "Female"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.heroCardText,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
+                Text(
+                    text = "$ageYears y · $heightCm cm · ${if (isMale) "M" else "F"}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.heroCardSubtle,
+                    modifier = Modifier
+                        .clip(ExpressiveShapes.Pill)
+                        .clickable(onClick = onEditProfile)
+                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                )
 
                 if (scaleBusy) {
                     OutlinedButton(onClick = onStopWeighIn, shape = ExpressiveShapes.Pill) {
                         Text("Stop")
                     }
                 } else {
-                    Button(onClick = onStartWeighIn, shape = ExpressiveShapes.Pill) {
+                    Button(
+                        onClick = onStartWeighIn,
+                        shape = ExpressiveShapes.Pill,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
                         Icon(Icons.Rounded.MonitorWeight, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Weigh in")
+                        Text("Weigh in", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -702,13 +701,13 @@ private fun BodyHeroSummary(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = fmt(report.weightKg, 2),
                             style = MaterialTheme.typography.displayMedium.copy(
-                                fontSize = 46.sp,
-                                lineHeight = 48.sp,
+                                fontSize = 48.sp,
+                                lineHeight = 50.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = "tnum"
                             ),
@@ -720,72 +719,20 @@ private fun BodyHeroSummary(
                             color = colors.heroCardSubtle,
                             modifier = Modifier.padding(bottom = 8.dp)
                         )
-                        weightDeltaKg?.let { delta ->
-                            val arrow = if (delta > 0) "↑" else "↓"
-                            Surface(
-                                shape = ExpressiveShapes.Pill,
-                                color = colors.card.copy(alpha = 0.65f),
-                                modifier = Modifier.padding(bottom = 10.dp)
-                            ) {
-                                Text(
-                                    text = "$arrow ${fmt(abs(delta), 1)}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = colors.heroCardText,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
                     }
-                    if (scaleBusy && !scaleMessage.isNullOrBlank()) {
-                        Text(
+                    when {
+                        scaleBusy && !scaleMessage.isNullOrBlank() -> Text(
                             text = scaleMessage,
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.heroCardText.copy(alpha = 0.85f),
                             maxLines = 1
                         )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            onClick = onEditTargetWeight,
-                            shape = ExpressiveShapes.Pill,
-                            color = colors.card.copy(alpha = 0.65f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "Goal ${fmt(report.recommendedTargetWeightKg, 1)} kg",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = colors.heroCardText
-                                )
-                                Icon(
-                                    Icons.Rounded.Edit,
-                                    contentDescription = "Edit target weight",
-                                    tint = colors.heroCardText.copy(alpha = 0.78f),
-                                    modifier = Modifier.size(11.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = ExpressiveShapes.Pill,
-                            color = colors.card.copy(alpha = 0.45f)
-                        ) {
+                        weightDeltaKg != null -> {
+                            val arrow = if (weightDeltaKg > 0) "↑" else "↓"
                             Text(
-                                text = "Age ${report.bodyAge}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = colors.heroCardSubtle,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                text = "$arrow ${fmt(abs(weightDeltaKg), 1)} kg",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = colors.heroCardSubtle
                             )
                         }
                     }
