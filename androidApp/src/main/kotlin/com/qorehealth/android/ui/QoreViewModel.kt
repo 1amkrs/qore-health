@@ -705,7 +705,7 @@ class QoreViewModel(
                         )
                     }
                     lastSavedScaleWeightEpochMs = reading.timestampEpochMs
-                    showToast("Saved ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg · $imp Ω BIA", ToastTone.SUCCESS)
+                    showToast("Saved ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg · Full scan", ToastTone.SUCCESS)
                     checkNewlyUnlockedAwards()
                     return@collect
                 }

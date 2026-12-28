@@ -54,4 +54,20 @@ class BodyCompositionMathTest {
         assertNull(BodyCompositionMath.calculate(BodyCompositionInput(0.0, 171.0, 25, true)))
         assertNull(BodyCompositionMath.calculate(BodyCompositionInput(73.0, 50.0, 25, true)))
     }
+
+    @Test
+    fun generatesConciseActionableImprovementTips() {
+        val higherFat = BodyCompositionMath.calculate(
+            BodyCompositionInput(weightKg = 88.0, heightCm = 171.0, ageYears = 25, isMale = true, impedanceOhm = 560)
+        )!!
+        val tips = BodyCompositionMath.buildImprovementTips(higherFat)
+        assertTrue(tips.isNotEmpty() && tips.size <= 3)
+        assertTrue(tips.any { it.title.contains("fat", ignoreCase = true) || it.title.contains("muscle", ignoreCase = true) })
+
+        val fit = BodyCompositionMath.calculate(
+            BodyCompositionInput(weightKg = 68.0, heightCm = 175.0, ageYears = 25, isMale = true, knownBodyFatPercent = 14.0)
+        )!!
+        val fitTips = BodyCompositionMath.buildImprovementTips(fit)
+        assertTrue(fitTips.isNotEmpty() && fitTips.size <= 3)
+    }
 }

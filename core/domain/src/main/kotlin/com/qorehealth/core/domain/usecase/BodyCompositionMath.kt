@@ -24,6 +24,20 @@ data class BodyCompositionInput(
 )
 
 @Serializable
+enum class BodyTipTone {
+    FOCUS,
+    BOOST,
+    GOOD
+}
+
+@Serializable
+data class BodyImprovementTip(
+    val title: String,
+    val message: String,
+    val tone: BodyTipTone
+)
+
+@Serializable
 data class BodyCompositionReport(
     val weightKg: Double,
     val heightCm: Double,
@@ -354,5 +368,105 @@ object BodyCompositionMath {
         val ffmKg = 13.055 + 0.204 * weightKg + 0.394 * impIndex - 0.136 * ageYears + 8.125 * sexInt
         val boundedFfm = ffmKg.coerceIn(weightKg * 0.40, weightKg * 0.96)
         return (((weightKg - boundedFfm) / weightKg) * 100.0).coerceIn(4.0, 60.0)
+    }
+
+    /**
+     * Generates up to 3 concise, plain-English improvement tips strictly from
+     * the user's real calculated metrics. Zero hype, zero medical claims.
+     */
+    fun buildImprovementTips(report: BodyCompositionReport): List<BodyImprovementTip> {
+        val tips = mutableListOf<BodyImprovementTip>()
+        val targetFatLossKg = kotlin.math.abs(report.fatControlKg)
+
+        if (report.bmi < 18.5) {
+            tips.add(
+                BodyImprovementTip(
+                    title = "Add steady fuel",
+                    message = "Aim for 250 to 350 extra calories a day from balanced meals alongside strength training.",
+                    tone = BodyTipTone.FOCUS
+                )
+            )
+        } else if (report.bodyFatRating == CompositionRating.HIGH || targetFatLossKg >= 2.0) {
+            val amount = if (targetFatLossKg >= 0.5) "around ${"%.1f".format(java.util.Locale.US, targetFatLossKg)} kg " else ""
+            tips.add(
+                BodyImprovementTip(
+                    title = "Gradually trim body fat",
+                    message = "Shifting ${amount}down with a mild 300 to 400 kcal daily deficit and ${report.dailyProteinGrams} g protein helps protect muscle.",
+                    tone = BodyTipTone.FOCUS
+                )
+            )
+        }
+
+        if (report.visceralFatRating == CompositionRating.HIGH) {
+            tips.add(
+                BodyImprovementTip(
+                    title = "Bring down core fat",
+                    message = "Daily brisk walks, steady sleep, and fewer sugary drinks are the fastest levers for lowering visceral fat.",
+                    tone = BodyTipTone.FOCUS
+                )
+            )
+        }
+
+        if (report.muscleMassRating == CompositionRating.LOW || report.muscleControlKg >= 0.5) {
+            tips.add(
+                BodyImprovementTip(
+                    title = "Build lean muscle",
+                    message = "Add 2 to 3 strength sessions a week focusing on progressive lifts, plus enough protein each day.",
+                    tone = BodyTipTone.BOOST
+                )
+            )
+        }
+
+        if (report.bodyWaterRating == CompositionRating.LOW) {
+            tips.add(
+                BodyImprovementTip(
+                    title = "Drink a bit more water",
+                    message = "Your hydration reads slightly low. Sip water steadily across the day, especially before and after workouts.",
+                    tone = BodyTipTone.BOOST
+                )
+            )
+        }
+
+        if (report.boneMassRating == CompositionRating.LOW) {
+            tips.add(
+                BodyImprovementTip(
+                    title = "Support bone strength",
+                    message = "Weight-bearing walks, lifting, and calcium and vitamin D-rich meals help keep bones strong long term.",
+                    tone = BodyTipTone.BOOST
+                )
+            )
+        }
+
+        if (report.proteinRating == CompositionRating.LOW) {
+            tips.add(
+                BodyImprovementTip(
+                    title = "Prioritize protein",
+                    message = "Aim for roughly ${report.dailyProteinGrams} g of protein a day split across meals to support recovery.",
+                    tone = BodyTipTone.BOOST
+                )
+            )
+        }
+
+        if (tips.isEmpty()) {
+            tips.add(
+                BodyImprovementTip(
+                    title = "Strong balance right now",
+                    message = "Keep your routine steady with regular movement, good sleep, and morning weigh-ins to track your trend.",
+                    tone = BodyTipTone.GOOD
+                )
+            )
+        } else if (report.bodyFatRating == CompositionRating.OPTIMAL || report.muscleMassRating == CompositionRating.EXCELLENT) {
+            if (tips.size < 3) {
+                tips.add(
+                    BodyImprovementTip(
+                        title = "Keep what is working",
+                        message = "Your baseline looks solid. Stick to consistent morning check-ins rather than chasing day-to-day swings.",
+                        tone = BodyTipTone.GOOD
+                    )
+                )
+            }
+        }
+
+        return tips.take(3)
     }
 }

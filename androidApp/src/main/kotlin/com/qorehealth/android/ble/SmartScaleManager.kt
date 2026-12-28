@@ -320,7 +320,7 @@ class SmartScaleManager(
                                 latestReading = updated,
                                 lastRawHex = hex,
                                 capturedPacketCount = cur.capturedPacketCount + 1,
-                                statusMessage = "%.2f kg · %d Ω measured".format(updated.weightKg, ohm)
+                                statusMessage = "%.2f kg · Scan complete".format(updated.weightKg)
                             )
                         }
                         return
@@ -366,7 +366,7 @@ class SmartScaleManager(
                 capturedPacketCount = count,
                 statusMessage = when {
                     stabilizedReading != null && stabilizedReading.impedanceOhm != null ->
-                        "%.2f kg · %d Ω measured".format(stabilizedReading.weightKg, stabilizedReading.impedanceOhm)
+                        "%.2f kg · Scan complete".format(stabilizedReading.weightKg)
                     stabilizedReading != null && stabilizedReading.isStabilized ->
                         "%.2f kg · Measuring body fat…".format(stabilizedReading.weightKg)
                     stabilizedReading != null ->
