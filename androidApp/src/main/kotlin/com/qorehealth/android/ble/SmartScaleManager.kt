@@ -45,6 +45,12 @@ class SmartScaleManager(
     private var activeGatt: BluetoothGatt? = null
     @Volatile
     private var opInFlight = false
+    @Volatile
+    private var lastLiveKg: Double? = null
+    @Volatile
+    private var stableRepeatCount = 0
+    @Volatile
+    private var lockedWeightSaved = false
     private val notifyQueue = ArrayDeque<BluetoothGattCharacteristic>()
 
     private val _state = MutableStateFlow(SmartScaleState())
@@ -217,17 +223,58 @@ class SmartScaleManager(
         val hex = BluetoothSigLabels.formatBytesHex(value)
         val nowMs = System.currentTimeMillis()
         Log.i(TAG, "RX char=$lower len=${value.size} hex=$hex")
-        val sigReading = if (lower == SmartScaleUuids.SIG_WEIGHT_MEASUREMENT_CHAR) {
-            SmartScaleUuids.parseSigWeightMeasurement(value, nowMs)
+
+        // Log non-weight SSW526 frames (e.g. 0xD6 impedance) explicitly for future verification.
+        if (lower == SmartScaleUuids.DR_TRUST_NOTIFY_CHAR && value.size == 20) {
+            val type = value[18].toInt() and 0xFF
+            if (type != SmartScaleUuids.DR_TRUST_TYPE_WEIGHT) {
+                Log.i(TAG, "SSW526_NON_WEIGHT type=0x%02x hex=%s".format(type, hex))
+            }
+        }
+
+        val parsed = when (lower) {
+            SmartScaleUuids.SIG_WEIGHT_MEASUREMENT_CHAR ->
+                SmartScaleUuids.parseSigWeightMeasurement(value, nowMs)
+            SmartScaleUuids.DR_TRUST_NOTIFY_CHAR ->
+                SmartScaleUuids.parseDrTrustSsw526Frame(value, nowMs)
+            else -> null
+        }
+
+        val stabilizedReading = if (parsed != null) {
+            if (parsed.isStabilized) {
+                lockedWeightSaved = true
+                parsed
+            } else {
+                val prev = lastLiveKg
+                if (prev != null && kotlin.math.abs(prev - parsed.weightKg) < 0.001) {
+                    stableRepeatCount++
+                } else {
+                    lastLiveKg = parsed.weightKg
+                    stableRepeatCount = 1
+                }
+                val isLocked = stableRepeatCount >= STABLE_REPEAT_THRESHOLD
+                if (isLocked && !lockedWeightSaved) {
+                    lockedWeightSaved = true
+                    Log.i(TAG, "WEIGHT_LOCKED kg=%.2f raw=%s".format(parsed.weightKg, hex))
+                }
+                parsed.copy(isStabilized = isLocked)
+            }
         } else null
+
         _state.update { cur ->
             val count = cur.capturedPacketCount + 1
             cur.copy(
-                latestReading = sigReading ?: cur.latestReading,
+                latestReading = stabilizedReading ?: cur.latestReading,
                 lastRawHex = hex,
                 capturedPacketCount = count,
-                statusMessage = sigReading?.let { "%.2f kg".format(it.weightKg) }
-                    ?: "Captured $count ${if (count == 1) "packet" else "packets"} ($lower)"
+                statusMessage = when {
+                    stabilizedReading != null && stabilizedReading.isStabilized ->
+                        "%.2f kg · Locked".format(stabilizedReading.weightKg)
+                    stabilizedReading != null ->
+                        "%.2f kg · Stabilizing…".format(stabilizedReading.weightKg)
+                    else ->
+                        "Listening ($count ${if (count == 1) "packet" else "packets"})…"
+                }
             )
         }
     }
@@ -288,6 +335,9 @@ class SmartScaleManager(
             status = ScaleStatus.SCANNING,
             statusMessage = "Step on the scale to wake it…"
         )
+        lastLiveKg = null
+        stableRepeatCount = 0
+        lockedWeightSaved = false
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         runCatching {
             scanner.startScan(null, settings, scanCallback)
@@ -365,5 +415,6 @@ class SmartScaleManager(
     companion object {
         private const val TAG = "QoreScale"
         private const val SCAN_DURATION_MS = 30_000L
+        private const val STABLE_REPEAT_THRESHOLD = 4
     }
 }

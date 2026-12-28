@@ -398,11 +398,15 @@ fun DeviceScreen(
                         color = scaleFg.copy(alpha = 0.72f),
                         maxLines = 2
                     )
-                    smartScaleState.lastRawHex?.takeIf { activeScale || smartScaleState.capturedPacketCount > 0 }?.let { hex ->
+                    smartScaleState.latestReading?.let { reading ->
                         Text(
-                            text = "Frame ${smartScaleState.capturedPacketCount}: ${hex.take(24)}${if (hex.length > 24) "…" else ""}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scaleFg.copy(alpha = 0.58f),
+                            text = if (reading.isStabilized) "Latest: ${"%.2f".format(Locale.US, reading.weightKg)} kg"
+                            else "Live: ${"%.2f".format(Locale.US, reading.weightKg)} kg",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = colors.accentPrimary,
                             maxLines = 1
                         )
                     }

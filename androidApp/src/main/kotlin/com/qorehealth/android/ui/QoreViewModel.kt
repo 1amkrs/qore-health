@@ -270,6 +270,7 @@ class QoreViewModel(
     private var workoutStartedLiveCheck = false
     private var lastPersistedHrEpochMs: Long = 0L
     private var lastPersistedSpo2EpochMs: Long = 0L
+    private var lastSavedScaleWeightEpochMs: Long = 0L
     private var lastAutoVitalsCheckEpochMs: Long = gymExtrasPrefs.getLastAutoVitalsCheckEpochMs()
     private var autoVitalsInFlight: Boolean = false
 
@@ -506,6 +507,7 @@ class QoreViewModel(
         observeSyncedVitals()
         observeSleepSyncStatus()
         observeBatteryAlerts()
+        observeSmartScaleReadings()
         observeWorkoutHeartRateLifecycle()
         startAutoVitalsLoop()
         maybeAutoReconnectPairedDevice()
@@ -652,6 +654,30 @@ class QoreViewModel(
     fun stopBleScan() = bleTransport.stopScan()
     fun startScaleWeighIn() = smartScaleManager.startWeighIn()
     fun stopScaleWeighIn() = smartScaleManager.stopWeighIn()
+
+    private fun observeSmartScaleReadings() {
+        viewModelScope.launch {
+            smartScaleManager.state.collect { st ->
+                val reading = st.latestReading ?: return@collect
+                if (!reading.isStabilized) return@collect
+                if (reading.timestampEpochMs <= lastSavedScaleWeightEpochMs) return@collect
+                // Deduplicate rapid repeated locked frames from the same weigh-in window.
+                if (reading.timestampEpochMs - lastSavedScaleWeightEpochMs < 8_000L) return@collect
+                lastSavedScaleWeightEpochMs = reading.timestampEpochMs
+                gymExtrasRepo.upsertBodyMeasure(
+                    BodyMeasureEntry(
+                        id = "scale-weight-${reading.timestampEpochMs}",
+                        dateEpochMs = reading.timestampEpochMs,
+                        key = BodyMeasureKey.WEIGHT,
+                        value = reading.weightKg,
+                        note = reading.sourceProtocol
+                    )
+                )
+                showToast("Weigh-in saved: ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg", ToastTone.SUCCESS)
+                checkNewlyUnlockedAwards()
+            }
+        }
+    }
     fun refreshBluetoothState() = bleTransport.refreshBluetoothState()
     fun clearBleError() = bleTransport.clearError()
 
