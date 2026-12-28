@@ -297,6 +297,25 @@ class LiveWorkoutController(
         _state.value = cur.copy(screenLocked = !cur.screenLocked)
     }
 
+    fun recordHeartRateSample(bpm: Int) {
+        if (bpm !in 30..240) return
+        val cur = _state.value
+        if (cur.phase != LiveWorkoutPhase.RUNNING) return
+        val updatedSamples = if (cur.heartRateSamplesBpm.size >= MAX_HR_SAMPLES) {
+            cur.heartRateSamplesBpm.drop(1) + bpm
+        } else {
+            cur.heartRateSamplesBpm + bpm
+        }
+        val avg = updatedSamples.average().roundToInt()
+        val max = maxOf(cur.maxHeartRateBpm ?: bpm, bpm)
+        _state.value = cur.copy(
+            liveHeartRateBpm = bpm,
+            avgHeartRateBpm = avg,
+            maxHeartRateBpm = max,
+            heartRateSamplesBpm = updatedSamples
+        )
+    }
+
     fun finishToSummary() {
         val cur = _state.value
         if (cur.phase != LiveWorkoutPhase.RUNNING && cur.phase != LiveWorkoutPhase.PAUSED) return
@@ -338,7 +357,7 @@ class LiveWorkoutController(
             durationMinutes = durationMin,
             distanceMeters = distance,
             caloriesKcal = caloriesKcal?.takeIf { it > 0 },
-            avgHeartRateBpm = cur.liveHeartRateBpm,
+            avgHeartRateBpm = cur.avgHeartRateBpm ?: cur.liveHeartRateBpm,
             timeZoneId = tz.id,
             source = DataSource.MANUAL
         )
@@ -548,6 +567,10 @@ class LiveWorkoutController(
             elapsedMs = cur.elapsedMs,
             distanceMeters = cur.distanceMeters,
             steps = cur.steps,
+            liveHeartRateBpm = cur.liveHeartRateBpm,
+            avgHeartRateBpm = cur.avgHeartRateBpm,
+            maxHeartRateBpm = cur.maxHeartRateBpm,
+            heartRateSamplesBpm = cur.heartRateSamplesBpm,
             splits = cur.splits,
             routePoints = cur.routePoints,
             lastLapElapsedMs = cur.lastLapElapsedMs,
@@ -592,6 +615,10 @@ class LiveWorkoutController(
             distanceMeters = draft.distanceMeters,
             avgPaceSecPerKm = avgPace,
             steps = draft.steps,
+            liveHeartRateBpm = draft.liveHeartRateBpm,
+            avgHeartRateBpm = draft.avgHeartRateBpm,
+            maxHeartRateBpm = draft.maxHeartRateBpm,
+            heartRateSamplesBpm = draft.heartRateSamplesBpm,
             splits = draft.splits,
             routePoints = draft.routePoints,
             lastLapElapsedMs = draft.lastLapElapsedMs,
@@ -622,6 +649,10 @@ class LiveWorkoutController(
         val elapsedMs: Long,
         val distanceMeters: Double,
         val steps: Int,
+        val liveHeartRateBpm: Int? = null,
+        val avgHeartRateBpm: Int? = null,
+        val maxHeartRateBpm: Int? = null,
+        val heartRateSamplesBpm: List<Int> = emptyList(),
         val splits: List<WorkoutSplit>,
         val routePoints: List<RoutePoint>,
         val lastLapElapsedMs: Long,
@@ -633,5 +664,6 @@ class LiveWorkoutController(
         private const val PREFS_NAME = "qore_live_workout_draft"
         private const val KEY_DRAFT = "active_draft_json"
         private const val MAX_ROUTE_POINTS = 7_200
+        private const val MAX_HR_SAMPLES = 180
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qorehealth.android.ui.FormatUtils
 import com.qorehealth.android.ui.components.RoutePolylineCanvas
+import com.qorehealth.android.ui.components.SmoothHeartRateSparkline
 import com.qorehealth.android.ui.components.workoutCategoryIcon
 import com.qorehealth.android.ui.theme.ExpressiveShapes
 import com.qorehealth.android.ui.theme.QoreTheme
@@ -125,8 +126,12 @@ fun WorkoutSummaryScreen(
             if (state.trackSteps && state.steps > 0) {
                 add(Triple("Steps", FormatUtils.steps(state.steps), colors.cardTintedAmber to colors.onCardAmber))
             }
-            state.liveHeartRateBpm?.let {
+            val avgHr = state.avgHeartRateBpm ?: state.liveHeartRateBpm
+            avgHr?.let {
                 add(Triple("Avg HR", "$it bpm", colors.cardTintedRose to colors.onCardRose))
+            }
+            state.maxHeartRateBpm?.let {
+                add(Triple("Max HR", "$it bpm", colors.cardTintedRose to colors.onCardRose))
             }
         }
 
@@ -163,6 +168,43 @@ fun WorkoutSummaryScreen(
                     if (pair.size == 1) {
                         Spacer(Modifier.weight(1f))
                     }
+                }
+            }
+        }
+
+        if (state.heartRateSamplesBpm.size >= 2) {
+            Text("Heart rate", style = MaterialTheme.typography.titleSmall, color = colors.textSecondary)
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.cardTintedRose,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${state.heartRateSamplesBpm.size} readings",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onCardRose.copy(alpha = 0.7f)
+                        )
+                        Text(
+                            text = "${state.heartRateSamplesBpm.minOrNull()}–${state.heartRateSamplesBpm.maxOrNull()} bpm",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = colors.onCardRose
+                        )
+                    }
+                    SmoothHeartRateSparkline(
+                        samples = state.heartRateSamplesBpm,
+                        lineColor = colors.heartAccent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(76.dp)
+                    )
                 }
             }
         }

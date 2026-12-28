@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.qorehealth.android.ui.components.ExerciseArtCanvas
+import com.qorehealth.android.ui.components.LiveWorkoutHeartRateCard
 import com.qorehealth.android.ui.components.exerciseEquipmentIcon
 import com.qorehealth.android.ui.components.ExpressiveWavyLinearProgress
 import com.qorehealth.android.ui.components.QoreModalBottomSheet
@@ -79,6 +80,7 @@ import com.qorehealth.core.domain.model.GymSessionRecord
 import com.qorehealth.core.domain.model.LiveGymSessionState
 import com.qorehealth.core.domain.model.SetType
 import com.qorehealth.core.domain.model.WeightUnit
+import com.qorehealth.core.domain.model.WorkoutLiveHeartRate
 import com.qorehealth.core.domain.model.WorkoutSetLog
 import com.qorehealth.core.domain.usecase.GymCalculators
 import com.qorehealth.core.domain.usecase.GymMath
@@ -89,12 +91,16 @@ import com.qorehealth.core.domain.usecase.HealthMath
 fun GymSessionScreen(
     state: LiveGymSessionState,
     weightUnit: WeightUnit,
+    liveHr: WorkoutLiveHeartRate = WorkoutLiveHeartRate(),
+    userAgeYears: Int = 28,
     effortScale: EffortScale = EffortScale.RPE,
     noteMediaMap: Map<String, ExerciseNoteMedia> = emptyMap(),
     allExercises: List<ExerciseDef>,
     history: List<GymSessionRecord>,
     onMinimize: () -> Unit,
     onTogglePause: () -> Unit,
+    onRetryHr: () -> Unit = {},
+    onConnectDevice: () -> Unit = {},
     onSelectExercise: (Int) -> Unit,
     onAddExercise: (ExerciseDef) -> Unit,
     onSwapExercise: (Int, ExerciseDef) -> Unit,
@@ -269,6 +275,22 @@ fun GymSessionScreen(
                     }
                 }
             }
+        }
+
+        // Compact live heart rate strip (always visible during strength training)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            LiveWorkoutHeartRateCard(
+                liveHr = liveHr,
+                isRunning = !state.isPaused,
+                userAgeYears = userAgeYears,
+                onRetryHr = onRetryHr,
+                onConnectDevice = onConnectDevice,
+                compact = true
+            )
         }
 
         // Rest timer card (background-alarm backed, accurate after lock/unlock)

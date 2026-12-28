@@ -1,5 +1,11 @@
 package com.qorehealth.android.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,24 +28,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pool
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -56,6 +70,7 @@ import com.qorehealth.core.domain.model.LiveWorkoutState
 import com.qorehealth.core.domain.model.RoutePoint
 import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.model.WorkoutDetail
+import com.qorehealth.core.domain.model.WorkoutLiveHeartRate
 import com.qorehealth.core.domain.model.WorkoutSession
 import com.qorehealth.core.domain.usecase.HealthMath
 import kotlinx.datetime.Instant
@@ -171,11 +186,13 @@ fun ActiveWorkoutMiniPill(
     state: LiveWorkoutState,
     onOpen: () -> Unit,
     onTogglePause: () -> Unit,
+    liveHeartRateBpm: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = QoreTheme.colors
     val isRunning = state.phase == LiveWorkoutPhase.RUNNING
     val dotColor = if (isRunning) colors.positiveGreen else colors.cautionAmber
+    val hrBpm = liveHeartRateBpm ?: state.liveHeartRateBpm
 
     Surface(
         onClick = onOpen,
@@ -196,15 +213,42 @@ fun ActiveWorkoutMiniPill(
                     .background(dotColor)
             )
             Column(verticalArrangement = Arrangement.Center) {
-                Text(
-                    text = HealthMath.formatTimer(state.elapsedMs),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.heroCardText,
-                    maxLines = 1
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = HealthMath.formatTimer(state.elapsedMs),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.heroCardText,
+                        maxLines = 1
+                    )
+                    if (hrBpm != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = colors.heartAccent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = hrBpm.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = colors.heartAccent,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (state.trackGps && state.distanceMeters >= 10.0) {
                         FormatUtils.distanceKm(state.distanceMeters)
@@ -246,6 +290,7 @@ fun ActiveGymMiniPill(
     state: com.qorehealth.core.domain.model.LiveGymSessionState,
     onOpen: () -> Unit,
     onTogglePause: () -> Unit,
+    liveHeartRateBpm: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = QoreTheme.colors
@@ -270,19 +315,46 @@ fun ActiveGymMiniPill(
                     .background(dotColor)
             )
             Column(verticalArrangement = Arrangement.Center) {
-                Text(
-                    text = if (state.restRunning) {
-                        "Rest ${HealthMath.formatTimer(state.restRemainingSeconds * 1000L)}"
-                    } else {
-                        HealthMath.formatTimer(state.elapsedMs)
-                    },
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.heroCardText,
-                    maxLines = 1
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (state.restRunning) {
+                            "Rest ${HealthMath.formatTimer(state.restRemainingSeconds * 1000L)}"
+                        } else {
+                            HealthMath.formatTimer(state.elapsedMs)
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.heroCardText,
+                        maxLines = 1
+                    )
+                    if (liveHeartRateBpm != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = colors.heartAccent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = liveHeartRateBpm.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = colors.heartAccent,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = state.title,
                     style = MaterialTheme.typography.labelSmall,
@@ -306,6 +378,431 @@ fun ActiveGymMiniPill(
                 }
             }
         }
+    }
+}
+
+/**
+ * Always-present Material 3 Expressive live heart rate card for active cardio and
+ * strength workouts. Displays real sensor BPM, training zone, avg/max, and a smooth
+ * live curve when readings arrive; shows honest status and actions otherwise.
+ */
+@Composable
+fun LiveWorkoutHeartRateCard(
+    liveHr: WorkoutLiveHeartRate,
+    isRunning: Boolean,
+    userAgeYears: Int,
+    onRetryHr: () -> Unit,
+    onConnectDevice: () -> Unit,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val colors = QoreTheme.colors
+    val maxHr = HealthMath.estimateMaxHeartRate(userAgeYears)
+    val bpm = liveHr.currentBpm
+    val zone = bpm?.let { HealthMath.heartRateZoneFor(it, maxHr) }
+
+    val pulseTransition = rememberInfiniteTransition(label = "hrPulse")
+    val halfBeatMs = ((60_000f / (bpm ?: 72).coerceIn(45, 195)) * 0.45f).toInt().coerceIn(180, 560)
+    val heartScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (isRunning && (bpm != null || liveHr.isMeasuring)) 1.18f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = halfBeatMs, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hrBeatScale"
+    )
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(if (compact) 22.dp else 28.dp),
+        color = colors.cardTintedRose
+    ) {
+        if (compact) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.heartAccent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = "Live heart rate",
+                            tint = colors.heartAccent,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .scale(heartScale)
+                        )
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = bpm?.toString() ?: "--",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = colors.onCardRose,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (bpm != null) "bpm" else when {
+                                    !liveHr.isConnected -> "No device"
+                                    liveHr.isMeasuring -> "Measuring…"
+                                    else -> "Waiting"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onCardRose.copy(alpha = 0.72f),
+                                modifier = Modifier.padding(bottom = 3.dp),
+                                maxLines = 1
+                            )
+                        }
+                        if (bpm != null) {
+                            val sub = buildString {
+                                zone?.let { append("Z${it.number} ${it.label}") }
+                                liveHr.avgBpm?.let {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("Avg $it")
+                                }
+                            }
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = colors.onCardRose.copy(alpha = 0.74f),
+                                maxLines = 1
+                            )
+                        } else if (!liveHr.statusNote.isNullOrBlank()) {
+                            Text(
+                                text = liveHr.statusNote!!,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onCardRose.copy(alpha = 0.68f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (liveHr.recentSamplesBpm.size >= 2) {
+                    SmoothHeartRateSparkline(
+                        samples = liveHr.recentSamplesBpm,
+                        lineColor = colors.heartAccent,
+                        modifier = Modifier
+                            .width(74.dp)
+                            .height(28.dp)
+                            .padding(end = 4.dp)
+                    )
+                }
+
+                when {
+                    !liveHr.isConnected -> {
+                        Surface(
+                            onClick = onConnectDevice,
+                            shape = ExpressiveShapes.Pill,
+                            color = colors.heartAccent
+                        ) {
+                            Text(
+                                text = "Connect",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    liveHr.isMeasuring && bpm == null -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.heartAccent,
+                            trackColor = colors.heartAccent.copy(alpha = 0.2f)
+                        )
+                    }
+                    else -> {
+                        Surface(
+                            onClick = onRetryHr,
+                            shape = CircleShape,
+                            color = colors.heartAccent.copy(alpha = 0.14f),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Refresh heart rate",
+                                    tint = colors.heartAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(colors.heartAccent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = "Live heart rate",
+                                tint = colors.heartAccent,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .scale(heartScale)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "HEART RATE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = colors.onCardRose.copy(alpha = 0.65f)
+                            )
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = bpm?.toString() ?: "--",
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontSize = 38.sp,
+                                        lineHeight = 40.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = colors.onCardRose,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "bpm",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.onCardRose.copy(alpha = 0.72f),
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        when {
+                            zone != null -> {
+                                Surface(
+                                    shape = ExpressiveShapes.Pill,
+                                    color = colors.heartAccent
+                                ) {
+                                    Text(
+                                        text = "Z${zone.number} · ${zone.label}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                val summaryText = buildString {
+                                    liveHr.avgBpm?.let { append("Avg $it") }
+                                    liveHr.maxBpm?.let {
+                                        if (isNotEmpty()) append(" · ")
+                                        append("Max $it")
+                                    }
+                                }
+                                if (summaryText.isNotEmpty()) {
+                                    Text(
+                                        text = summaryText,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = colors.onCardRose.copy(alpha = 0.74f)
+                                    )
+                                }
+                            }
+                            !liveHr.isConnected -> {
+                                Surface(
+                                    onClick = onConnectDevice,
+                                    shape = ExpressiveShapes.Pill,
+                                    color = colors.heartAccent
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bluetooth,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Connect",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "No band linked",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onCardRose.copy(alpha = 0.68f)
+                                )
+                            }
+                            liveHr.isMeasuring -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = colors.heartAccent,
+                                        trackColor = colors.heartAccent.copy(alpha = 0.2f)
+                                    )
+                                    Text(
+                                        text = liveHr.statusNote ?: "Measuring…",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.onCardRose.copy(alpha = 0.78f)
+                                    )
+                                }
+                            }
+                            else -> {
+                                Surface(
+                                    onClick = onRetryHr,
+                                    shape = ExpressiveShapes.Pill,
+                                    color = colors.heartAccent.copy(alpha = 0.14f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = null,
+                                            tint = colors.heartAccent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Check now",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.heartAccent
+                                        )
+                                    }
+                                }
+                                liveHr.statusNote?.let {
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onCardRose.copy(alpha = 0.68f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (liveHr.recentSamplesBpm.size >= 2) {
+                    SmoothHeartRateSparkline(
+                        samples = liveHr.recentSamplesBpm,
+                        lineColor = colors.heartAccent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Smooth cubic Bezier live heart-rate curve with subtle gradient area fill and trailing dot.
+ */
+@Composable
+fun SmoothHeartRateSparkline(
+    samples: List<Int>,
+    lineColor: Color,
+    modifier: Modifier = Modifier
+) {
+    if (samples.size < 2) return
+    Canvas(modifier = modifier) {
+        val padX = 6f
+        val padY = 6f
+        val w = (size.width - padX * 2f).coerceAtLeast(1f)
+        val h = (size.height - padY * 2f).coerceAtLeast(1f)
+        val minVal = samples.minOrNull()?.toFloat() ?: 0f
+        val maxVal = samples.maxOrNull()?.toFloat() ?: 1f
+        val span = (maxVal - minVal).coerceAtLeast(8f)
+
+        val pts = samples.mapIndexed { idx, v ->
+            val x = padX + (idx.toFloat() / (samples.size - 1).toFloat()) * w
+            val y = padY + (1f - ((v.toFloat() - minVal) / span)) * h
+            Offset(x, y)
+        }
+
+        val linePath = Path().apply {
+            moveTo(pts.first().x, pts.first().y)
+            for (i in 1 until pts.size) {
+                val p0 = pts[i - 1]
+                val p1 = pts[i]
+                val midX = (p0.x + p1.x) / 2f
+                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            }
+        }
+
+        val fillPath = Path().apply {
+            addPath(linePath)
+            lineTo(pts.last().x, size.height)
+            lineTo(pts.first().x, size.height)
+            close()
+        }
+
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.0f))
+            )
+        )
+        drawPath(
+            path = linePath,
+            color = lineColor,
+            style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        val last = pts.last()
+        drawCircle(color = lineColor.copy(alpha = 0.25f), radius = 10f, center = last)
+        drawCircle(color = lineColor, radius = 5f, center = last)
     }
 }
 

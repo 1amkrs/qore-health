@@ -163,6 +163,7 @@ fun QoreAppRoot(
     val nutritionEnabled by viewModel.nutritionEnabled.collectAsStateWithLifecycle()
     val fastingStartMs by viewModel.fastingStartMs.collectAsStateWithLifecycle()
     val liveSensorStatus by viewModel.liveSensorStatus.collectAsStateWithLifecycle()
+    val workoutLiveHr by viewModel.workoutLiveHr.collectAsStateWithLifecycle()
     val calcHeightCm by viewModel.calcHeightCm.collectAsStateWithLifecycle()
     val calcAge by viewModel.calcAge.collectAsStateWithLifecycle()
     val calcIsMale by viewModel.calcIsMale.collectAsStateWithLifecycle()
@@ -525,12 +526,22 @@ fun QoreAppRoot(
                                 GymSessionScreen(
                                     state = liveGym,
                                     weightUnit = weightUnit,
+                                    liveHr = workoutLiveHr,
+                                    userAgeYears = calcAge,
                                     effortScale = effortScale,
                                     noteMediaMap = noteMediaMap,
                                     allExercises = allExercises,
                                     history = gymSessions,
                                     onMinimize = { navController.popBackStack() },
                                     onTogglePause = viewModel::toggleGymPause,
+                                    onRetryHr = viewModel::requestWorkoutHeartRateNow,
+                                    onConnectDevice = {
+                                        navController.navigate(QoreDestination.DEVICE.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
                                     onSelectExercise = viewModel::selectGymExercise,
                                     onAddExercise = viewModel::addGymExercise,
                                     onSwapExercise = viewModel::swapGymExercise,
@@ -556,12 +567,22 @@ fun QoreAppRoot(
                             composable(ROUTE_ACTIVE_WORKOUT) {
                                 ActiveWorkoutScreen(
                                     state = liveWorkout,
+                                    liveHr = workoutLiveHr,
+                                    userAgeYears = calcAge,
                                     liveTelemetry = state.liveTelemetry,
                                     onMinimize = { navController.popBackStack() },
                                     onSkipCountdown = viewModel::skipWorkoutCountdown,
                                     onTogglePause = viewModel::toggleWorkoutPause,
                                     onLap = viewModel::recordWorkoutLap,
                                     onToggleLock = viewModel::toggleWorkoutLock,
+                                    onRetryHr = viewModel::requestWorkoutHeartRateNow,
+                                    onConnectDevice = {
+                                        navController.navigate(QoreDestination.DEVICE.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
                                     onFinish = viewModel::finishWorkoutToSummary
                                 )
                             }
@@ -656,6 +677,7 @@ fun QoreAppRoot(
                             if (liveWorkout.isActive) {
                                 ActiveWorkoutMiniPill(
                                     state = liveWorkout,
+                                    liveHeartRateBpm = workoutLiveHr.currentBpm,
                                     onOpen = {
                                         navController.navigate(ROUTE_ACTIVE_WORKOUT) { launchSingleTop = true }
                                     },
@@ -664,6 +686,7 @@ fun QoreAppRoot(
                             } else if (liveGym.isActive) {
                                 ActiveGymMiniPill(
                                     state = liveGym,
+                                    liveHeartRateBpm = workoutLiveHr.currentBpm,
                                     onOpen = {
                                         navController.navigate(ROUTE_GYM_SESSION) { launchSingleTop = true }
                                     },

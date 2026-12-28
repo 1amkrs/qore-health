@@ -47,7 +47,9 @@ import com.qorehealth.core.domain.model.HealthInsight
 import com.qorehealth.core.domain.model.HeartRateSample
 import com.qorehealth.core.domain.model.HourlySteps
 import com.qorehealth.core.domain.model.LiveGymSessionState
+import com.qorehealth.core.domain.model.LiveWorkoutPhase
 import com.qorehealth.core.domain.model.LiveWorkoutState
+import com.qorehealth.core.domain.model.WorkoutLiveHeartRate
 import com.qorehealth.core.domain.model.MuscleGroup
 import com.qorehealth.core.domain.model.PairedDeviceInfo
 import com.qorehealth.core.domain.model.ReminderPrefs
@@ -255,6 +257,12 @@ class QoreViewModel(
     val calcAge: StateFlow<Int> = gymExtrasPrefs.calcAge
     val calcIsMale: StateFlow<Boolean> = gymExtrasPrefs.calcIsMale
     val liveSensorStatus: StateFlow<LiveSensorStatus> = bleTransport.liveSensorStatus
+    private val _workoutLiveHr = MutableStateFlow(WorkoutLiveHeartRate())
+    val workoutLiveHr: StateFlow<WorkoutLiveHeartRate> = _workoutLiveHr.asStateFlow()
+    private val workoutHrSamples = mutableListOf<Int>()
+    private var workoutHrJob: Job? = null
+    private var workoutSessionWasActive = false
+    private var workoutStartedLiveCheck = false
     private var lastPersistedHrEpochMs: Long = 0L
     private var lastPersistedSpo2EpochMs: Long = 0L
     private var lastAutoVitalsCheckEpochMs: Long = gymExtrasPrefs.getLastAutoVitalsCheckEpochMs()
@@ -493,6 +501,7 @@ class QoreViewModel(
         observeSyncedVitals()
         observeSleepSyncStatus()
         observeBatteryAlerts()
+        observeWorkoutHeartRateLifecycle()
         startAutoVitalsLoop()
         maybeAutoReconnectPairedDevice()
     }
@@ -901,6 +910,7 @@ class QoreViewModel(
 
     private var lastPersistedTelemetryHrEpochMs: Long = 0L
     private var lastPersistedTelemetrySpo2EpochMs: Long = 0L
+    private var lastWorkoutTelemetryHrEpochMs: Long = 0L
 
     private fun observeLiveTelemetry() {
         viewModelScope.launch {
@@ -909,6 +919,12 @@ class QoreViewModel(
                 val deviceAddr = bleTransport.connectedDevice.value?.address ?: return@collect
                 val hrTs = telemetry.lastHrEpochMs
                 val hrBpm = telemetry.lastHrBpm
+                if (hrTs != null && hrBpm != null && hrTs > lastWorkoutTelemetryHrEpochMs) {
+                    lastWorkoutTelemetryHrEpochMs = hrTs
+                    if (isWorkoutHrStreamingActive()) {
+                        appendWorkoutHrSample(hrBpm, hrTs)
+                    }
+                }
                 if (hrTs != null && hrBpm != null && hrTs - lastPersistedTelemetryHrEpochMs >= TELEMETRY_PERSIST_INTERVAL_MS) {
                     lastPersistedTelemetryHrEpochMs = hrTs
                     val today = Clock.System.now().toLocalDateTime(tz).date
@@ -1241,7 +1257,11 @@ class QoreViewModel(
                     )
                     refreshRecordCount()
                     QoreWidgetProvider.refreshAll(appContext)
-                    showToast("Heart rate: $hrBpm bpm", ToastTone.SUCCESS)
+                    if (isWorkoutHrStreamingActive()) {
+                        appendWorkoutHrSample(hrBpm, hrTs)
+                    } else {
+                        showToast("Heart rate: $hrBpm bpm", ToastTone.SUCCESS)
+                    }
                 }
 
                 val spTs = status.lastSpo2EpochMs
@@ -1285,6 +1305,7 @@ class QoreViewModel(
 
     private fun maybeRunScheduledAutoVitals() {
         if (autoVitalsInFlight) return
+        if (isWorkoutHrStreamingActive()) return
         if (!gymExtrasPrefs.autoVitalsEnabled.value) return
         if (bleTransport.connectionState.value != BleConnectionState.CONNECTED) return
         if (bleTransport.liveSensorStatus.value.activeType != null) return
@@ -2060,9 +2081,189 @@ class QoreViewModel(
         val isCritical: Boolean
     )
 
+    private fun isWorkoutHrStreamingActive(): Boolean {
+        val cardioRunning = liveWorkoutController.state.value.phase == LiveWorkoutPhase.RUNNING
+        val gymRunning = liveGymController.state.value.let { it.isActive && !it.isPaused }
+        return cardioRunning || gymRunning
+    }
+
+    private fun appendWorkoutHrSample(bpm: Int, epochMs: Long) {
+        if (bpm !in 30..240) return
+        workoutHrSamples.add(bpm)
+        val avg = workoutHrSamples.average().roundToInt()
+        val min = workoutHrSamples.minOrNull() ?: bpm
+        val max = workoutHrSamples.maxOrNull() ?: bpm
+        val recent = workoutHrSamples.takeLast(40)
+        _workoutLiveHr.value = _workoutLiveHr.value.copy(
+            currentBpm = bpm,
+            lastUpdatedEpochMs = epochMs,
+            avgBpm = avg,
+            minBpm = min,
+            maxBpm = max,
+            recentSamplesBpm = recent,
+            isMeasuring = _workoutLiveHr.value.isContinuousStream,
+            statusNote = null
+        )
+        if (liveWorkoutController.state.value.phase == LiveWorkoutPhase.RUNNING) {
+            liveWorkoutController.recordHeartRateSample(bpm)
+        }
+    }
+
+    fun requestWorkoutHeartRateNow() {
+        if (bleTransport.connectionState.value != BleConnectionState.CONNECTED) {
+            showToast("Connect your band or HR strap first.", ToastTone.INFO)
+            return
+        }
+        val protocolName = bleTransport.activeProtocolName.value
+        val caps = bleTransport.activeCapabilities.value
+        val isContinuousSig = protocolName != "QRing / Pebble Qore" && WearableCapability.HEART_RATE in caps
+        if (isContinuousSig) {
+            showToast("Listening for live heart rate stream…", ToastTone.INFO)
+            return
+        }
+        if (bleTransport.liveSensorStatus.value.activeType == null) {
+            workoutStartedLiveCheck = true
+            _workoutLiveHr.value = _workoutLiveHr.value.copy(isMeasuring = true, statusNote = "Measuring…")
+            bleTransport.startLiveCheck(RealTimeReadingType.HEART_RATE)
+        }
+    }
+
+    private fun observeWorkoutHeartRateLifecycle() {
+        viewModelScope.launch {
+            combine(
+                liveWorkoutController.state,
+                liveGymController.state,
+                bleTransport.connectionState,
+                bleTransport.activeCapabilities,
+                bleTransport.activeProtocolName
+            ) { cardio, gym, conn, caps, protoName ->
+                WorkoutHrInputs(
+                    anyActive = cardio.isActive || gym.isActive,
+                    anyRunning = (cardio.phase == LiveWorkoutPhase.RUNNING) || (gym.isActive && !gym.isPaused),
+                    connected = conn == BleConnectionState.CONNECTED,
+                    caps = caps,
+                    protocolName = protoName
+                )
+            }.collect { input ->
+                // Clear buffered session HR stats when starting a brand-new workout.
+                if (input.anyActive && !workoutSessionWasActive) {
+                    workoutHrSamples.clear()
+                    _workoutLiveHr.value = WorkoutLiveHeartRate()
+                }
+                workoutSessionWasActive = input.anyActive
+
+                if (!input.anyActive) {
+                    workoutHrJob?.cancel()
+                    workoutHrJob = null
+                    if (workoutStartedLiveCheck && bleTransport.liveSensorStatus.value.activeType == RealTimeReadingType.HEART_RATE) {
+                        bleTransport.stopLiveCheck()
+                    }
+                    workoutStartedLiveCheck = false
+                    workoutHrSamples.clear()
+                    _workoutLiveHr.value = WorkoutLiveHeartRate()
+                    return@collect
+                }
+
+                val deviceName = bleTransport.connectedDevice.value?.name ?: prefsRepo.pairedDevice.first()?.name
+                if (!input.connected) {
+                    workoutHrJob?.cancel()
+                    workoutHrJob = null
+                    workoutStartedLiveCheck = false
+                    _workoutLiveHr.value = _workoutLiveHr.value.copy(
+                        isConnected = false,
+                        isMeasuring = false,
+                        isContinuousStream = false,
+                        deviceName = deviceName,
+                        statusNote = "Connect your band or HR strap"
+                    )
+                    return@collect
+                }
+
+                val isContinuousSig = input.protocolName != "QRing / Pebble Qore" &&
+                    WearableCapability.HEART_RATE in input.caps
+                _workoutLiveHr.value = _workoutLiveHr.value.copy(
+                    isConnected = true,
+                    isContinuousStream = isContinuousSig,
+                    deviceName = deviceName,
+                    statusNote = if (!input.anyRunning && _workoutLiveHr.value.currentBpm == null) "Paused" else _workoutLiveHr.value.statusNote
+                )
+
+                if (!input.anyRunning) {
+                    workoutHrJob?.cancel()
+                    workoutHrJob = null
+                    if (workoutStartedLiveCheck && bleTransport.liveSensorStatus.value.activeType == RealTimeReadingType.HEART_RATE) {
+                        bleTransport.stopLiveCheck()
+                    }
+                    workoutStartedLiveCheck = false
+                    _workoutLiveHr.value = _workoutLiveHr.value.copy(isMeasuring = false)
+                    return@collect
+                }
+
+                if (isContinuousSig) {
+                    workoutHrJob?.cancel()
+                    workoutHrJob = null
+                    _workoutLiveHr.value = _workoutLiveHr.value.copy(
+                        isMeasuring = true,
+                        statusNote = if (_workoutLiveHr.value.currentBpm == null) "Waiting for stream…" else null
+                    )
+                    bleTransport.liveTelemetry.value.let { t ->
+                        val ts = t.lastHrEpochMs
+                        val bpm = t.lastHrBpm
+                        if (ts != null && bpm != null && System.currentTimeMillis() - ts <= 15_000L && workoutHrSamples.isEmpty()) {
+                            appendWorkoutHrSample(bpm, ts)
+                        }
+                    }
+                    return@collect
+                }
+
+                // Oudmon / Pebble Qore: politely poll verified 0x69 HR command every ~15s between readings.
+                if (workoutHrJob?.isActive != true) {
+                    workoutHrJob = viewModelScope.launch {
+                        while (isWorkoutHrStreamingActive() && bleTransport.connectionState.value == BleConnectionState.CONNECTED) {
+                            if (bleTransport.liveSensorStatus.value.activeType == null) {
+                                workoutStartedLiveCheck = true
+                                _workoutLiveHr.value = _workoutLiveHr.value.copy(
+                                    isMeasuring = true,
+                                    statusNote = if (_workoutLiveHr.value.currentBpm == null) "Measuring…" else null
+                                )
+                                bleTransport.startLiveCheck(RealTimeReadingType.HEART_RATE)
+                                var waitedMs = 0L
+                                while (bleTransport.liveSensorStatus.value.activeType != null && waitedMs < 45_000L) {
+                                    delay(400L)
+                                    waitedMs += 400L
+                                }
+                                workoutStartedLiveCheck = false
+                                val lastMsg = bleTransport.liveSensorStatus.value.statusMessage
+                                _workoutLiveHr.value = _workoutLiveHr.value.copy(
+                                    isMeasuring = false,
+                                    statusNote = if (_workoutLiveHr.value.currentBpm == null) {
+                                        lastMsg?.takeIf { it.contains("snug", ignoreCase = true) || it.contains("No ", ignoreCase = true) }
+                                            ?: "Waiting for next reading…"
+                                    } else {
+                                        null
+                                    }
+                                )
+                            }
+                            delay(WORKOUT_HR_POLL_INTERVAL_MS)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private data class WorkoutHrInputs(
+        val anyActive: Boolean,
+        val anyRunning: Boolean,
+        val connected: Boolean,
+        val caps: Set<WearableCapability>,
+        val protocolName: String?
+    )
+
     companion object {
         private const val AUTO_VITALS_INTERVAL_MS = 30 * 60_000L
         private const val TELEMETRY_PERSIST_INTERVAL_MS = 15_000L
+        private const val WORKOUT_HR_POLL_INTERVAL_MS = 15_000L
         const val LOW_BATTERY_PERCENT = 20
         const val CRITICAL_BATTERY_PERCENT = 10
         const val BATTERY_RECOVERY_RESET_PERCENT = 25

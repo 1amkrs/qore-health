@@ -78,6 +78,32 @@ data class WorkoutDetail(
 )
 
 @Serializable
+enum class HeartRateZone(val number: Int, val label: String) {
+    WARM_UP(1, "Warm-up"),
+    EASY(2, "Easy"),
+    AEROBIC(3, "Aerobic"),
+    THRESHOLD(4, "Threshold"),
+    PEAK(5, "Peak")
+}
+
+@Serializable
+data class WorkoutLiveHeartRate(
+    val currentBpm: Int? = null,
+    val lastUpdatedEpochMs: Long? = null,
+    val avgBpm: Int? = null,
+    val minBpm: Int? = null,
+    val maxBpm: Int? = null,
+    val recentSamplesBpm: List<Int> = emptyList(),
+    val isConnected: Boolean = false,
+    val isMeasuring: Boolean = false,
+    val isContinuousStream: Boolean = false,
+    val statusNote: String? = null,
+    val deviceName: String? = null
+) {
+    val hasReadings: Boolean get() = currentBpm != null
+}
+
+@Serializable
 data class LiveWorkoutState(
     val phase: LiveWorkoutPhase = LiveWorkoutPhase.IDLE,
     val countdownSeconds: Int = 0,
@@ -96,6 +122,9 @@ data class LiveWorkoutState(
     val avgPaceSecPerKm: Int? = null,
     val steps: Int = 0,
     val liveHeartRateBpm: Int? = null,
+    val avgHeartRateBpm: Int? = null,
+    val maxHeartRateBpm: Int? = null,
+    val heartRateSamplesBpm: List<Int> = emptyList(),
     val splits: List<WorkoutSplit> = emptyList(),
     val routePoints: List<RoutePoint> = emptyList(),
     val lastLapElapsedMs: Long = 0L,

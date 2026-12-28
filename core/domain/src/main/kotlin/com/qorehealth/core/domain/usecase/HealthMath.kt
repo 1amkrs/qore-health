@@ -8,6 +8,7 @@ import com.qorehealth.core.domain.model.SleepSession
 import com.qorehealth.core.domain.model.SleepStageSegment
 import com.qorehealth.core.domain.model.SleepStageType
 import com.qorehealth.core.domain.model.VitalsSummary
+import com.qorehealth.core.domain.model.HeartRateZone
 import com.qorehealth.core.domain.model.WorkoutGoal
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -411,6 +412,22 @@ object HealthMath {
         is WorkoutGoal.Distance -> {
             val targetM = goal.meters.coerceAtLeast(1.0)
             (distanceMeters / targetM).toFloat().coerceIn(0f, 1f)
+        }
+    }
+
+    /** Standard Fox formula max HR estimate bounded to safe human range. */
+    fun estimateMaxHeartRate(ageYears: Int): Int =
+        (220 - ageYears.coerceIn(10, 100)).coerceIn(120, 210)
+
+    /** Maps a real heart rate reading into a 5-zone %MaxHR training zone. */
+    fun heartRateZoneFor(bpm: Int, maxHrBpm: Int): HeartRateZone {
+        val ratio = bpm.toFloat() / maxHrBpm.coerceAtLeast(120).toFloat()
+        return when {
+            ratio < 0.60f -> HeartRateZone.WARM_UP
+            ratio < 0.70f -> HeartRateZone.EASY
+            ratio < 0.80f -> HeartRateZone.AEROBIC
+            ratio < 0.90f -> HeartRateZone.THRESHOLD
+            else -> HeartRateZone.PEAK
         }
     }
 }

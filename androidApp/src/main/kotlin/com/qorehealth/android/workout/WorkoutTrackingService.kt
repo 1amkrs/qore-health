@@ -139,6 +139,7 @@ class WorkoutTrackingService : Service() {
         val statusLabel = if (state.phase == LiveWorkoutPhase.PAUSED) "Paused" else "Live"
         val details = buildList {
             add(HealthMath.formatTimer(state.elapsedMs))
+            state.liveHeartRateBpm?.let { add("$it bpm") }
             if (state.trackGps && state.distanceMeters > 0.0) {
                 add(FormatUtils.distanceKm(state.distanceMeters))
             }

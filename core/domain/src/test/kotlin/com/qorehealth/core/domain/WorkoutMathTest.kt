@@ -1,5 +1,6 @@
 package com.qorehealth.core.domain
 
+import com.qorehealth.core.domain.model.HeartRateZone
 import com.qorehealth.core.domain.model.RoutePoint
 import com.qorehealth.core.domain.model.WorkoutGoal
 import com.qorehealth.core.domain.usecase.HealthMath
@@ -54,5 +55,16 @@ class WorkoutMathTest {
         assertNull(HealthMath.workoutGoalProgress(WorkoutGoal.None, 10_000L, 500.0))
         assertEquals(0.5f, HealthMath.workoutGoalProgress(WorkoutGoal.Time(10), 5 * 60_000L, 0.0)!!, 0.001f)
         assertEquals(1.0f, HealthMath.workoutGoalProgress(WorkoutGoal.Distance(1_000.0), 0L, 1_500.0)!!, 0.001f)
+    }
+
+    @Test
+    fun heartRateZoneBoundariesMatchMaxHrPercentages() {
+        val maxHr = HealthMath.estimateMaxHeartRate(30)
+        assertEquals(190, maxHr)
+        assertEquals(HeartRateZone.WARM_UP, HealthMath.heartRateZoneFor(105, maxHr))
+        assertEquals(HeartRateZone.EASY, HealthMath.heartRateZoneFor(120, maxHr))
+        assertEquals(HeartRateZone.AEROBIC, HealthMath.heartRateZoneFor(142, maxHr))
+        assertEquals(HeartRateZone.THRESHOLD, HealthMath.heartRateZoneFor(160, maxHr))
+        assertEquals(HeartRateZone.PEAK, HealthMath.heartRateZoneFor(175, maxHr))
     }
 }
