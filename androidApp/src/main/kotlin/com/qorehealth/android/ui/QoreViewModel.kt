@@ -3,6 +3,7 @@ package com.qorehealth.android.ui
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.qorehealth.android.ble.SmartScaleManager
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.AppUpdateState
 import com.qorehealth.android.data.BatteryHistoryStore
@@ -22,6 +23,7 @@ import com.qorehealth.core.data.SqlDelightGymRepository
 import com.qorehealth.core.domain.model.ActivityRecord
 import com.qorehealth.core.domain.model.AwardBadge
 import com.qorehealth.core.domain.model.BodyMeasureEntry
+import com.qorehealth.core.domain.model.BodyMeasureKey
 import com.qorehealth.core.domain.model.CircuitDef
 import com.qorehealth.core.domain.model.CustomPlace
 import com.qorehealth.core.domain.model.DataSource
@@ -94,6 +96,7 @@ import com.qorehealth.core.protocol.RawBlePacket
 import com.qorehealth.core.protocol.RawGattCapture
 import com.qorehealth.core.protocol.RealTimeReadingType
 import com.qorehealth.core.protocol.SleepSyncStatus
+import com.qorehealth.core.protocol.SmartScaleState
 import com.qorehealth.core.protocol.WearableCapability
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -178,6 +181,7 @@ class QoreViewModel(
     private val gymExtrasPrefs: GymExtrasPrefs,
     private val prefsRepo: AppPreferencesRepository,
     private val bleTransport: BleDeviceTransport,
+    private val smartScaleManager: SmartScaleManager,
     private val protocolDecoder: QoreProtocolDecoder,
     private val updateChecker: AppUpdateChecker,
     private val liveWorkoutController: LiveWorkoutController,
@@ -257,6 +261,7 @@ class QoreViewModel(
     val calcAge: StateFlow<Int> = gymExtrasPrefs.calcAge
     val calcIsMale: StateFlow<Boolean> = gymExtrasPrefs.calcIsMale
     val liveSensorStatus: StateFlow<LiveSensorStatus> = bleTransport.liveSensorStatus
+    val smartScaleState: StateFlow<SmartScaleState> = smartScaleManager.state
     private val _workoutLiveHr = MutableStateFlow(WorkoutLiveHeartRate())
     val workoutLiveHr: StateFlow<WorkoutLiveHeartRate> = _workoutLiveHr.asStateFlow()
     private val workoutHrSamples = mutableListOf<Int>()
@@ -645,6 +650,8 @@ class QoreViewModel(
 
     fun startBleScan() = bleTransport.startScan()
     fun stopBleScan() = bleTransport.stopScan()
+    fun startScaleWeighIn() = smartScaleManager.startWeighIn()
+    fun stopScaleWeighIn() = smartScaleManager.stopWeighIn()
     fun refreshBluetoothState() = bleTransport.refreshBluetoothState()
     fun clearBleError() = bleTransport.clearError()
 
@@ -1752,6 +1759,34 @@ class QoreViewModel(
         viewModelScope.launch {
             gymExtrasRepo.upsertBodyMeasure(entry)
             showToast("Logged ${entry.key.displayName}", ToastTone.SUCCESS)
+            checkNewlyUnlockedAwards()
+        }
+    }
+
+    fun saveScaleWeighIn(weightKg: Double, bodyFatPercent: Double?) {
+        val nowMs = System.currentTimeMillis()
+        viewModelScope.launch {
+            gymExtrasRepo.upsertBodyMeasure(
+                BodyMeasureEntry(
+                    id = "scale-weight-$nowMs",
+                    dateEpochMs = nowMs,
+                    key = BodyMeasureKey.WEIGHT,
+                    value = weightKg,
+                    note = "Logged via Body Composition"
+                )
+            )
+            if (bodyFatPercent != null && bodyFatPercent in 3.0..65.0) {
+                gymExtrasRepo.upsertBodyMeasure(
+                    BodyMeasureEntry(
+                        id = "scale-bf-$nowMs",
+                        dateEpochMs = nowMs,
+                        key = BodyMeasureKey.BODY_FAT,
+                        value = bodyFatPercent,
+                        note = "Logged via Body Composition"
+                    )
+                )
+            }
+            showToast("Saved ${"%.2f".format(java.util.Locale.US, weightKg)} kg", ToastTone.SUCCESS)
             checkNewlyUnlockedAwards()
         }
     }

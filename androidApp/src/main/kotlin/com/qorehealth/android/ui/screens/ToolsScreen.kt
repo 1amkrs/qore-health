@@ -5,11 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,6 +143,7 @@ fun ToolsScreen(
     onRestoreZip: (Uri) -> Unit = {},
     onImportSessions: (List<GymSessionRecord>) -> Unit = {},
     onImportGpxRoute: (String, List<RoutePoint>) -> Unit = { _, _ -> },
+    onOpenBodyComposition: () -> Unit = {},
     onShowToast: (String) -> Unit = {}
 ) {
     val colors = QoreTheme.colors
@@ -192,8 +204,38 @@ fun ToolsScreen(
         }
 
         item {
+            Surface(
+                onClick = onOpenBodyComposition,
+                shape = RoundedCornerShape(24.dp),
+                color = colors.cardTintedLavender,
+                modifier = Modifier.fillMaxWidth().expressiveEnter(index = 0)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.accentPrimary.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.MonitorWeight, contentDescription = null, tint = colors.accentPrimary, modifier = Modifier.size(22.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Body composition", style = MaterialTheme.typography.titleSmall, color = colors.onCardLavender)
+                        Text("Smart scale, BMI, fat, muscle, water, BMR & goals", style = MaterialTheme.typography.bodySmall, color = colors.onCardLavender.copy(alpha = 0.72f), maxLines = 1)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onCardLavender.copy(alpha = 0.7f))
+                }
+            }
+        }
+
+        item {
             val isLandscape = rememberIsLandscape()
-            Column(modifier = Modifier.expressiveEnter(index = 0)) {
+            Column(modifier = Modifier.expressiveEnter(index = 1)) {
                 ToolsHubGridSections(
                     nutritionEnabled = nutritionEnabled,
                     liveSubtitles = toolSubtitles,

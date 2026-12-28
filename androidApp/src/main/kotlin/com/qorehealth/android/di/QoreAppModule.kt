@@ -2,6 +2,7 @@ package com.qorehealth.android.di
 
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.qorehealth.android.ble.AndroidBleManager
+import com.qorehealth.android.ble.SmartScaleManager
 import com.qorehealth.android.data.AppUpdateChecker
 import com.qorehealth.android.data.GymExtrasPrefs
 import com.qorehealth.android.data.SharedPreferencesAppPrefs
@@ -40,6 +41,7 @@ val qoreAppModule = module {
     single { RestVoiceCoach(androidContext()) }
     single<AppPreferencesRepository> { SharedPreferencesAppPrefs(androidContext()) }
     single<BleDeviceTransport> { AndroidBleManager(androidContext()) }
+    single { SmartScaleManager(androidContext()) }
     single<QoreProtocolDecoder> { UnverifiedPebbleQoreDecoder() }
     single { AppUpdateChecker(cacheDir = androidContext().cacheDir) }
     single { LiveWorkoutController(context = androidContext(), healthRepo = get()) }
@@ -61,6 +63,7 @@ val qoreAppModule = module {
             gymExtrasPrefs = get(),
             prefsRepo = get(),
             bleTransport = get(),
+            smartScaleManager = get(),
             protocolDecoder = get(),
             updateChecker = get(),
             liveWorkoutController = get(),

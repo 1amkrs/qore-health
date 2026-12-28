@@ -90,6 +90,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.qorehealth.android.ui.screens.ActiveWorkoutScreen
+import com.qorehealth.android.ui.screens.BodyCompositionScreen
 import com.qorehealth.android.ui.screens.ActivityScreen
 import com.qorehealth.android.ui.screens.DeviceScreen
 import com.qorehealth.android.ui.screens.GymSessionScreen
@@ -124,6 +125,7 @@ private const val ROUTE_HEART_HEALTH = "heart_health"
 private const val ROUTE_ACTIVE_WORKOUT = "active_workout"
 private const val ROUTE_WORKOUT_SUMMARY = "workout_summary"
 private const val ROUTE_GYM_SESSION = "gym_session"
+private const val ROUTE_BODY_COMPOSITION = "body_composition"
 
 @Composable
 fun QoreAppRoot(
@@ -163,6 +165,7 @@ fun QoreAppRoot(
     val nutritionEnabled by viewModel.nutritionEnabled.collectAsStateWithLifecycle()
     val fastingStartMs by viewModel.fastingStartMs.collectAsStateWithLifecycle()
     val liveSensorStatus by viewModel.liveSensorStatus.collectAsStateWithLifecycle()
+    val smartScaleState by viewModel.smartScaleState.collectAsStateWithLifecycle()
     val workoutLiveHr by viewModel.workoutLiveHr.collectAsStateWithLifecycle()
     val calcHeightCm by viewModel.calcHeightCm.collectAsStateWithLifecycle()
     val calcAge by viewModel.calcAge.collectAsStateWithLifecycle()
@@ -178,7 +181,8 @@ fun QoreAppRoot(
     val isFullScreenOverlay = currentRoute == ROUTE_HEART_HEALTH ||
         currentRoute == ROUTE_ACTIVE_WORKOUT ||
         currentRoute == ROUTE_WORKOUT_SUMMARY ||
-        currentRoute == ROUTE_GYM_SESSION
+        currentRoute == ROUTE_GYM_SESSION ||
+        currentRoute == ROUTE_BODY_COMPOSITION
 
     LaunchedEffect(currentRoute) {
         navMenuExpanded = false
@@ -519,6 +523,9 @@ fun QoreAppRoot(
                                     onRestoreZip = viewModel::restoreFullBackup,
                                     onImportSessions = viewModel::importParsedSessions,
                                     onImportGpxRoute = viewModel::importGpxRoute,
+                                    onOpenBodyComposition = {
+                                        navController.navigate(ROUTE_BODY_COMPOSITION) { launchSingleTop = true }
+                                    },
                                     onShowToast = viewModel::notifyMessage
                                 )
                             }
@@ -599,6 +606,20 @@ fun QoreAppRoot(
                                     }
                                 )
                             }
+                            composable(ROUTE_BODY_COMPOSITION) {
+                                BodyCompositionScreen(
+                                    measures = bodyMeasures,
+                                    smartScaleState = smartScaleState,
+                                    ageYears = calcAge,
+                                    heightCm = calcHeightCm,
+                                    isMale = calcIsMale,
+                                    onBack = { navController.popBackStack() },
+                                    onStartWeighIn = viewModel::startScaleWeighIn,
+                                    onStopWeighIn = viewModel::stopScaleWeighIn,
+                                    onSaveWeighIn = viewModel::saveScaleWeighIn,
+                                    onUpdateProfile = viewModel::setCalcProfile
+                                )
+                            }
                             composable(ROUTE_HEART_HEALTH) {
                                 HeartHealthScreen(
                                     state = state,
@@ -622,9 +643,15 @@ fun QoreAppRoot(
                             composable(QoreDestination.DEVICE.route) {
                                 DeviceScreen(
                                     state = state,
+                                    smartScaleState = smartScaleState,
                                     bottomContentPadding = tabBottomPadding,
                                     onStartScan = viewModel::startBleScan,
                                     onStopScan = viewModel::stopBleScan,
+                                    onStartScaleWeighIn = viewModel::startScaleWeighIn,
+                                    onStopScaleWeighIn = viewModel::stopScaleWeighIn,
+                                    onOpenBodyComposition = {
+                                        navController.navigate(ROUTE_BODY_COMPOSITION) { launchSingleTop = true }
+                                    },
                                     onConnectDevice = viewModel::connectDevice,
                                     onReconnectDevice = viewModel::reconnectPairedDevice,
                                     onDisconnectDevice = viewModel::disconnectDevice,

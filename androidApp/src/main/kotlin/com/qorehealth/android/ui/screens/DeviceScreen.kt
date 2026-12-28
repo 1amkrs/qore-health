@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Watch
@@ -89,6 +90,8 @@ import com.qorehealth.android.ui.theme.QoreTheme
 import com.qorehealth.core.domain.usecase.BatteryEstimate
 import com.qorehealth.core.protocol.BleConnectionState
 import com.qorehealth.core.protocol.BleScanResult
+import com.qorehealth.core.protocol.ScaleStatus
+import com.qorehealth.core.protocol.SmartScaleState
 import com.qorehealth.core.protocol.WearableCapability
 import com.qorehealth.core.protocol.WearableProtocolRegistry
 import java.util.Locale
@@ -97,9 +100,13 @@ import java.util.Locale
 @Composable
 fun DeviceScreen(
     state: QoreUiState,
+    smartScaleState: SmartScaleState = SmartScaleState(),
     bottomContentPadding: Dp = 108.dp,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
+    onStartScaleWeighIn: () -> Unit = {},
+    onStopScaleWeighIn: () -> Unit = {},
+    onOpenBodyComposition: () -> Unit = {},
     onConnectDevice: (BleScanResult) -> Unit,
     onReconnectDevice: () -> Unit = {},
     onDisconnectDevice: () -> Unit,
@@ -343,6 +350,85 @@ fun DeviceScreen(
         }
     }
 
+    val smartScaleCard: @Composable () -> Unit = {
+        val activeScale = smartScaleState.status == ScaleStatus.SCANNING ||
+            smartScaleState.status == ScaleStatus.CONNECTING ||
+            smartScaleState.status == ScaleStatus.CONNECTED
+        val scaleTint = if (activeScale) colors.cardTintedSky else colors.card
+        val scaleFg = if (activeScale) colors.onCardSky else colors.textPrimary
+        val subtitle = smartScaleState.statusMessage
+            ?: smartScaleState.deviceName?.let { "Last seen: $it" }
+            ?: "Step on Dr Trust or BLE scale"
+        QoreCard(
+            modifier = Modifier.fillMaxWidth().expressiveEnter(index = 3),
+            containerColor = scaleTint,
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = 16.dp,
+            onClick = onOpenBodyComposition
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.accentPrimary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MonitorWeight,
+                        contentDescription = null,
+                        tint = colors.accentPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = smartScaleState.deviceName ?: "Smart scale",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = scaleFg,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scaleFg.copy(alpha = 0.72f),
+                        maxLines = 2
+                    )
+                    smartScaleState.lastRawHex?.takeIf { activeScale || smartScaleState.capturedPacketCount > 0 }?.let { hex ->
+                        Text(
+                            text = "Frame ${smartScaleState.capturedPacketCount}: ${hex.take(24)}${if (hex.length > 24) "…" else ""}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scaleFg.copy(alpha = 0.58f),
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (activeScale) {
+                    OutlinedButton(
+                        onClick = onStopScaleWeighIn,
+                        shape = ExpressiveShapes.Pill
+                    ) {
+                        Text("Stop")
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            if (hasAllBlePermissions()) onStartScaleWeighIn()
+                            else permissionLauncher.launch(AndroidBleManager.REQUIRED_PERMISSIONS)
+                        },
+                        shape = ExpressiveShapes.Pill
+                    ) {
+                        Text("Weigh in")
+                    }
+                }
+            }
+        }
+    }
+
     val errorCard: @Composable () -> Unit = {
         state.bleError?.let {
             QoreCard(containerColor = colors.cardTintedRose, shape = RoundedCornerShape(24.dp), contentPadding = 16.dp) {
@@ -490,6 +576,7 @@ fun DeviceScreen(
                         errorCard()
                         primaryActionsRow()
                         actionsGroup()
+                        smartScaleCard()
                     }
                 }
             }
@@ -504,6 +591,7 @@ fun DeviceScreen(
             }
             item { primaryActionsRow() }
             item { actionsGroup() }
+            item { smartScaleCard() }
         }
     }
 
