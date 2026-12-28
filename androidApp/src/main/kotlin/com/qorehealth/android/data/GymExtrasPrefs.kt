@@ -50,6 +50,28 @@ class GymExtrasPrefs(context: Context) {
     private val _calcIsMale = MutableStateFlow(prefs.getBoolean(KEY_CALC_IS_MALE, true))
     val calcIsMale: StateFlow<Boolean> = _calcIsMale.asStateFlow()
 
+    private val _targetWeightKg = MutableStateFlow(
+        if (prefs.contains(KEY_TARGET_WEIGHT_BITS)) {
+            Double.fromBits(prefs.getLong(KEY_TARGET_WEIGHT_BITS, 0L))
+                .takeIf { it.isFinite() && it in 25.0..250.0 }
+        } else {
+            null
+        }
+    )
+    val targetWeightKg: StateFlow<Double?> = _targetWeightKg.asStateFlow()
+
+    fun setTargetWeightKg(kg: Double?) {
+        val valid = kg?.takeIf { it.isFinite() }?.coerceIn(25.0, 250.0)
+        if (valid == null) {
+            prefs.edit().remove(KEY_TARGET_WEIGHT_BITS).apply()
+            _targetWeightKg.value = null
+        } else {
+            val rounded = kotlin.math.round(valid * 10.0) / 10.0
+            prefs.edit().putLong(KEY_TARGET_WEIGHT_BITS, rounded.toRawBits()).apply()
+            _targetWeightKg.value = rounded
+        }
+    }
+
     fun setCalcProfile(heightCm: Int, age: Int, isMale: Boolean) {
         val h = heightCm.coerceIn(100, 250)
         val a = age.coerceIn(12, 110)
@@ -144,5 +166,6 @@ class GymExtrasPrefs(context: Context) {
         private const val KEY_CALC_HEIGHT_CM = "calc_height_cm"
         private const val KEY_CALC_AGE = "calc_age"
         private const val KEY_CALC_IS_MALE = "calc_is_male"
+        private const val KEY_TARGET_WEIGHT_BITS = "target_weight_kg_bits"
     }
 }

@@ -170,6 +170,7 @@ fun QoreAppRoot(
     val calcHeightCm by viewModel.calcHeightCm.collectAsStateWithLifecycle()
     val calcAge by viewModel.calcAge.collectAsStateWithLifecycle()
     val calcIsMale by viewModel.calcIsMale.collectAsStateWithLifecycle()
+    val targetWeightKg by viewModel.targetWeightKg.collectAsStateWithLifecycle()
     val pendingCelebrationMedals by viewModel.pendingCelebrationMedals.collectAsStateWithLifecycle()
     val lowBatteryPrompt by viewModel.lowBatteryPrompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -426,6 +427,10 @@ fun QoreAppRoot(
                                     calcHeightCm = calcHeightCm,
                                     calcAge = calcAge,
                                     calcIsMale = calcIsMale,
+                                    targetWeightKg = targetWeightKg,
+                                    onOpenBodyComposition = {
+                                        navController.navigate(ROUTE_BODY_COMPOSITION) { launchSingleTop = true }
+                                    },
                                     onSaveCalcProfile = viewModel::setCalcProfile,
                                     onImportProgram = viewModel::importProgramTemplate,
                                     onSetActivePlaceId = viewModel::setActivePlaceId,
@@ -613,11 +618,23 @@ fun QoreAppRoot(
                                     ageYears = calcAge,
                                     heightCm = calcHeightCm,
                                     isMale = calcIsMale,
+                                    targetWeightKg = targetWeightKg,
+                                    routines = routines,
+                                    exercises = allExercises,
+                                    equipmentPlace = equipmentPlace,
                                     onBack = { navController.popBackStack() },
                                     onStartWeighIn = viewModel::startScaleWeighIn,
                                     onStopWeighIn = viewModel::stopScaleWeighIn,
                                     onSaveWeighIn = viewModel::saveScaleWeighIn,
-                                    onUpdateProfile = viewModel::setCalcProfile
+                                    onUpdateProfile = viewModel::setCalcProfile,
+                                    onSetTargetWeight = viewModel::setTargetWeightKg,
+                                    onOpenWorkouts = {
+                                        navController.navigate(QoreDestination.WORKOUTS.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
                                 )
                             }
                             composable(ROUTE_HEART_HEALTH) {

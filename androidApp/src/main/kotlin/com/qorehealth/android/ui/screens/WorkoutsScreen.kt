@@ -148,6 +148,10 @@ import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.model.WorkoutDetail
 import com.qorehealth.core.domain.model.WorkoutGoal
 import com.qorehealth.core.domain.model.WorkoutSession
+import com.qorehealth.core.domain.usecase.BodyCompositionInput
+import com.qorehealth.core.domain.usecase.BodyCompositionMath
+import com.qorehealth.core.domain.usecase.BodyTrainingGoal
+import com.qorehealth.core.domain.usecase.BodyWorkoutRecommendation
 import com.qorehealth.core.domain.usecase.GymMath
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
@@ -219,6 +223,8 @@ fun WorkoutsScreen(
     calcHeightCm: Int = 175,
     calcAge: Int = 26,
     calcIsMale: Boolean = true,
+    targetWeightKg: Double? = null,
+    onOpenBodyComposition: () -> Unit = {},
     onSaveCalcProfile: (heightCm: Int, age: Int, isMale: Boolean) -> Unit = { _, _, _ -> },
     onImportProgram: (ProgramTemplate) -> Unit = {},
     onSetActivePlaceId: (String?) -> Unit = {},
@@ -288,6 +294,43 @@ fun WorkoutsScreen(
             val id = planMap[todayDate.dayOfWeek]?.routineId
             routines.firstOrNull { it.id == id }
         }
+    }
+    val bodyRecommendation = remember(
+        bodyMeasures,
+        calcHeightCm,
+        calcAge,
+        calcIsMale,
+        targetWeightKg,
+        routines,
+        exercises,
+        equipmentPlace,
+        todayRoutine
+    ) {
+        val latestWeightEntry = bodyMeasures
+            .filter { it.key == BodyMeasureKey.WEIGHT }
+            .maxByOrNull { it.dateEpochMs } ?: return@remember null
+        val imp = BodyCompositionMath.parseImpedanceFromNote(latestWeightEntry.note)
+        val latestBf = bodyMeasures
+            .filter { it.key == BodyMeasureKey.BODY_FAT }
+            .maxByOrNull { it.dateEpochMs }?.value
+        val report = BodyCompositionMath.calculate(
+            BodyCompositionInput(
+                weightKg = latestWeightEntry.value,
+                heightCm = calcHeightCm.toDouble(),
+                ageYears = calcAge,
+                isMale = calcIsMale,
+                impedanceOhm = imp,
+                knownBodyFatPercent = if (imp == null) latestBf else null,
+                targetWeightKg = targetWeightKg
+            )
+        ) ?: return@remember null
+        BodyCompositionMath.recommendWorkout(
+            report = report,
+            routines = routines,
+            exercises = exercises,
+            equipmentPlace = equipmentPlace,
+            todayRoutine = todayRoutine
+        )
     }
 
     val toolSubtitles = remember(
@@ -422,11 +465,18 @@ fun WorkoutsScreen(
                             },
                             onStartRoutine = onStartRoutine,
                             onStartMuscleFocus = { onStartMuscleFocus(selectedMuscles) },
+                            onStartSuggestedMuscles = onStartMuscleFocus,
                             onStartEmptyStrength = onStartEmptyStrength,
                             onStartWarmup = {
                                 onStartCardio(WorkoutCategory.YOGA, WorkoutGoal.Time(10), false, false, false)
                             },
+                            onStartRecommendedCardio = { category, minutes ->
+                                onStartCardio(category, WorkoutGoal.Time(minutes), category.isOutdoor, category.isOutdoor, false)
+                            },
                             onOpenCardio = { showCardioSheet = true },
+                            bodyRecommendation = bodyRecommendation,
+                            routines = routines,
+                            onOpenBodyComposition = onOpenBodyComposition,
                             toolSubtitles = toolSubtitles,
                             onOpenTool = { activeTool = it },
                             onOpenAllTools = onOpenTools
@@ -983,6 +1033,170 @@ fun WorkoutsScreen(
     )
 }
 
+@Composable
+private fun BodyGoalWorkoutCard(
+    recommendation: BodyWorkoutRecommendation?,
+    weightUnit: WeightUnit,
+    matchedRoutine: RoutineDef?,
+    onStartCardio: (WorkoutCategory, Int) -> Unit,
+    onStartRoutine: (RoutineDef) -> Unit,
+    onStartSuggestedMuscles: (Set<MuscleGroup>) -> Unit,
+    onOpenBodyComposition: () -> Unit
+) {
+    val colors = QoreTheme.colors
+    if (recommendation == null) {
+        Surface(
+            onClick = onOpenBodyComposition,
+            shape = RoundedCornerShape(24.dp),
+            color = colors.card,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Tailor workouts to your body",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "Weigh in or set a target weight to personalize picks.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                }
+                Surface(shape = ExpressiveShapes.Pill, color = colors.cardTintedLavender) {
+                    Text(
+                        text = "Set up",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accentPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val (badgeBg, badgeFg) = when (recommendation.goal) {
+        BodyTrainingGoal.FAT_LOSS -> colors.cardTintedRose to colors.heartAccent
+        BodyTrainingGoal.MUSCLE_GAIN -> colors.cardTintedLavender to colors.accentPrimary
+        BodyTrainingGoal.RECOMP -> colors.cardTintedSky to colors.distanceAccent
+        BodyTrainingGoal.MAINTAIN -> colors.cardTintedMint to colors.positiveGreen
+    }
+    val curText = formatBodyWeight(recommendation.currentWeightKg, weightUnit)
+    val goalText = formatBodyWeight(recommendation.targetWeightKg, weightUnit)
+
+    QoreCard(containerColor = colors.card, shape = RoundedCornerShape(26.dp), contentPadding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(shape = ExpressiveShapes.Pill, color = badgeBg) {
+                        Text(
+                            text = recommendation.goal.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                    Text(
+                        text = "$curText → $goalText",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.textSecondary
+                    )
+                }
+                Surface(
+                    onClick = onOpenBodyComposition,
+                    shape = ExpressiveShapes.Pill,
+                    color = colors.surfaceContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("Body", style = MaterialTheme.typography.labelSmall, color = colors.accentPrimary)
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Open body composition", tint = colors.accentPrimary, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = recommendation.headline,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = recommendation.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { onStartCardio(recommendation.recommendedCardioCategory, recommendation.recommendedCardioMinutes) },
+                    shape = ExpressiveShapes.Pill,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.DirectionsRun, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "${recommendation.recommendedCardioMinutes}m ${recommendation.recommendedCardioCategory.displayName.lowercase()}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                }
+                Surface(
+                    onClick = {
+                        if (matchedRoutine != null) onStartRoutine(matchedRoutine)
+                        else onStartSuggestedMuscles(recommendation.suggestedMuscles)
+                    },
+                    shape = ExpressiveShapes.Pill,
+                    color = colors.cardTintedLavender,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.FitnessCenter, contentDescription = null, tint = colors.onCardLavender, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = matchedRoutine?.name ?: "Focus lifts",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.onCardLavender,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatBodyWeight(kg: Double, unit: WeightUnit): String =
+    if (unit == WeightUnit.LB) "${"%.1f".format(Locale.US, kg * 2.20462)} lb"
+    else "${"%.1f".format(Locale.US, kg)} kg"
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrainTabContent(
@@ -1001,9 +1215,14 @@ private fun TrainTabContent(
     onToggleMuscle: (MuscleGroup) -> Unit,
     onStartRoutine: (RoutineDef) -> Unit,
     onStartMuscleFocus: () -> Unit,
+    onStartSuggestedMuscles: (Set<MuscleGroup>) -> Unit,
     onStartEmptyStrength: () -> Unit,
     onStartWarmup: () -> Unit,
+    onStartRecommendedCardio: (WorkoutCategory, Int) -> Unit,
     onOpenCardio: () -> Unit,
+    bodyRecommendation: BodyWorkoutRecommendation?,
+    routines: List<RoutineDef>,
+    onOpenBodyComposition: () -> Unit,
     toolSubtitles: Map<WorkoutToolDest, String>,
     onOpenTool: (WorkoutToolDest) -> Unit,
     onOpenAllTools: () -> Unit
@@ -1045,6 +1264,10 @@ private fun TrainTabContent(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = when {
+                        todayRoutine != null && bodyRecommendation?.recommendedRoutineId == todayRoutine.id && scheduleMode == TrainingScheduleMode.ROTATION ->
+                            "NEXT IN ROTATION · MATCHES GOAL"
+                        todayRoutine != null && bodyRecommendation?.recommendedRoutineId == todayRoutine.id ->
+                            "TODAY'S PLAN · MATCHES GOAL"
                         todayRoutine != null && scheduleMode == TrainingScheduleMode.ROTATION -> "NEXT IN ROTATION"
                         todayRoutine != null -> "TODAY'S PLAN"
                         else -> "READY TO TRAIN"
@@ -1092,6 +1315,17 @@ private fun TrainTabContent(
             )
         }
     }
+
+    // Body Composition & Target Weight linked workout suggestion card
+    BodyGoalWorkoutCard(
+        recommendation = bodyRecommendation,
+        weightUnit = weightUnit,
+        matchedRoutine = bodyRecommendation?.recommendedRoutineId?.let { id -> routines.firstOrNull { it.id == id } },
+        onStartCardio = onStartRecommendedCardio,
+        onStartRoutine = onStartRoutine,
+        onStartSuggestedMuscles = onStartSuggestedMuscles,
+        onOpenBodyComposition = onOpenBodyComposition
+    )
 
     // Weekly training dots strip (M..S)
     Surface(shape = RoundedCornerShape(24.dp), color = colors.card, modifier = Modifier.fillMaxWidth()) {

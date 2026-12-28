@@ -1,7 +1,14 @@
 package com.qorehealth.core.domain
 
+import com.qorehealth.core.domain.model.EquipmentType
+import com.qorehealth.core.domain.model.ExerciseDef
+import com.qorehealth.core.domain.model.MuscleGroup
+import com.qorehealth.core.domain.model.RoutineDef
+import com.qorehealth.core.domain.model.RoutineExerciseTarget
+import com.qorehealth.core.domain.model.WorkoutCategory
 import com.qorehealth.core.domain.usecase.BodyCompositionInput
 import com.qorehealth.core.domain.usecase.BodyCompositionMath
+import com.qorehealth.core.domain.usecase.BodyTrainingGoal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -69,5 +76,71 @@ class BodyCompositionMathTest {
         )!!
         val fitTips = BodyCompositionMath.buildImprovementTips(fit)
         assertTrue(fitTips.isNotEmpty() && fitTips.size <= 3)
+    }
+
+    @Test
+    fun honorsCustomTargetWeightAndParsesImpedanceNote() {
+        assertEquals(532, BodyCompositionMath.parseImpedanceFromNote("SSW526 · 532 Ω"))
+        assertNull(BodyCompositionMath.parseImpedanceFromNote("Manual entry"))
+
+        val cutReport = BodyCompositionMath.calculate(
+            BodyCompositionInput(
+                weightKg = 73.2,
+                heightCm = 171.0,
+                ageYears = 25,
+                isMale = true,
+                impedanceOhm = 532,
+                targetWeightKg = 68.0
+            )
+        )!!
+        assertTrue(cutReport.isCustomTargetWeight)
+        assertEquals(68.0, cutReport.recommendedTargetWeightKg, 0.01)
+        assertEquals(-5.2, cutReport.weightControlKg, 0.05)
+
+        val gainReport = BodyCompositionMath.calculate(
+            BodyCompositionInput(
+                weightKg = 64.0,
+                heightCm = 175.0,
+                ageYears = 25,
+                isMale = true,
+                knownBodyFatPercent = 14.0,
+                targetWeightKg = 70.0
+            )
+        )!!
+        assertTrue(gainReport.isCustomTargetWeight)
+        assertEquals(6.0, gainReport.weightControlKg, 0.05)
+    }
+
+    @Test
+    fun recommendsTailoredWorkoutsForEachGoal() {
+        val exFull = ExerciseDef("ex1", "Goblet Squat", MuscleGroup.QUADS, equipment = EquipmentType.DUMBBELL)
+        val exBack = ExerciseDef("ex2", "Row", MuscleGroup.BACK, equipment = EquipmentType.DUMBBELL)
+        val exChest = ExerciseDef("ex3", "Bench Press", MuscleGroup.CHEST, equipment = EquipmentType.BARBELL)
+        val exercises = listOf(exFull, exBack, exChest)
+        val fullBody = RoutineDef("r-full", "Full Body Express", exercises = listOf(RoutineExerciseTarget("ex1"), RoutineExerciseTarget("ex2"), RoutineExerciseTarget("ex3")))
+        val pushDay = RoutineDef("r-push", "Push Strength", exercises = listOf(RoutineExerciseTarget("ex3"), RoutineExerciseTarget("ex2")))
+
+        val fatLossReport = BodyCompositionMath.calculate(
+            BodyCompositionInput(weightKg = 78.0, heightCm = 171.0, ageYears = 26, isMale = true, targetWeightKg = 70.0)
+        )!!
+        val fatLossRec = BodyCompositionMath.recommendWorkout(fatLossReport, listOf(fullBody, pushDay), exercises)
+        assertEquals(BodyTrainingGoal.FAT_LOSS, fatLossRec.goal)
+        assertEquals("r-full", fatLossRec.recommendedRoutineId)
+        assertTrue(fatLossRec.recommendedCardioCategory == WorkoutCategory.RUN || fatLossRec.recommendedCardioCategory == WorkoutCategory.WALK)
+
+        val gainReport = BodyCompositionMath.calculate(
+            BodyCompositionInput(weightKg = 64.0, heightCm = 175.0, ageYears = 25, isMale = true, knownBodyFatPercent = 14.0, targetWeightKg = 70.0)
+        )!!
+        val gainRec = BodyCompositionMath.recommendWorkout(gainReport, listOf(fullBody, pushDay), exercises)
+        assertEquals(BodyTrainingGoal.MUSCLE_GAIN, gainRec.goal)
+        assertEquals(WorkoutCategory.WALK, gainRec.recommendedCardioCategory)
+
+        val maintainReport = BodyCompositionMath.calculate(
+            BodyCompositionInput(weightKg = 68.0, heightCm = 175.0, ageYears = 25, isMale = true, knownBodyFatPercent = 15.0, targetWeightKg = 68.0)
+        )!!
+        val emptyRoutineRec = BodyCompositionMath.recommendWorkout(maintainReport, emptyList(), exercises)
+        assertEquals(BodyTrainingGoal.MAINTAIN, emptyRoutineRec.goal)
+        assertNull(emptyRoutineRec.recommendedRoutineId)
+        assertTrue(emptyRoutineRec.suggestedMuscles.isNotEmpty())
     }
 }

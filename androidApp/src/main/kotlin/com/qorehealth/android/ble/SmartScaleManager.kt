@@ -65,7 +65,8 @@ class SmartScaleManager(
         val heightCm: Int = 170,
         val ageYears: Int = 28,
         val isMale: Boolean = true,
-        val initialWeightKg: Double = 70.0
+        val initialWeightKg: Double = 70.0,
+        val targetWeightKg: Double = initialWeightKg
     )
 
     private val _state = MutableStateFlow(SmartScaleState())
@@ -248,7 +249,8 @@ class SmartScaleManager(
                 heightCm = p.heightCm,
                 ageYears = p.ageYears,
                 isMale = p.isMale,
-                initialWeightKg = p.initialWeightKg
+                initialWeightKg = p.initialWeightKg,
+                targetWeightKg = p.targetWeightKg
             )
             Log.i(
                 TAG,
@@ -416,13 +418,15 @@ class SmartScaleManager(
         heightCm: Int = 170,
         ageYears: Int = 28,
         isMale: Boolean = true,
-        initialWeightKg: Double = 70.0
+        initialWeightKg: Double = 70.0,
+        targetWeightKg: Double = initialWeightKg
     ) {
         pendingConfigParams = ConfigParams(
             heightCm = heightCm,
             ageYears = ageYears,
             isMale = isMale,
-            initialWeightKg = initialWeightKg
+            initialWeightKg = initialWeightKg,
+            targetWeightKg = targetWeightKg
         )
         val btAdapter = adapter
         if (btAdapter == null || !btAdapter.isEnabled) {

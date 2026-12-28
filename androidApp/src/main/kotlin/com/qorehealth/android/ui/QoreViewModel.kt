@@ -260,6 +260,7 @@ class QoreViewModel(
     val calcHeightCm: StateFlow<Int> = gymExtrasPrefs.calcHeightCm
     val calcAge: StateFlow<Int> = gymExtrasPrefs.calcAge
     val calcIsMale: StateFlow<Boolean> = gymExtrasPrefs.calcIsMale
+    val targetWeightKg: StateFlow<Double?> = gymExtrasPrefs.targetWeightKg
     val liveSensorStatus: StateFlow<LiveSensorStatus> = bleTransport.liveSensorStatus
     val smartScaleState: StateFlow<SmartScaleState> = smartScaleManager.state
     private val _workoutLiveHr = MutableStateFlow(WorkoutLiveHeartRate())
@@ -660,7 +661,8 @@ class QoreViewModel(
             heightCm = calcHeightCm.value,
             ageYears = calcAge.value,
             isMale = calcIsMale.value,
-            initialWeightKg = latestWeight
+            initialWeightKg = latestWeight,
+            targetWeightKg = targetWeightKg.value ?: latestWeight
         )
     }
     fun stopScaleWeighIn() = smartScaleManager.stopWeighIn()
@@ -1777,6 +1779,16 @@ class QoreViewModel(
     fun setNutritionEnabled(enabled: Boolean) = gymExtrasPrefs.setNutritionEnabled(enabled)
     fun setFastingStartMs(epochMs: Long?) = gymExtrasPrefs.setFastingStartMs(epochMs)
     fun setCalcProfile(heightCm: Int, age: Int, isMale: Boolean) = gymExtrasPrefs.setCalcProfile(heightCm, age, isMale)
+    fun setTargetWeightKg(kg: Double?) {
+        gymExtrasPrefs.setTargetWeightKg(kg)
+        val saved = gymExtrasPrefs.targetWeightKg.value
+        val msg = if (saved != null) {
+            "Target weight set to ${"%.1f".format(java.util.Locale.US, saved)} kg"
+        } else {
+            "Using suggested target weight"
+        }
+        showToast(msg, ToastTone.SUCCESS)
+    }
 
     fun importProgramTemplate(template: ProgramTemplate) {
         viewModelScope.launch {
