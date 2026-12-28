@@ -652,14 +652,64 @@ class QoreViewModel(
 
     fun startBleScan() = bleTransport.startScan()
     fun stopBleScan() = bleTransport.stopScan()
-    fun startScaleWeighIn() = smartScaleManager.startWeighIn()
+    fun startScaleWeighIn() {
+        val latestWeight = bodyMeasures.value
+            .filter { it.key == BodyMeasureKey.WEIGHT }
+            .maxByOrNull { it.dateEpochMs }?.value ?: 70.0
+        smartScaleManager.startWeighIn(
+            heightCm = calcHeightCm.value,
+            ageYears = calcAge.value,
+            isMale = calcIsMale.value,
+            initialWeightKg = latestWeight
+        )
+    }
     fun stopScaleWeighIn() = smartScaleManager.stopWeighIn()
 
     private fun observeSmartScaleReadings() {
         viewModelScope.launch {
+            var lastSavedImpedanceEpochMs = 0L
             smartScaleManager.state.collect { st ->
                 val reading = st.latestReading ?: return@collect
                 if (!reading.isStabilized) return@collect
+
+                val imp = reading.impedanceOhm
+                if (imp != null && reading.timestampEpochMs > lastSavedImpedanceEpochMs) {
+                    lastSavedImpedanceEpochMs = reading.timestampEpochMs
+                    val report = com.qorehealth.core.domain.usecase.BodyCompositionMath.calculate(
+                        com.qorehealth.core.domain.usecase.BodyCompositionInput(
+                            weightKg = reading.weightKg,
+                            heightCm = calcHeightCm.value.toDouble(),
+                            ageYears = calcAge.value,
+                            isMale = calcIsMale.value,
+                            impedanceOhm = imp
+                        )
+                    )
+                    gymExtrasRepo.upsertBodyMeasure(
+                        BodyMeasureEntry(
+                            id = "scale-weight-${reading.timestampEpochMs}",
+                            dateEpochMs = reading.timestampEpochMs,
+                            key = BodyMeasureKey.WEIGHT,
+                            value = reading.weightKg,
+                            note = "${reading.sourceProtocol} · $imp Ω"
+                        )
+                    )
+                    if (report != null) {
+                        gymExtrasRepo.upsertBodyMeasure(
+                            BodyMeasureEntry(
+                                id = "scale-bf-${reading.timestampEpochMs}",
+                                dateEpochMs = reading.timestampEpochMs,
+                                key = BodyMeasureKey.BODY_FAT,
+                                value = report.bodyFatPercent,
+                                note = "BIA from $imp Ω"
+                            )
+                        )
+                    }
+                    lastSavedScaleWeightEpochMs = reading.timestampEpochMs
+                    showToast("Saved ${"%.2f".format(java.util.Locale.US, reading.weightKg)} kg · $imp Ω BIA", ToastTone.SUCCESS)
+                    checkNewlyUnlockedAwards()
+                    return@collect
+                }
+
                 if (reading.timestampEpochMs <= lastSavedScaleWeightEpochMs) return@collect
                 // Deduplicate rapid repeated locked frames from the same weigh-in window.
                 if (reading.timestampEpochMs - lastSavedScaleWeightEpochMs < 8_000L) return@collect

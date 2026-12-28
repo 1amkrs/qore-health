@@ -128,13 +128,97 @@ object SmartScaleUuids {
         // Round to the scale LCD's 0.05 kg display step (e.g. 73.030 -> 73.05 kg).
         val rawKg = grams18 / 1000.0
         val displayKg = kotlin.math.round(rawKg * 20.0) / 20.0
+        // Bit 7 of byte[2] is set by SSW526 once 0xD0 config handshake is active and weight locks.
+        val hardwareStabilized = (value[2].toInt() and 0x80) != 0
 
         return SmartScaleReading(
             weightKg = displayKg,
-            isStabilized = false,
+            isStabilized = hardwareStabilized,
             timestampEpochMs = timestampEpochMs,
             sourceProtocol = "Dr Trust SSW526 (0xFFB2)",
             rawHex = BluetoothSigLabels.formatBytesHex(value)
         )
+    }
+
+    /**
+     * Builds the 20-byte `0xAC 0x27` `0xD0` user profile configuration frame sent
+     * to `0xFFB1` right after enabling `0xFFB2` notifications so the scale runs its
+     * barefoot BIA impedance scan (`0xD6`) instead of staying in weight-only mode.
+     *
+     * Wire layout:
+     * `[0]=0xAC, [1]=0x27, [2..5]=unixSec BE, [6]=0x04, [7]=unit(0=kg), [8]=userId(1),`
+     * `[9]=heightCm, [10..11]=initWeight*100 BE, [12]=age, [13]=gender(1=M,2=F),`
+     * `[14..15]=targetWeight*100 BE, [16]=0x03, [17]=0x00, [18]=0xD0, [19]=sum([2..16])&0xFF`.
+     */
+    fun buildDrTrustSsw526ConfigFrame(
+        epochSeconds: Long,
+        heightCm: Int,
+        ageYears: Int,
+        isMale: Boolean,
+        initialWeightKg: Double = 70.0,
+        targetWeightKg: Double = initialWeightKg,
+        unitCode: Int = 0
+    ): ByteArray {
+        val h = heightCm.coerceIn(100, 240)
+        val a = ageYears.coerceIn(10, 100)
+        val g = if (isMale) 0x01 else 0x02
+        val initW = kotlin.math.ceil(initialWeightKg.coerceIn(20.0, 250.0) * 100.0).toInt().coerceIn(0, 0xFFFF)
+        val targetW = kotlin.math.ceil(targetWeightKg.coerceIn(20.0, 250.0) * 100.0).toInt().coerceIn(0, 0xFFFF)
+
+        val frame = ByteArray(20)
+        frame[0] = DR_TRUST_MAGIC_0.toByte()
+        frame[1] = DR_TRUST_MAGIC_1.toByte()
+        frame[2] = ((epochSeconds ushr 24) and 0xFF).toByte()
+        frame[3] = ((epochSeconds ushr 16) and 0xFF).toByte()
+        frame[4] = ((epochSeconds ushr 8) and 0xFF).toByte()
+        frame[5] = (epochSeconds and 0xFF).toByte()
+        frame[6] = 0x04
+        frame[7] = (unitCode and 0xFF).toByte()
+        frame[8] = 0x01
+        frame[9] = (h and 0xFF).toByte()
+        frame[10] = ((initW ushr 8) and 0xFF).toByte()
+        frame[11] = (initW and 0xFF).toByte()
+        frame[12] = (a and 0xFF).toByte()
+        frame[13] = (g and 0xFF).toByte()
+        frame[14] = ((targetW ushr 8) and 0xFF).toByte()
+        frame[15] = (targetW and 0xFF).toByte()
+        frame[16] = 0x03
+        frame[17] = 0x00
+        frame[18] = 0xD0.toByte()
+
+        var sum = 0
+        for (i in 2..16) {
+            sum += frame[i].toInt() and 0xFF
+        }
+        frame[19] = (sum and 0xFF).toByte()
+        return frame
+    }
+
+    /**
+     * Parses a 20-byte `0xAC 0x27` `0xD6` ADC / bioelectrical impedance frame.
+     * Returns resistance in ohms (`100..1500 Ω`) or `null` if invalid/unsupported.
+     */
+    fun parseDrTrustSsw526ImpedanceFrame(value: ByteArray, currentWeightKg: Double): Int? {
+        if (value.size != 20) return null
+        if ((value[0].toInt() and 0xFF) != DR_TRUST_MAGIC_0) return null
+        if ((value[1].toInt() and 0xFF) != DR_TRUST_MAGIC_1) return null
+        if ((value[18].toInt() and 0xFF) != DR_TRUST_TYPE_IMPEDANCE) return null
+        if ((value[2].toInt() and 0xFF) != 0x01) return null
+
+        var sum = 0
+        for (i in 2..18) {
+            sum += value[i].toInt() and 0xFF
+        }
+        if ((sum and 0x1F) != (value[19].toInt() and 0xFF)) return null
+
+        val rawAdc = ((value[4].toInt() and 0xFF) shl 8) or (value[5].toInt() and 0xFF)
+        if (rawAdc <= 0) return null
+        val ohm = if (rawAdc >= 1500 && currentWeightKg > 10.0) {
+            (((rawAdc - 1000.0) + (currentWeightKg * 10.0 * -0.4)) / 0.6) / 10.0
+        } else {
+            rawAdc.toDouble()
+        }
+        val rounded = kotlin.math.round(ohm).toInt()
+        return rounded.takeIf { it in 100..1500 }
     }
 }

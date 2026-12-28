@@ -93,7 +93,10 @@ fun BodyCompositionScreen(
     }
 
     val activeWeightKg = smartScaleState.latestReading?.weightKg ?: latestWeightEntry?.value
-    val activeImpedance = smartScaleState.latestReading?.impedanceOhm
+    val savedImpedanceOhm = remember(latestWeightEntry?.note) {
+        latestWeightEntry?.note?.let { Regex("(\\d+)\\s*Ω").find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+    }
+    val activeImpedance = smartScaleState.latestReading?.impedanceOhm ?: savedImpedanceOhm
     val report = remember(activeWeightKg, heightCm, ageYears, isMale, activeImpedance, latestBfEntry?.value) {
         activeWeightKg?.let { w ->
             BodyCompositionMath.calculate(

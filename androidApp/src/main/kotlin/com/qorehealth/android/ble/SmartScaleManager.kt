@@ -44,6 +44,12 @@ class SmartScaleManager(
     @Volatile
     private var activeGatt: BluetoothGatt? = null
     @Volatile
+    private var writeChar: BluetoothGattCharacteristic? = null
+    @Volatile
+    private var configSent = false
+    @Volatile
+    private var pendingConfigParams = ConfigParams()
+    @Volatile
     private var opInFlight = false
     @Volatile
     private var lastLiveKg: Double? = null
@@ -51,7 +57,16 @@ class SmartScaleManager(
     private var stableRepeatCount = 0
     @Volatile
     private var lockedWeightSaved = false
+    @Volatile
+    private var lastImpedanceOhm: Int? = null
     private val notifyQueue = ArrayDeque<BluetoothGattCharacteristic>()
+
+    private data class ConfigParams(
+        val heightCm: Int = 170,
+        val ageYears: Int = 28,
+        val isMale: Boolean = true,
+        val initialWeightKg: Double = 70.0
+    )
 
     private val _state = MutableStateFlow(SmartScaleState())
     val state: StateFlow<SmartScaleState> = _state.asStateFlow()
@@ -158,12 +173,17 @@ class SmartScaleManager(
                 return
             }
             notifyQueue.clear()
+            writeChar = null
+            configSent = false
             opInFlight = false
             gatt.services.forEach { svc ->
                 val svcUuid = svc.uuid.toString().lowercase()
                 Log.i(TAG, "SVC $svcUuid")
                 svc.characteristics.forEach { ch ->
                     val chUuid = ch.uuid.toString().lowercase()
+                    if (chUuid == SmartScaleUuids.DR_TRUST_WRITE_CHAR) {
+                        writeChar = ch
+                    }
                     val props = buildList {
                         if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_READ) != 0) add("R")
                         if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0) add("W")
@@ -200,7 +220,58 @@ class SmartScaleManager(
             if (gatt != activeGatt) return
             Log.i(TAG, "onDescriptorWrite char=${descriptor.characteristic.uuid} status=$status")
             opInFlight = false
+            if (status == BluetoothGatt.GATT_SUCCESS &&
+                descriptor.characteristic.uuid.toString().equals(SmartScaleUuids.DR_TRUST_NOTIFY_CHAR, ignoreCase = true)
+            ) {
+                sendDrTrustConfigIfReady(gatt)
+            }
             advanceNotifyQueue(gatt)
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            if (gatt != activeGatt) return
+            Log.i(TAG, "onCharacteristicWrite char=${characteristic.uuid} status=$status")
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun sendDrTrustConfigIfReady(gatt: BluetoothGatt) {
+            if (configSent || !hasConnectPermission()) return
+            val targetChar = writeChar ?: return
+            configSent = true
+            val p = pendingConfigParams
+            val payload = SmartScaleUuids.buildDrTrustSsw526ConfigFrame(
+                epochSeconds = System.currentTimeMillis() / 1000L,
+                heightCm = p.heightCm,
+                ageYears = p.ageYears,
+                isMale = p.isMale,
+                initialWeightKg = p.initialWeightKg
+            )
+            Log.i(
+                TAG,
+                "TX_CONFIG char=${targetChar.uuid} h=${p.heightCm} a=${p.ageYears} male=${p.isMale} w=${p.initialWeightKg} hex=${BluetoothSigLabels.formatBytesHex(payload)}"
+            )
+            runCatching {
+                val writeType = if ((targetChar.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0) {
+                    BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                } else {
+                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeCharacteristic(targetChar, payload, writeType)
+                } else {
+                    targetChar.writeType = writeType
+                    @Suppress("DEPRECATION")
+                    targetChar.value = payload
+                    @Suppress("DEPRECATION")
+                    gatt.writeCharacteristic(targetChar)
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "TX_CONFIG failed", err)
+            }
         }
 
         @Deprecated("Deprecated in API 33, kept for minSdk 26 compatibility")
@@ -224,11 +295,37 @@ class SmartScaleManager(
         val nowMs = System.currentTimeMillis()
         Log.i(TAG, "RX char=$lower len=${value.size} hex=$hex")
 
-        // Log non-weight SSW526 frames (e.g. 0xD6 impedance) explicitly for future verification.
+        // Handle non-weight SSW526 frames (especially 0xD6 impedance!).
         if (lower == SmartScaleUuids.DR_TRUST_NOTIFY_CHAR && value.size == 20) {
             val type = value[18].toInt() and 0xFF
             if (type != SmartScaleUuids.DR_TRUST_TYPE_WEIGHT) {
-                Log.i(TAG, "SSW526_NON_WEIGHT type=0x%02x hex=%s".format(type, hex))
+                val alg = value[17].toInt() and 0xFF
+                val rawAdc = ((value[4].toInt() and 0xFF) shl 8) or (value[5].toInt() and 0xFF)
+                Log.i(TAG, "SSW526_NON_WEIGHT type=0x%02x alg=0x%02x rawAdc=%d hex=%s".format(type, alg, rawAdc, hex))
+                if (type == SmartScaleUuids.DR_TRUST_TYPE_IMPEDANCE) {
+                    val curKg = lastLiveKg ?: _state.value.latestReading?.weightKg ?: pendingConfigParams.initialWeightKg
+                    val ohm = SmartScaleUuids.parseDrTrustSsw526ImpedanceFrame(value, curKg)
+                    if (ohm != null) {
+                        lastImpedanceOhm = ohm
+                        Log.i(TAG, "IMPEDANCE_LOCKED ohm=$ohm alg=0x%02x weightKg=%.2f".format(alg, curKg))
+                        _state.update { cur ->
+                            val base = cur.latestReading ?: return@update cur
+                            val updated = base.copy(
+                                impedanceOhm = ohm,
+                                isStabilized = true,
+                                timestampEpochMs = nowMs,
+                                rawHex = hex
+                            )
+                            cur.copy(
+                                latestReading = updated,
+                                lastRawHex = hex,
+                                capturedPacketCount = cur.capturedPacketCount + 1,
+                                statusMessage = "%.2f kg · %d Ω measured".format(updated.weightKg, ohm)
+                            )
+                        }
+                        return
+                    }
+                }
             }
         }
 
@@ -243,7 +340,7 @@ class SmartScaleManager(
         val stabilizedReading = if (parsed != null) {
             if (parsed.isStabilized) {
                 lockedWeightSaved = true
-                parsed
+                parsed.copy(impedanceOhm = lastImpedanceOhm)
             } else {
                 val prev = lastLiveKg
                 if (prev != null && kotlin.math.abs(prev - parsed.weightKg) < 0.001) {
@@ -257,7 +354,7 @@ class SmartScaleManager(
                     lockedWeightSaved = true
                     Log.i(TAG, "WEIGHT_LOCKED kg=%.2f raw=%s".format(parsed.weightKg, hex))
                 }
-                parsed.copy(isStabilized = isLocked)
+                parsed.copy(isStabilized = isLocked, impedanceOhm = lastImpedanceOhm)
             }
         } else null
 
@@ -268,8 +365,10 @@ class SmartScaleManager(
                 lastRawHex = hex,
                 capturedPacketCount = count,
                 statusMessage = when {
+                    stabilizedReading != null && stabilizedReading.impedanceOhm != null ->
+                        "%.2f kg · %d Ω measured".format(stabilizedReading.weightKg, stabilizedReading.impedanceOhm)
                     stabilizedReading != null && stabilizedReading.isStabilized ->
-                        "%.2f kg · Locked".format(stabilizedReading.weightKg)
+                        "%.2f kg · Measuring body fat…".format(stabilizedReading.weightKg)
                     stabilizedReading != null ->
                         "%.2f kg · Stabilizing…".format(stabilizedReading.weightKg)
                     else ->
@@ -313,7 +412,18 @@ class SmartScaleManager(
     }
 
     @SuppressLint("MissingPermission")
-    fun startWeighIn() {
+    fun startWeighIn(
+        heightCm: Int = 170,
+        ageYears: Int = 28,
+        isMale: Boolean = true,
+        initialWeightKg: Double = 70.0
+    ) {
+        pendingConfigParams = ConfigParams(
+            heightCm = heightCm,
+            ageYears = ageYears,
+            isMale = isMale,
+            initialWeightKg = initialWeightKg
+        )
         val btAdapter = adapter
         if (btAdapter == null || !btAdapter.isEnabled) {
             _state.update { it.copy(status = ScaleStatus.ERROR, statusMessage = "Turn Bluetooth on first.") }
@@ -338,6 +448,8 @@ class SmartScaleManager(
         lastLiveKg = null
         stableRepeatCount = 0
         lockedWeightSaved = false
+        lastImpedanceOhm = null
+        configSent = false
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         runCatching {
             scanner.startScan(null, settings, scanCallback)
@@ -384,6 +496,8 @@ class SmartScaleManager(
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
         notifyQueue.clear()
+        writeChar = null
+        configSent = false
         opInFlight = false
         val old = activeGatt
         activeGatt = null
