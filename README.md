@@ -58,7 +58,10 @@
 
 ## Features
 
-### Standalone Workouts & Tools (`v0.7.7`)
+### Standalone Workouts & Tools (`v0.7.8`)
+- **Dr Trust `SSW526` Smart Scale & Body Composition (`v0.7.8`)**: Independent concurrent BLE weigh-in flow (`0xFFB0` / `0xFFB1` / `0xFFB2`) verified live on `SSW526` hardware (`0xD0` user-profile handshake, `0xD5` 18-bit gram weight + `0x80` hardware lock flag, `0xD6` real Ω impedance, `sum[2..18] & 0x1F` checksum). Auto-saves weight and BIA body fat % straight into `BodyMeasureEntry`, feeding a clutter-free Material 3 Expressive **Body Composition** screen (Overview, Fat, Muscle, Water & Fuel tabs, Body Score ring, BMI, Body Age, visceral/subcutaneous fat, skeletal muscle, bone, lean mass, protein, BMR, goals, daily macros, and peer-reviewed standing foot-to-foot DXA BIA formula).
+- **Live Workout Heart Rate & Refreshed Active UI (`v0.7.8`)**: Automatic live heart rate monitoring across both cardio workouts and strength sessions (`0x2A37` continuous stream or polite 15s Oudmon/Pebble Qore `0x69` polling), pulsing heart card with training zones (`Z1`-`Z5`), smooth cubic Bezier curve, `Avg`/`Max`, mini-pill BPM badge, ongoing notification BPM, session HR summary curve, and 2-column landscape layout.
+- **Expanded Exercise Illustration Coverage (`v0.7.8`)**: Grew offline monochrome vector coverage from **553/897 (61.6%)** to **641/897 (71.5%)**, including **100% of Barbell exercises**, by matching 43 unused CC BY-SA 4.0 aliases and adding 45 custom vectorized single-frame illustrations.
 - **Dedicated Tools Page & Clean Preferences**: **Tools** now sits right next to **Workouts** in the expandable floating navigation menu as a full-screen categorized hub (**Programs**, **Circuits**, **Calculators**, **Places**, **Recovery**, **Body**, **Photos**, **Journal**, **Awards**, **Preferences**, **Backup**). Removed **Gym Pass** and renamed **Pro prefs** to plain-English **Preferences / Workout settings** (**Effort tracking**, **Lighter week weights**, **Voice rest timer**, **Rest alarm sound**).
 - **14 Program Templates, 12 Calculators & Extras**: Smart auto-fill from real logged measurements and best working sets, saved Height/Age/Sex profile, custom Gym Places with plate inventory, HIIT/EMOM Circuits, Recovery protocols, Body measurements, Progress Photos, Journal, Gym Pass (QR/barcode), Nutrition (Beta), and ZIP/CSV Backup & Importers.
 - **3D Extruded Achievement Medals**: Interactive 360-degree spin medals with watertight milled scalloped rim, specular lighting, raised emboss parallax, and matching 1080x1080 PNG share cards.
@@ -101,7 +104,7 @@ qore-health/
 │   ├── protocol/     # Pure Kotlin BLE transport interface, raw GATT capture & decoder + unit tests
 │   └── data/         # SQLDelight schema (v3 migrations), offline-first repos, CSV/JSON export + unit tests
 ├── androidApp/       # Jetpack Compose Material 3 Expressive Android app
-│   ├── assets/       # Offline exercise JSON library + 473 CC BY-SA 4.0 drawings
+│   ├── assets/       # Offline exercise JSON library + 518 monochrome vector drawings
 │   ├── ble/          # Real Android BLE transport & Pebble Qore read-only sync
 │   ├── data/         # WorkManager Auto Sync & reminders, inbuilt updater, backups, prefs
 │   ├── di/           # Koin dependency injection

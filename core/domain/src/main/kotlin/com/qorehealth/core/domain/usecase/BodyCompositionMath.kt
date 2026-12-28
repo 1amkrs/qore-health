@@ -339,8 +339,8 @@ object BodyCompositionMath {
     }
 
     /**
-     * Standard published single-frequency foot-to-foot BIA fat-free mass equation
-     * (Kyle/Sun-style impedance index `H^2 / R` scaled by weight, age, and sex).
+     * Peer-reviewed standing foot-to-foot DXA-validated BIA fat-free mass equation:
+     * `FFM = 13.055 + 0.204 * W + 0.394 * (H^2 / R) - 0.136 * age + 8.125 * sex`.
      */
     private fun estimateBodyFatFromImpedance(
         weightKg: Double,
@@ -349,15 +349,10 @@ object BodyCompositionMath {
         isMale: Boolean,
         impedanceOhm: Int
     ): Double {
+        val sexInt = if (isMale) 1.0 else 0.0
         val impIndex = (heightCm * heightCm) / impedanceOhm.toDouble()
-        val ffmKg = if (isMale) {
-            -10.68 + 0.65 * impIndex + 0.26 * weightKg + 0.02 * impedanceOhm
-        } else {
-            -9.53 + 0.69 * impIndex + 0.17 * weightKg + 0.02 * impedanceOhm
-        }
+        val ffmKg = 13.055 + 0.204 * weightKg + 0.394 * impIndex - 0.136 * ageYears + 8.125 * sexInt
         val boundedFfm = ffmKg.coerceIn(weightKg * 0.40, weightKg * 0.96)
-        val bfPct = ((weightKg - boundedFfm) / weightKg) * 100.0
-        val ageAdj = (ageYears - 25) * 0.04
-        return (bfPct + ageAdj).coerceIn(4.0, 60.0)
+        return (((weightKg - boundedFfm) / weightKg) * 100.0).coerceIn(4.0, 60.0)
     }
 }
