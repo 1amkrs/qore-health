@@ -42,7 +42,7 @@ data class SmartScaleState(
  * - Checksum `byte[19] == sum(bytes[2..18]) and 0x1F` (6/6 unique live captures verified).
  * - Weight `grams18 = ((b[3] << 16) | (b[4] << 8) | b[5]) and 0x3FFFF`, `kg = grams18 / 1000.0`
  *   (rounded to `0.05 kg` display step: live `73,030 g -> 73.05 kg`, matching scale LCD).
- * - `0xD6` impedance decoding is intentionally deferred until a real `0xD6` frame is captured.
+ * - `0xD6` impedance decoding is verified live on physical `SSW526` (`alg=0x03`, `532 Ω`).
  */
 object SmartScaleUuids {
     const val SIG_WEIGHT_SCALE_SERVICE = "0000181d-0000-1000-8000-00805f9b34fb"

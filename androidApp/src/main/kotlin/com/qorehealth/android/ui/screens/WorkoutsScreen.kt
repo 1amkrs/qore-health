@@ -317,7 +317,7 @@ fun WorkoutsScreen(
         val report = latestWeightEntry?.let { entry ->
             val imp = BodyCompositionMath.parseImpedanceFromNote(entry.note)
             val latestBf = bodyMeasures
-                .filter { it.key == BodyMeasureKey.BODY_FAT }
+                .filter { it.key == BodyMeasureKey.BODY_FAT && !BodyCompositionMath.isDerivedBodyFatNote(it.note) }
                 .maxByOrNull { it.dateEpochMs }?.value
             BodyCompositionMath.calculate(
                 BodyCompositionInput(

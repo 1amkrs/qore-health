@@ -124,7 +124,9 @@ fun BodyCompositionScreen(
     val latestWeightEntry = sortedWeights.lastOrNull()
     val previousWeightKg = if (sortedWeights.size >= 2) sortedWeights[sortedWeights.lastIndex - 1].value else null
     val latestBfEntry = remember(measures) {
-        measures.filter { it.key == BodyMeasureKey.BODY_FAT }.maxByOrNull { it.dateEpochMs }
+        measures
+            .filter { it.key == BodyMeasureKey.BODY_FAT && !BodyCompositionMath.isDerivedBodyFatNote(it.note) }
+            .maxByOrNull { it.dateEpochMs }
     }
 
     val activeWeightKg = smartScaleState.latestReading?.weightKg ?: latestWeightEntry?.value

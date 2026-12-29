@@ -197,4 +197,41 @@ class BodyCompositionMathTest {
         )
         assertTrue(strictFocus.isEmpty())
     }
+
+    @Test
+    fun segal1988MatchesReferenceScaleAndStaysMonotonic() {
+        val ref = BodyCompositionMath.calculate(
+            BodyCompositionInput(
+                weightKg = 73.0,
+                heightCm = 171.0,
+                ageYears = 25,
+                isMale = true,
+                impedanceOhm = 532
+            )
+        )!!
+        assertEquals(17.45, ref.bodyFatPercent, 0.25)
+        assertEquals(60.26, ref.leanBodyMassKg, 0.3)
+        assertEquals(59.60, ref.bodyWaterPercent, 0.4)
+        assertEquals(57.25, ref.muscleMassKg, 0.3)
+        assertEquals(3.01, ref.boneMassKg, 0.1)
+        assertEquals(25, ref.bodyAge)
+
+        assertTrue(BodyCompositionMath.isDerivedBodyFatNote("BIA from 532 Ω"))
+        assertFalse(BodyCompositionMath.isDerivedBodyFatNote("Logged via Body Composition"))
+
+        // Higher resistance must monotonically increase estimated body fat % across blend zones
+        val maleSeries = (350..850 step 50).map { r ->
+            BodyCompositionMath.calculate(
+                BodyCompositionInput(weightKg = 90.0, heightCm = 175.0, ageYears = 35, isMale = true, impedanceOhm = r)
+            )!!.bodyFatPercent
+        }
+        assertTrue(maleSeries.zipWithNext().all { (a, b) -> b >= a })
+
+        val femaleSeries = (400..850 step 50).map { r ->
+            BodyCompositionMath.calculate(
+                BodyCompositionInput(weightKg = 78.0, heightCm = 163.0, ageYears = 36, isMale = false, impedanceOhm = r)
+            )!!.bodyFatPercent
+        }
+        assertTrue(femaleSeries.zipWithNext().all { (a, b) -> b >= a })
+    }
 }

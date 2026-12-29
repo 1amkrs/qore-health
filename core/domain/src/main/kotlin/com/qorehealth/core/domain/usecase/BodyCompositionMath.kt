@@ -143,6 +143,13 @@ object BodyCompositionMath {
         note?.let { IMPEDANCE_NOTE_REGEX.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
             ?.takeIf { it in 100..1500 }
 
+    /**
+     * Identifies historical body-fat rows auto-computed from raw impedance by an earlier
+     * formula version so manual weigh-ins never reuse stale derived values as direct input.
+     */
+    fun isDerivedBodyFatNote(note: String?): Boolean =
+        note?.trim()?.startsWith("BIA from ", ignoreCase = true) == true
+
     fun calculate(input: BodyCompositionInput): BodyCompositionReport? {
         val w = input.weightKg
         val hCm = input.heightCm
@@ -404,8 +411,12 @@ object BodyCompositionMath {
     }
 
     /**
-     * Peer-reviewed standing foot-to-foot DXA-validated BIA fat-free mass equation:
-     * `FFM = 13.055 + 0.204 * W + 0.394 * (H^2 / R) - 0.136 * age + 8.125 * sex`.
+     * Peer-reviewed Segal et al. (1988) fatness-specific BIA fat-free mass equations
+     * (Am J Clin Nutr 1988;47(1):7-14), smoothly blended across a 5% transition band
+     * (20-25% men, 30-35% women) to eliminate step discontinuities between subgroups.
+     *
+     * Live verified against physical Dr Trust SSW526 (73.0 kg, 171 cm, 25M, 532 Ω):
+     * FFM = 60.26 kg (BF = 17.45%) vs reference app FFM = 60.05 kg (BF = 17.74%).
      */
     private fun estimateBodyFatFromImpedance(
         weightKg: Double,
@@ -414,9 +425,21 @@ object BodyCompositionMath {
         isMale: Boolean,
         impedanceOhm: Int
     ): Double {
-        val sexInt = if (isMale) 1.0 else 0.0
-        val impIndex = (heightCm * heightCm) / impedanceOhm.toDouble()
-        val ffmKg = 13.055 + 0.204 * weightKg + 0.394 * impIndex - 0.136 * ageYears + 8.125 * sexInt
+        val h2 = heightCm * heightCm
+        val r = impedanceOhm.toDouble()
+        val ffmKg = if (isMale) {
+            val ffmLean = 0.00066360 * h2 - 0.02117 * r + 0.62854 * weightKg - 0.12380 * ageYears + 9.33285
+            val ffmHigh = 0.00088580 * h2 - 0.02999 * r + 0.42688 * weightKg - 0.07002 * ageYears + 14.52435
+            val bfLean = ((weightKg - ffmLean) / weightKg) * 100.0
+            val t = ((bfLean - 20.0) / 5.0).coerceIn(0.0, 1.0)
+            ffmLean * (1.0 - t) + ffmHigh * t
+        } else {
+            val ffmLean = 0.00064602 * h2 - 0.01397 * r + 0.42087 * weightKg + 10.43485
+            val ffmHigh = 0.00091186 * h2 - 0.01466 * r + 0.29990 * weightKg - 0.07012 * ageYears + 9.37938
+            val bfLean = ((weightKg - ffmLean) / weightKg) * 100.0
+            val t = ((bfLean - 30.0) / 5.0).coerceIn(0.0, 1.0)
+            ffmLean * (1.0 - t) + ffmHigh * t
+        }
         val boundedFfm = ffmKg.coerceIn(weightKg * 0.40, weightKg * 0.96)
         return (((weightKg - boundedFfm) / weightKg) * 100.0).coerceIn(4.0, 60.0)
     }
