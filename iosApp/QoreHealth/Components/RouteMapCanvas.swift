@@ -35,11 +35,20 @@ struct RouteMapCanvas: View {
             }
             context.stroke(path, with: .color(strokeColor), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
 
-            // Start (green) & End (red) pins
+            // Start (green) & End (red) pins — keep start visible on closed loops
             let start = map(points.first!)
             let end = map(points.last!)
-            context.fill(Path(ellipseIn: CGRect(x: start.x - 5, y: start.y - 5, width: 10, height: 10)), with: .color(.green))
-            context.fill(Path(ellipseIn: CGRect(x: end.x - 5, y: end.y - 5, width: 10, height: 10)), with: .color(.red))
+            let dist = hypot(end.x - start.x, end.y - start.y)
+            if dist < 14 {
+                context.fill(Path(ellipseIn: CGRect(x: start.x - 9, y: start.y - 9, width: 18, height: 18)), with: .color(.green))
+                context.stroke(Path(ellipseIn: CGRect(x: start.x - 9, y: start.y - 9, width: 18, height: 18)), with: .color(.white), lineWidth: 2)
+                context.fill(Path(ellipseIn: CGRect(x: end.x - 4.5, y: end.y - 4.5, width: 9, height: 9)), with: .color(.red))
+            } else {
+                context.fill(Path(ellipseIn: CGRect(x: start.x - 5.5, y: start.y - 5.5, width: 11, height: 11)), with: .color(.green))
+                context.stroke(Path(ellipseIn: CGRect(x: start.x - 5.5, y: start.y - 5.5, width: 11, height: 11)), with: .color(.white), lineWidth: 1.5)
+                context.fill(Path(ellipseIn: CGRect(x: end.x - 5.5, y: end.y - 5.5, width: 11, height: 11)), with: .color(.red))
+                context.stroke(Path(ellipseIn: CGRect(x: end.x - 5.5, y: end.y - 5.5, width: 11, height: 11)), with: .color(.white), lineWidth: 1.5)
+            }
         }
         .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }

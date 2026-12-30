@@ -57,7 +57,7 @@ enum GymProgramsCatalog {
 
     static let starterRoutines: [RoutineDef] = [
         RoutineDef(
-            id: "routine-push", name: "Push", folder: "PPL",
+            id: "routine-push", name: "Push", folder: "Push / Pull / Legs",
             exercises: [
                 RoutineExerciseTarget(exerciseId: "ex-bench-barbell", targetSets: 3, targetReps: 8, restSeconds: 120),
                 RoutineExerciseTarget(exerciseId: "ex-incline-db", targetSets: 3, targetReps: 10, restSeconds: 90),
@@ -68,7 +68,7 @@ enum GymProgramsCatalog {
             isStarter: true
         ),
         RoutineDef(
-            id: "routine-pull", name: "Pull", folder: "PPL",
+            id: "routine-pull", name: "Pull", folder: "Push / Pull / Legs",
             exercises: [
                 RoutineExerciseTarget(exerciseId: "ex-lat-pulldown", targetSets: 3, targetReps: 10, restSeconds: 90),
                 RoutineExerciseTarget(exerciseId: "ex-barbell-row", targetSets: 3, targetReps: 8, restSeconds: 120),
@@ -79,7 +79,7 @@ enum GymProgramsCatalog {
             isStarter: true
         ),
         RoutineDef(
-            id: "routine-legs", name: "Legs", folder: "PPL",
+            id: "routine-legs", name: "Legs", folder: "Push / Pull / Legs",
             exercises: [
                 RoutineExerciseTarget(exerciseId: "ex-back-squat", targetSets: 3, targetReps: 8, restSeconds: 150),
                 RoutineExerciseTarget(exerciseId: "ex-rdl", targetSets: 3, targetReps: 10, restSeconds: 120),
@@ -107,7 +107,7 @@ enum GymProgramsCatalog {
     }
 
     static let templates: [ProgramTemplate] = [
-        ProgramTemplate(id: "tpl-ppl-6", name: "Push Pull Legs (Classic)", focus: "Hypertrophy", daysPerWeek: 6, level: "Intermediate", equipmentLabel: "Gym", days: [
+        ProgramTemplate(id: "tpl-ppl-6", name: "Push Pull Legs (Classic)", focus: "Muscle Growth", daysPerWeek: 6, level: "Intermediate", equipmentLabel: "Gym", days: [
             ProgramDayPlan(name: "Push A", exercises: [e("ex-bench-barbell", 4, 6, 150), e("ex-incline-db", 3, 10, 90), e("ex-ohp-db", 3, 10, 90), e("ex-lateral-raise", 3, 15, 60), e("ex-tricep-pushdown", 3, 12, 60)]),
             ProgramDayPlan(name: "Pull A", exercises: [e("ex-deadlift", 3, 5, 180), e("ex-lat-pulldown", 3, 10, 90), e("ex-barbell-row", 3, 8, 120), e("ex-face-pull", 3, 15, 60), e("ex-db-curl", 3, 12, 60)]),
             ProgramDayPlan(name: "Legs A", exercises: [e("ex-back-squat", 4, 6, 150), e("ex-rdl", 3, 8, 120), e("ex-leg-press", 3, 12, 90), e("ex-leg-curl", 3, 12, 75), e("ex-standing-calf", 4, 15, 60)])
@@ -127,7 +127,7 @@ enum GymProgramsCatalog {
             ProgramDayPlan(name: "5×5 Day A", exercises: [e("ex-back-squat", 5, 5, 180), e("ex-bench-barbell", 5, 5, 180), e("ex-barbell-row", 5, 5, 150)]),
             ProgramDayPlan(name: "5×5 Day B", exercises: [e("ex-back-squat", 5, 5, 180), e("ex-ohp-barbell", 5, 5, 180), e("ex-deadlift", 1, 5, 180)])
         ]),
-        ProgramTemplate(id: "tpl-home-db-3", name: "Home Dumbbell Builder", focus: "Hypertrophy", daysPerWeek: 3, level: "Beginner", equipmentLabel: "Home DB", days: [
+        ProgramTemplate(id: "tpl-home-db-3", name: "Home Dumbbell Builder", focus: "Muscle Growth", daysPerWeek: 3, level: "Beginner", equipmentLabel: "Home Dumbbells", days: [
             ProgramDayPlan(name: "Home Full A", exercises: [e("ex-goblet-squat", 3, 12, 90), e("ex-bench-dumbbell", 3, 10, 90), e("ex-db-row", 3, 12, 75), e("ex-ohp-db", 3, 10, 75), e("ex-plank", 3, 45, 45)]),
             ProgramDayPlan(name: "Home Full B", exercises: [e("ex-db-rdl", 3, 12, 90), e("ex-incline-db", 3, 10, 90), e("ex-lateral-raise", 3, 15, 60), e("ex-hammer-curl", 3, 12, 60), e("ex-overhead-tri", 3, 12, 60)]),
             ProgramDayPlan(name: "Home Full C", exercises: [e("ex-bulgarian-split", 3, 10, 90), e("ex-pushup", 3, 15, 60), e("ex-rear-delt-fly", 3, 15, 60), e("ex-walking-lunge", 3, 12, 75), e("ex-russian-twist", 3, 20, 45)])
@@ -135,18 +135,18 @@ enum GymProgramsCatalog {
         ProgramTemplate(id: "tpl-bw-basics", name: "Bodyweight Essentials", focus: "Calisthenics", daysPerWeek: 3, level: "Beginner", equipmentLabel: "Bodyweight", days: [
             ProgramDayPlan(name: "Bodyweight Full", exercises: [e("ex-pushup", 4, 12, 75), e("ex-pullup", 3, 6, 120), e("fdb-bodyweight-squat", 4, 15, 75), e("ex-chest-dip", 3, 8, 90), e("ex-dead-bug", 3, 12, 45), e("ex-plank", 3, 60, 60)])
         ]),
-        ProgramTemplate(id: "tpl-cali-ppl", name: "Calisthenics PPL", focus: "Calisthenics", daysPerWeek: 3, level: "Intermediate", equipmentLabel: "Bodyweight", days: [
-            ProgramDayPlan(name: "Cali Push", exercises: [e("ex-chest-dip", 4, 10, 120), e("ex-pushup", 4, 15, 75), e("ex-plank", 3, 60, 60)]),
-            ProgramDayPlan(name: "Cali Pull", exercises: [e("ex-pullup", 4, 8, 120), e("ex-hanging-knee", 3, 12, 60), e("ex-dead-bug", 3, 15, 45)]),
-            ProgramDayPlan(name: "Cali Legs", exercises: [e("fdb-bodyweight-squat", 4, 15, 75), e("fdb-bodyweight-walking-lunge", 3, 14, 75), e("ex-glute-ham", 3, 6, 120)])
+        ProgramTemplate(id: "tpl-cali-ppl", name: "Bodyweight Split", focus: "Bodyweight", daysPerWeek: 3, level: "Intermediate", equipmentLabel: "Bodyweight", days: [
+            ProgramDayPlan(name: "Push", exercises: [e("ex-chest-dip", 4, 10, 120), e("ex-pushup", 4, 15, 75), e("ex-plank", 3, 60, 60)]),
+            ProgramDayPlan(name: "Pull", exercises: [e("ex-pullup", 4, 8, 120), e("ex-hanging-knee", 3, 12, 60), e("ex-dead-bug", 3, 15, 45)]),
+            ProgramDayPlan(name: "Legs", exercises: [e("fdb-bodyweight-squat", 4, 15, 75), e("fdb-bodyweight-walking-lunge", 3, 14, 75), e("ex-glute-ham", 3, 6, 120)])
         ]),
-        ProgramTemplate(id: "tpl-phul", name: "Power & Hypertrophy (4d)", focus: "Hybrid", daysPerWeek: 4, level: "Intermediate", equipmentLabel: "Gym", days: [
-            ProgramDayPlan(name: "Upper Power", exercises: [e("ex-bench-barbell", 4, 5, 180), e("ex-barbell-row", 4, 5, 150), e("ex-ohp-barbell", 3, 6, 150), e("ex-bb-curl", 3, 8, 90), e("ex-close-grip-bench", 3, 8, 90)]),
-            ProgramDayPlan(name: "Lower Power", exercises: [e("ex-back-squat", 4, 5, 180), e("ex-deadlift", 3, 5, 180), e("ex-leg-press", 3, 10, 120), e("ex-standing-calf", 4, 10, 75)]),
-            ProgramDayPlan(name: "Upper Hyper", exercises: [e("ex-incline-db", 3, 12, 90), e("ex-cable-fly", 3, 15, 60), e("ex-seated-cable-row", 3, 12, 90), e("ex-lateral-raise", 4, 15, 60), e("ex-cable-curl", 3, 12, 60), e("ex-tricep-pushdown", 3, 12, 60)]),
-            ProgramDayPlan(name: "Lower Hyper", exercises: [e("ex-rdl", 4, 10, 120), e("ex-bulgarian-split", 3, 12, 90), e("ex-leg-ext", 3, 15, 60), e("ex-leg-curl", 3, 15, 60), e("ex-seated-calf", 4, 15, 60)])
+        ProgramTemplate(id: "tpl-phul", name: "Strength & Size (4-Day)", focus: "Balanced", daysPerWeek: 4, level: "Intermediate", equipmentLabel: "Gym", days: [
+            ProgramDayPlan(name: "Upper Strength", exercises: [e("ex-bench-barbell", 4, 5, 180), e("ex-barbell-row", 4, 5, 150), e("ex-ohp-barbell", 3, 6, 150), e("ex-bb-curl", 3, 8, 90), e("ex-close-grip-bench", 3, 8, 90)]),
+            ProgramDayPlan(name: "Lower Strength", exercises: [e("ex-back-squat", 4, 5, 180), e("ex-deadlift", 3, 5, 180), e("ex-leg-press", 3, 10, 120), e("ex-standing-calf", 4, 10, 75)]),
+            ProgramDayPlan(name: "Upper Volume", exercises: [e("ex-incline-db", 3, 12, 90), e("ex-cable-fly", 3, 15, 60), e("ex-seated-cable-row", 3, 12, 90), e("ex-lateral-raise", 4, 15, 60), e("ex-cable-curl", 3, 12, 60), e("ex-tricep-pushdown", 3, 12, 60)]),
+            ProgramDayPlan(name: "Lower Volume", exercises: [e("ex-rdl", 4, 10, 120), e("ex-bulgarian-split", 3, 12, 90), e("ex-leg-ext", 3, 15, 60), e("ex-leg-curl", 3, 15, 60), e("ex-seated-calf", 4, 15, 60)])
         ]),
-        ProgramTemplate(id: "tpl-bro-5", name: "Body-Part Split (5d)", focus: "Hypertrophy", daysPerWeek: 5, level: "Intermediate", equipmentLabel: "Gym", days: [
+        ProgramTemplate(id: "tpl-bro-5", name: "Body-Part Split (5-Day)", focus: "Muscle Growth", daysPerWeek: 5, level: "Intermediate", equipmentLabel: "Gym", days: [
             ProgramDayPlan(name: "Chest Day", exercises: [e("ex-bench-barbell", 4, 8, 120), e("ex-incline-db", 3, 10, 90), e("ex-cable-fly", 3, 12, 60), e("ex-chest-dip", 3, 10, 90)]),
             ProgramDayPlan(name: "Back Day", exercises: [e("ex-pullup", 3, 8, 120), e("ex-barbell-row", 4, 8, 120), e("ex-lat-pulldown", 3, 10, 90), e("ex-seated-cable-row", 3, 12, 75), e("ex-face-pull", 3, 15, 60)]),
             ProgramDayPlan(name: "Shoulders Day", exercises: [e("ex-ohp-barbell", 4, 8, 120), e("ex-lateral-raise", 4, 15, 60), e("ex-cable-lateral", 3, 15, 60), e("ex-rear-delt-fly", 3, 15, 60)]),
@@ -170,7 +170,7 @@ enum GymProgramsCatalog {
             ProgramDayPlan(name: "Squat Heavy", exercises: [e("ex-back-squat", 5, 3, 180), e("ex-leg-press", 3, 12, 120), e("ex-rdl", 3, 8, 120), e("ex-cable-crunch", 3, 15, 60)]),
             ProgramDayPlan(name: "Bench Heavy", exercises: [e("ex-bench-barbell", 5, 3, 180), e("ex-close-grip-bench", 3, 8, 120), e("ex-incline-db", 3, 10, 90), e("ex-face-pull", 4, 15, 60)]),
             ProgramDayPlan(name: "Deadlift Heavy", exercises: [e("ex-deadlift", 4, 3, 180), e("ex-barbell-row", 4, 8, 120), e("ex-pullup", 3, 8, 120), e("ex-db-curl", 3, 12, 60)]),
-            ProgramDayPlan(name: "OHP Heavy", exercises: [e("ex-ohp-barbell", 5, 3, 180), e("ex-bench-dumbbell", 3, 10, 90), e("ex-lateral-raise", 4, 15, 60), e("ex-tricep-pushdown", 3, 12, 60)])
+            ProgramDayPlan(name: "Overhead Heavy", exercises: [e("ex-ohp-barbell", 5, 3, 180), e("ex-bench-dumbbell", 3, 10, 90), e("ex-lateral-raise", 4, 15, 60), e("ex-tricep-pushdown", 3, 12, 60)])
         ]),
         ProgramTemplate(id: "tpl-athlete", name: "Athletic Conditioning", focus: "Explosive & Core", daysPerWeek: 3, level: "Intermediate", equipmentLabel: "Gym", days: [
             ProgramDayPlan(name: "Athletic Mix", exercises: [e("ex-kb-swing", 4, 15, 75), e("ex-goblet-squat", 3, 10, 90), e("ex-farmers-carry", 3, 40, 75), e("ex-pullup", 3, 8, 90), e("ex-hanging-knee", 3, 12, 60)])
@@ -194,7 +194,7 @@ enum GymProgramsCatalog {
 
     static let starterCircuits: [CircuitDef] = [
         CircuitDef(id: "circuit-tabata", name: "Classic Tabata", rounds: 8, steps: [CircuitStep(id: "s1", label: "All-out effort", workSeconds: 20, restSeconds: 10)], isStarter: true),
-        CircuitDef(id: "circuit-emom-10", name: "EMOM 10", rounds: 10, steps: [CircuitStep(id: "s1", label: "Round work", workSeconds: 45, restSeconds: 15)], isStarter: true),
+        CircuitDef(id: "circuit-emom-10", name: "10-Min Intervals", rounds: 10, steps: [CircuitStep(id: "s1", label: "Round work", workSeconds: 45, restSeconds: 15)], isStarter: true),
         CircuitDef(id: "circuit-core-blast", name: "Core Circuit", rounds: 3, steps: [
             CircuitStep(id: "c1", label: "Plank Hold", workSeconds: 40, restSeconds: 15),
             CircuitStep(id: "c2", label: "Dead Bug", workSeconds: 40, restSeconds: 15),

@@ -11,7 +11,7 @@ enum BleConnectionState: String, Sendable {
 
     var label: String {
         switch self {
-        case .disconnected: return "Offline"
+        case .disconnected: return "Not Connected"
         case .scanning: return "Scanning…"
         case .connecting: return "Connecting…"
         case .discoveringServices: return "Reading…"

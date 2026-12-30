@@ -160,7 +160,7 @@ struct BodyCompositionView: View {
                 }
                 HStack(spacing: 12) {
                     Label(String(format: "%.1f%% fat", r.bodyFatPercent), systemImage: "drop.fill")
-                    Label("Age \(r.bodyAge)", systemImage: "person.fill")
+                    Label("Body Age \(r.bodyAge)", systemImage: "person.fill")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -190,7 +190,11 @@ struct BodyCompositionView: View {
                 Text(r.isCustomTargetWeight ? "Target Weight" : "Suggested Target")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Text(String(format: "%.1f %@  (%+.1f %@)", targetDisplay, unitLabel, delta, unitLabel))
+                Text(
+                    abs(delta) < 0.05
+                        ? String(format: "%.1f %@", targetDisplay, unitLabel)
+                        : String(format: "%.1f %@ (%+.1f %@)", targetDisplay, unitLabel, delta, unitLabel)
+                )
                     .font(.headline.monospacedDigit())
             }
             Spacer()
@@ -370,10 +374,15 @@ private struct ManualWeighInSheet: View {
     @State private var isMale = true
 
     var body: some View {
+        let unit = store.state.weightUnit
+        let parsedDisplay = Double(weightText.replacingOccurrences(of: ",", with: "."))
+        let parsedKg = parsedDisplay.map { GymMath.displayToKg($0, unit: unit) }
+        let isValidWeight = parsedKg.map { (20...300).contains($0) } ?? false
+
         NavigationStack {
             Form {
                 Section("Weigh-In") {
-                    TextField("Weight (kg)", text: $weightText).keyboardType(.decimalPad)
+                    TextField("Weight (\(unit.label))", text: $weightText).keyboardType(.decimalPad)
                 }
                 Section("Profile") {
                     TextField("Height (cm)", text: $heightText).keyboardType(.numberPad)
@@ -390,16 +399,13 @@ private struct ManualWeighInSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    let parsedWeight = Double(weightText.replacingOccurrences(of: ",", with: "."))
-                    let isValidWeight = parsedWeight.map { (20...300).contains($0) } ?? false
                     Button("Save") {
-                        if let w = parsedWeight, (20...300).contains(w) {
+                        if let wKg = parsedKg, (20...300).contains(wKg) {
                             if let h = Int(heightText), (100...240).contains(h) { store.state.calcHeightCm = h }
                             if let a = Int(ageText), (10...100).contains(a) { store.state.calcAge = a }
                             store.state.calcIsMale = isMale
-                            let note = "Logged via Body Composition"
                             store.state.bodyMeasures.insert(
-                                BodyMeasureEntry(id: "bm-\(DateUtils.nowEpochMs())", dateEpochMs: DateUtils.nowEpochMs(), key: .weight, value: w, note: note),
+                                BodyMeasureEntry(id: "bm-\(DateUtils.nowEpochMs())", dateEpochMs: DateUtils.nowEpochMs(), key: .weight, value: wKg, note: "Logged via Body Composition"),
                                 at: 0
                             )
                             store.save()
@@ -411,7 +417,9 @@ private struct ManualWeighInSheet: View {
                 }
             }
             .onAppear {
-                if let latest = store.latestWeightEntry { weightText = String(format: "%.1f", latest.value) }
+                if let latest = store.latestWeightEntry {
+                    weightText = String(format: "%.1f", GymMath.kgToDisplay(latest.value, unit: unit))
+                }
                 heightText = "\(store.state.calcHeightCm)"
                 ageText = "\(store.state.calcAge)"
                 isMale = store.state.calcIsMale
@@ -426,10 +434,15 @@ private struct TargetWeightSheet: View {
     @State private var targetText = ""
 
     var body: some View {
+        let unit = store.state.weightUnit
+        let parsedDisplay = Double(targetText.replacingOccurrences(of: ",", with: "."))
+        let parsedKg = parsedDisplay.map { GymMath.displayToKg($0, unit: unit) }
+        let isValidTarget = parsedKg.map { (25...250).contains($0) } ?? false
+
         NavigationStack {
             Form {
                 Section("Custom Target Weight") {
-                    TextField("Target (kg)", text: $targetText).keyboardType(.decimalPad)
+                    TextField("Target (\(unit.label))", text: $targetText).keyboardType(.decimalPad)
                     Button("Use Automatic Suggestion", role: .destructive) {
                         store.state.targetWeightKg = nil
                         store.save()
@@ -442,11 +455,9 @@ private struct TargetWeightSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    let parsedTarget = Double(targetText.replacingOccurrences(of: ",", with: "."))
-                    let isValidTarget = parsedTarget.map { (25...250).contains($0) } ?? false
                     Button("Save") {
-                        if let t = parsedTarget, (25...250).contains(t) {
-                            store.state.targetWeightKg = t
+                        if let tKg = parsedKg, (25...250).contains(tKg) {
+                            store.state.targetWeightKg = tKg
                             store.save()
                             Haptics.success()
                             dismiss()
@@ -457,7 +468,7 @@ private struct TargetWeightSheet: View {
             }
             .onAppear {
                 if let t = store.state.targetWeightKg ?? store.latestBodyCompositionReport()?.recommendedTargetWeightKg {
-                    targetText = String(format: "%.1f", t)
+                    targetText = String(format: "%.1f", GymMath.kgToDisplay(t, unit: unit))
                 }
             }
         }

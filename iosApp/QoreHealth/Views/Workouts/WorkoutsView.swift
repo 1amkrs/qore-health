@@ -607,7 +607,7 @@ struct ExerciseDetailSheet: View {
                         let minY = max(0, (vals.min() ?? 0) - 5)
                         let maxY = (vals.max() ?? 100) + 5
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Estimated 1RM Curve").font(.headline)
+                            Text("Estimated Max Trend").font(.headline)
                             Chart(points) { pt in
                                 let val = GymMath.kgToDisplay(pt.bestEstimated1RmKg, unit: store.state.weightUnit)
                                 let dt = DateUtils.date(fromEpochMs: pt.epochMs)
@@ -630,7 +630,7 @@ struct ExerciseDetailSheet: View {
                         .qoreCard(padding: 14, cornerRadius: 16)
                     } else if let best = stats.bestEstimated1RmKg {
                         HStack {
-                            Text("Best Est. 1RM").foregroundStyle(.secondary)
+                            Text("Best Estimated Max").foregroundStyle(.secondary)
                             Spacer()
                             Text(GymMath.formatWeightWithUnit(best, unit: store.state.weightUnit)).bold().monospacedDigit()
                         }

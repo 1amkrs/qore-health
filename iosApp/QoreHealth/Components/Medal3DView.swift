@@ -9,13 +9,15 @@ import UIKit
 /// - `interactive: false` renders a lightweight hyper-metallic multi-layered thumbnail
 ///   tuned for smooth 120fps scrolling inside grids.
 struct Medal3DView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let badge: AwardBadge
     var size: CGFloat = 132
     var interactive: Bool = false
 
     var body: some View {
         if interactive {
-            MedalSceneKitView(badge: badge)
+            let bg: UIColor = colorScheme == .dark ? .black : .systemGroupedBackground
+            MedalSceneKitView(badge: badge, backgroundColor: bg)
                 .frame(width: size, height: size)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(badge.title) 3D medal, \(badge.unlocked ? "unlocked" : "locked")")
@@ -226,21 +228,31 @@ private struct MedalMetallicThumbnail: View {
 
 private struct MedalSceneKitView: UIViewRepresentable {
     let badge: AwardBadge
+    let backgroundColor: UIColor
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(badge: badge)
+        Coordinator(badge: badge, backgroundColor: backgroundColor)
     }
 
     func makeUIView(context: Context) -> SCNView {
+        #if targetEnvironment(simulator)
+        let scnView = SCNView(frame: CGRect(x: 0, y: 0, width: 240, height: 240), options: [
+            SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue
+        ])
+        scnView.antialiasingMode = .none
+        #else
         let scnView = SCNView(frame: .zero)
-        scnView.backgroundColor = .clear
-        scnView.isOpaque = false
         scnView.antialiasingMode = .multisampling4X
+        #endif
+        scnView.backgroundColor = backgroundColor
+        scnView.isOpaque = true
         scnView.preferredFramesPerSecond = 60
         scnView.rendersContinuously = true
         scnView.autoenablesDefaultLighting = false
         scnView.scene = context.coordinator.scene
+        scnView.pointOfView = context.coordinator.cameraNode
         scnView.delegate = context.coordinator
+        scnView.play(nil)
 
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
         scnView.addGestureRecognizer(pan)
@@ -253,6 +265,8 @@ private struct MedalSceneKitView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SCNView, context: Context) {
+        uiView.backgroundColor = backgroundColor
+        context.coordinator.scene.background.contents = backgroundColor
         if context.coordinator.badge.id != badge.id ||
             context.coordinator.badge.unlocked != badge.unlocked ||
             context.coordinator.badge.current != badge.current {
@@ -267,9 +281,10 @@ private struct MedalSceneKitView: UIViewRepresentable {
     final class Coordinator: NSObject, SCNSceneRendererDelegate {
         var badge: AwardBadge
         let scene = SCNScene()
+        let cameraNode = SCNNode()
         private let medalPivot = SCNNode()
 
-        private var yaw: Float = -0.35
+        private var yaw: Float = -0.28
         private var pitch: Float = 0.08
         private var velocityY: Float = 0
         private var isDragging = false
@@ -280,10 +295,10 @@ private struct MedalSceneKitView: UIViewRepresentable {
         // Shared procedural studio softbox lighting environment for liquid-metal PBR reflections.
         private static let sharedEnvImage: UIImage = MedalProceduralTextures.makeStudioEnvironment()
 
-        init(badge: AwardBadge) {
+        init(badge: AwardBadge, backgroundColor: UIColor) {
             self.badge = badge
             super.init()
-            setupScene()
+            setupScene(backgroundColor: backgroundColor)
             buildMedalGeometry(for: badge)
             medalPivot.eulerAngles = SCNVector3(pitch, yaw, 0)
         }
@@ -294,13 +309,12 @@ private struct MedalSceneKitView: UIViewRepresentable {
             buildMedalGeometry(for: badge)
         }
 
-        private func setupScene() {
-            scene.background.contents = UIColor.clear
+        private func setupScene(backgroundColor: UIColor) {
+            scene.background.contents = backgroundColor
             scene.lightingEnvironment.contents = Self.sharedEnvImage
             scene.lightingEnvironment.intensity = 1.65
 
             // Camera
-            let cameraNode = SCNNode()
             cameraNode.camera = SCNCamera()
             cameraNode.camera?.fieldOfView = 34
             cameraNode.camera?.zNear = 0.1
@@ -650,7 +664,7 @@ private enum MedalProceduralTextures {
 
                 drawCenteredSymbol(finish.symbolName, color: UIColor(white: 0.98, alpha: 1), size: 146, in: CGRect(origin: .zero, size: size))
             } else {
-                drawBackTypography(badge: badge, finish: finish, textColor: UIColor(white: 0.96, alpha: 1), in: size)
+                drawBackTypography(badge: badge, finish: finish, textColor: UIColor(white: 0.08, alpha: 1), in: size)
             }
         }
 
@@ -707,7 +721,7 @@ private enum MedalProceduralTextures {
 
                 drawCenteredSymbol(finish.symbolName, color: finish.accent, size: 146, in: CGRect(origin: .zero, size: size))
             } else {
-                drawBackTypography(badge: badge, finish: finish, textColor: finish.accent, in: size)
+                drawBackTypography(badge: badge, finish: finish, textColor: finish.rimDeep, in: size)
             }
         }
 
@@ -725,7 +739,7 @@ private enum MedalProceduralTextures {
             if !isBack {
                 drawCenteredSymbol(finish.symbolName, color: UIColor(white: badge.unlocked ? 0.08 : 0.28, alpha: 1), size: 146, in: CGRect(origin: .zero, size: size))
             } else {
-                drawBackTypography(badge: badge, finish: finish, textColor: UIColor(white: badge.unlocked ? 0.10 : 0.30, alpha: 1), in: size)
+                drawBackTypography(badge: badge, finish: finish, textColor: UIColor(white: badge.unlocked ? 0.52 : 0.60, alpha: 1), in: size)
             }
         }
 

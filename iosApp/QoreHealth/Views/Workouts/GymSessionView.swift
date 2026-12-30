@@ -322,65 +322,114 @@ struct ExercisePickerSheet: View {
 struct PlateCalculatorSheet: View {
     @Environment(QoreStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State var targetWeightKg: Double
+    let targetWeightKg: Double
+    @State private var targetDisplay: Double = 0
+    @State private var initialized = false
 
     var body: some View {
         let unit = store.state.weightUnit
-        let barWeight = store.activePlace.map { GymMath.kgToDisplay($0.barWeightKg, unit: unit) } ?? unit.barDefault
-        let targetDisplay = GymMath.kgToDisplay(targetWeightKg, unit: unit)
+        let barWeight = store.activePlace.map { (GymMath.kgToDisplay($0.barWeightKg, unit: unit) * 2).rounded() / 2 } ?? unit.barDefault
+        let activeDisplay = initialized ? targetDisplay : snapped(GymMath.kgToDisplay(targetWeightKg, unit: unit), barWeight: barWeight, unit: unit)
         let load = GymCalculators.loadPlatesWithInventory(
-            targetTotal: targetDisplay,
+            targetTotal: activeDisplay,
             barWeight: barWeight,
             unit: unit,
             ownedPlateCounts: unit == .kg ? store.activePlace?.numericPlateCounts : nil
         )
+        let maxDisplay = barWeight + (unit == .kg ? 240 : 495)
 
         NavigationStack {
-            VStack(spacing: 20) {
-                VStack(spacing: 4) {
-                    Text("\(GymMath.formatWeight(load.achievedTotal)) \(unit.label)")
-                        .font(.system(size: 38, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                    Text("Bar \(GymMath.formatWeight(barWeight)) \(unit.label) · Each side")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            VStack(spacing: 22) {
+                HStack(spacing: 20) {
+                    Button {
+                        targetDisplay = max(barWeight, activeDisplay - unit.step)
+                        Haptics.selection()
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.headline.weight(.bold))
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(Color(.tertiarySystemFill)))
+                    }
+                    .buttonStyle(.plain)
+
+                    VStack(spacing: 4) {
+                        Text("\(GymMath.formatWeight(load.achievedTotal)) \(unit.label)")
+                            .font(.system(size: 40, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                        Text("Bar \(GymMath.formatWeight(barWeight)) \(unit.label) · Each side")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minWidth: 150)
+
+                    Button {
+                        targetDisplay = min(maxDisplay, activeDisplay + unit.step)
+                        Haptics.selection()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.headline.weight(.bold))
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(Color(.tertiarySystemFill)))
+                    }
+                    .buttonStyle(.plain)
                 }
 
-                // Visual barbell plates per side
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.secondary.opacity(0.4))
-                        .frame(width: 28, height: 14)
-                    if load.perSide.isEmpty {
-                        Text("Empty bar").font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(Array(load.perSide.enumerated()), id: \.offset) { _, p in
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(plateColor(p, unit: unit))
-                                .frame(width: 24, height: CGFloat(max(44, min(110, p * (unit == .kg ? 3.8 : 2.1)))))
-                                .overlay(
-                                    Text(GymMath.formatWeight(p))
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.white)
-                                        .rotationEffect(.degrees(-90))
-                                )
+                // Visual barbell sleeve & loaded plates per side
+                ZStack(alignment: .leading) {
+                    // Continuous steel bar sleeve
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.45))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 16)
+                    HStack(spacing: 5) {
+                        // Inner collar ring
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(Color.secondary.opacity(0.85))
+                            .frame(width: 10, height: 34)
+                            .padding(.leading, 18)
+
+                        if load.perSide.isEmpty {
+                            Text("Empty bar")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Color(.tertiarySystemFill)))
+                        } else {
+                            ForEach(Array(load.perSide.enumerated()), id: \.offset) { _, p in
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(plateColor(p, unit: unit))
+                                    .frame(width: 28, height: plateHeight(p, unit: unit))
+                                    .overlay(
+                                        Text(GymMath.formatWeight(p))
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(.white)
+                                            .rotationEffect(.degrees(-90))
+                                    )
+                            }
                         }
+                        Spacer(minLength: 16)
                     }
                 }
-                .frame(height: 120)
+                .frame(height: 126)
+                .padding(.horizontal, 4)
 
                 Slider(
-                    value: $targetWeightKg,
-                    in: GymMath.displayToKg(barWeight, unit: unit)...GymMath.displayToKg(barWeight + 240, unit: unit),
-                    step: GymMath.displayToKg(unit.step, unit: unit)
+                    value: Binding(
+                        get: { activeDisplay },
+                        set: { targetDisplay = $0 }
+                    ),
+                    in: barWeight...maxDisplay,
+                    step: unit.step
                 )
                 .tint(QoreColors.strength)
                 .padding(.horizontal)
 
-                if load.remainder > 0.1 {
-                    Text("Remainder: \(GymMath.formatWeight(load.remainder)) \(unit.label) not achievable with current plates")
+                if load.remainder > 0.25 {
+                    Text("Closest match is \(GymMath.formatWeight(load.achievedTotal)) \(unit.label) (\(GymMath.formatWeight(load.remainder)) \(unit.label) short).")
                         .font(.caption)
                         .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
                 }
                 Spacer()
             }
@@ -390,6 +439,34 @@ struct PlateCalculatorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .onAppear {
+                if !initialized {
+                    targetDisplay = snapped(GymMath.kgToDisplay(targetWeightKg, unit: unit), barWeight: barWeight, unit: unit)
+                    initialized = true
+                }
+            }
+        }
+    }
+
+    private func snapped(_ value: Double, barWeight: Double, unit: WeightUnit) -> Double {
+        let clamped = max(barWeight, value)
+        let steps = ((clamped - barWeight) / unit.step).rounded()
+        return barWeight + steps * unit.step
+    }
+
+    private func plateHeight(_ w: Double, unit: WeightUnit) -> CGFloat {
+        if unit == .kg {
+            if w >= 20 { return 112 }
+            if w >= 15 { return 96 }
+            if w >= 10 { return 82 }
+            if w >= 5 { return 66 }
+            return 54
+        } else {
+            if w >= 45 { return 112 }
+            if w >= 35 { return 98 }
+            if w >= 25 { return 86 }
+            if w >= 10 { return 70 }
+            return 54
         }
     }
 

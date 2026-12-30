@@ -10,7 +10,7 @@ enum ScaleStatus: String, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .idle: return "Idle"
+        case .idle: return "Ready"
         case .scanning: return "Scanning…"
         case .connecting: return "Connecting…"
         case .connected: return "Connected"

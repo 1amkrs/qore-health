@@ -26,11 +26,11 @@ struct WorkoutSetupSheet: View {
                                 Haptics.selection()
                             } label: {
                                 VStack(spacing: 6) {
-                                    Image(systemName: cat.sfSymbol).font(.title3)
+                                    Image(systemName: cat.sfSymbol).font(.title3).frame(height: 24)
                                     Text(cat.displayName).font(.caption.weight(.medium))
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, minHeight: 62)
+                                .padding(.vertical, 8)
                                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(category == cat ? QoreColors.distance.opacity(0.18) : Color(.tertiarySystemFill)))
                                 .foregroundStyle(category == cat ? QoreColors.distance : .primary)
                             }
@@ -261,11 +261,18 @@ struct WorkoutSummarySheet: View {
                                     Text(sp.isAutoKm ? "KM \(sp.index)" : "Lap \(sp.index)")
                                         .font(.subheadline.weight(.semibold))
                                     Spacer()
-                                    Text(HealthMath.formatTimer(sp.durationMs)).monospacedDigit()
-                                    if let p = sp.avgPaceSecPerKm {
+                                    if sp.isAutoKm, let p = sp.avgPaceSecPerKm,
+                                       (sp.distanceMeters == nil || abs((sp.distanceMeters ?? 1000) - 1000) < 20) {
                                         Text("\(HealthMath.formatPace(p))/km")
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
+                                    } else {
+                                        Text(HealthMath.formatTimer(sp.durationMs)).monospacedDigit()
+                                        if let p = sp.avgPaceSecPerKm {
+                                            Text("\(HealthMath.formatPace(p))/km")
+                                                .foregroundStyle(.secondary)
+                                                .monospacedDigit()
+                                        }
                                     }
                                 }
                                 .font(.subheadline)

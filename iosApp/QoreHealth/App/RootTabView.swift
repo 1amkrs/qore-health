@@ -9,13 +9,33 @@ struct RootTabView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        @Bindable var bindableStore = store
-
         Group {
             if !store.state.hasCompletedOnboarding {
                 OnboardingView()
             } else {
-                ZStack(alignment: .bottom) {
+                mainTabs
+            }
+        }
+        .onAppear {
+            scale.configureAutoListen(enabled: store.state.hasCompletedOnboarding)
+        }
+        .onChange(of: store.state.hasCompletedOnboarding) { _, completed in
+            scale.configureAutoListen(enabled: completed)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                store.refreshTodayDate()
+                scale.configureAutoListen(enabled: store.state.hasCompletedOnboarding)
+            } else if newPhase == .background {
+                scale.configureAutoListen(enabled: false)
+            }
+        }
+    }
+
+    private var mainTabs: some View {
+        @Bindable var bindableStore = store
+
+        return ZStack(alignment: .bottom) {
                     TabView(selection: $bindableStore.selectedTab) {
                         SummaryView()
                             .tabItem {
@@ -123,24 +143,10 @@ struct RootTabView: View {
                         .controlSize(.large)
                     }
                     .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(QoreColors.groupedBackground)
                     .presentationDetents([.fraction(0.65), .large])
                 }
-            }
-        }
-        .onAppear {
-            scale.configureAutoListen(enabled: store.state.hasCompletedOnboarding)
-        }
-        .onChange(of: store.state.hasCompletedOnboarding) { _, completed in
-            scale.configureAutoListen(enabled: completed)
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active {
-                store.refreshTodayDate()
-                scale.configureAutoListen(enabled: store.state.hasCompletedOnboarding)
-            } else if newPhase == .background {
-                scale.configureAutoListen(enabled: false)
-            }
-        }
     }
 }
 

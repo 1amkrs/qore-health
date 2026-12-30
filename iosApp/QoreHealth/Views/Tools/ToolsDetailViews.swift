@@ -10,24 +10,21 @@ struct ProgramsListView: View {
 
     var body: some View {
         List(GymProgramsCatalog.templates) { tpl in
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(tpl.name).font(.headline)
-                        Text("\(tpl.focus) · \(tpl.daysPerWeek)d/wk · \(tpl.level) · \(tpl.equipmentLabel)")
+                        Text("\(tpl.focus) · \(tpl.daysPerWeek) days/wk · \(tpl.level) · \(tpl.equipmentLabel)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button {
+                    Button("Add") {
                         store.importProgramTemplate(tpl)
                         Haptics.success()
-                    } label: {
-                        Text("Add")
-                            .foregroundStyle(QoreColors.onLime)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(QoreColors.lime)
+                    .buttonStyle(.bordered)
+                    .tint(QoreColors.strength)
                     .controlSize(.small)
                 }
                 Text(tpl.days.map(\.name).joined(separator: " · "))
@@ -40,7 +37,7 @@ struct ProgramsListView: View {
     }
 }
 
-// MARK: - Circuits (HIIT / EMOM Timer)
+// MARK: - Circuits (Interval Timers)
 
 struct CircuitsView: View {
     @Environment(QoreStore.self) private var store
@@ -51,15 +48,27 @@ struct CircuitsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(circuit.name).font(.headline)
-                    Text("\(circuit.rounds) rounds · \(circuit.steps.count) step\(circuit.steps.count == 1 ? "" : "s")")
+                    let detail: String = {
+                        if circuit.steps.count == 1, let s = circuit.steps.first {
+                            return "\(circuit.rounds) rounds · \(s.workSeconds)s work · \(s.restSeconds)s rest"
+                        }
+                        return "\(circuit.rounds) rounds · \(circuit.steps.count) exercises"
+                    }()
+                    Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Start") { activeCircuit = circuit }
-                    .buttonStyle(.borderedProminent)
-                    .tint(QoreColors.distance)
-                    .controlSize(.small)
+                Button {
+                    activeCircuit = circuit
+                } label: {
+                    Text("Start")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(QoreColors.onLime)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(QoreColors.lime)
+                .controlSize(.small)
             }
         }
         .navigationTitle("Circuits")
@@ -99,15 +108,26 @@ private struct CircuitRunnerSheet: View {
                     .font(.headline)
                     .foregroundStyle(.secondary)
 
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
+                    Button {
+                        resetTimer()
+                    } label: {
+                        Label("Reset", systemImage: "arrow.counterclockwise")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+
                     Button {
                         running.toggle()
-                        if running { startTick() } else { timer?.invalidate() }
+                        if running { startTick() } else { timer?.invalidate(); timer = nil }
                     } label: {
                         Label(running ? "Pause" : "Start", systemImage: running ? "pause.fill" : "play.fill")
+                            .foregroundStyle(QoreColors.onLime)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(QoreColors.lime)
                     .controlSize(.large)
                 }
                 .padding(.horizontal)
@@ -116,42 +136,58 @@ private struct CircuitRunnerSheet: View {
             .navigationTitle(circuit.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Close") { timer?.invalidate(); dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { timer?.invalidate(); timer = nil; dismiss() }
                 }
             }
             .onAppear { secondsLeft = currentStep.workSeconds }
-            .onDisappear { timer?.invalidate() }
+            .onDisappear { timer?.invalidate(); timer = nil }
         }
+    }
+
+    private func resetTimer() {
+        timer?.invalidate()
+        timer = nil
+        running = false
+        round = 1
+        stepIdx = 0
+        isRest = false
+        secondsLeft = currentStep.workSeconds
+        Haptics.light()
     }
 
     private func startTick() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            if secondsLeft > 1 {
-                secondsLeft -= 1
-            } else {
-                Haptics.warning()
-                if !isRest && currentStep.restSeconds > 0 {
-                    isRest = true
-                    secondsLeft = currentStep.restSeconds
+        let t = Timer(timeInterval: 1, repeats: true) { _ in
+            Task { @MainActor in
+                if secondsLeft > 1 {
+                    secondsLeft -= 1
                 } else {
-                    isRest = false
-                    if stepIdx + 1 < circuit.steps.count {
-                        stepIdx += 1
-                    } else if round < circuit.rounds {
-                        stepIdx = 0
-                        round += 1
+                    Haptics.warning()
+                    if !isRest && currentStep.restSeconds > 0 {
+                        isRest = true
+                        secondsLeft = currentStep.restSeconds
                     } else {
-                        running = false
-                        timer?.invalidate()
-                        Haptics.success()
-                        return
+                        isRest = false
+                        if stepIdx + 1 < circuit.steps.count {
+                            stepIdx += 1
+                        } else if round < circuit.rounds {
+                            stepIdx = 0
+                            round += 1
+                        } else {
+                            running = false
+                            timer?.invalidate()
+                            timer = nil
+                            Haptics.success()
+                            return
+                        }
+                        secondsLeft = currentStep.workSeconds
                     }
-                    secondsLeft = currentStep.workSeconds
                 }
             }
         }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 }
 
@@ -171,6 +207,7 @@ struct CalculatorsView: View {
     @State private var isMale = true
     @State private var totalLiftText = "400"
     @State private var bodyFatText = "16"
+    @State private var didSeedUnits = false
 
     enum CalcKind: String, CaseIterable, Identifiable {
         case oneRm = "Max Lift"
@@ -180,9 +217,9 @@ struct CalculatorsView: View {
         case bmi = "BMI"
         case navyBf = "Body Fat"
         case tdee = "Calories"
-        case dots = "DOTS"
-        case wilks = "Wilks"
-        case ffmi = "FFMI"
+        case dots = "Strength"
+        case wilks = "Classic"
+        case ffmi = "Lean Index"
         case protein = "Protein"
         case water = "Water"
         var id: String { rawValue }
@@ -200,77 +237,96 @@ struct CalculatorsView: View {
                             } label: {
                                 Text(kind.rawValue)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(selectedCalc == kind ? .white : .primary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(Capsule().fill(selectedCalc == kind ? QoreColors.distance : Color(.secondarySystemGroupedBackground)))
+                                    .foregroundStyle(selectedCalc == kind ? QoreColors.onLime : .primary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(selectedCalc == kind ? QoreColors.lime : Color(.secondarySystemGroupedBackground)))
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 16)
                 }
 
                 calculatorBody
                     .qoreCard(padding: 16, cornerRadius: 20)
+                    .padding(.horizontal, 16)
             }
-            .padding(16)
+            .padding(.vertical, 16)
         }
         .background(QoreColors.groupedBackground)
         .navigationTitle("Calculators")
         .onAppear {
-            heightText = "\(store.state.calcHeightCm)"
-            ageText = "\(store.state.calcAge)"
-            isMale = store.state.calcIsMale
+            if !didSeedUnits {
+                let unit = store.state.weightUnit
+                let defaultKg = store.latestWeightEntry?.value ?? 75.0
+                let displayW = GymMath.kgToDisplay(defaultKg, unit: unit)
+                weightText = String(format: "%.0f", displayW.rounded())
+                totalLiftText = String(format: "%.0f", GymMath.kgToDisplay(400, unit: unit).rounded())
+                heightText = "\(store.state.calcHeightCm)"
+                ageText = "\(store.state.calcAge)"
+                isMale = store.state.calcIsMale
+                didSeedUnits = true
+            }
         }
     }
 
     @ViewBuilder
     private var calculatorBody: some View {
-        let w = Double(weightText) ?? 0
+        let unit = store.state.weightUnit
+        let uLabel = unit.label
+        let wDisplay = Double(weightText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let wKg = GymMath.displayToKg(wDisplay, unit: unit)
         let r = Int(repsText) ?? 1
         let h = Double(heightText) ?? 175
         let age = Int(ageText) ?? 26
-        let total = Double(totalLiftText) ?? 0
-        let bf = Double(bodyFatText) ?? 16
+        let totalDisplay = Double(totalLiftText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let totalKg = GymMath.displayToKg(totalDisplay, unit: unit)
+        let bf = Double(bodyFatText.replacingOccurrences(of: ",", with: ".")) ?? 16
 
         VStack(alignment: .leading, spacing: 14) {
             switch selectedCalc {
             case .oneRm:
-                inputRow("Weight (kg)", text: $weightText)
+                inputRow("Weight (\(uLabel))", text: $weightText)
                 inputRow("Reps", text: $repsText)
-                let res = GymCalculators.oneRepMax(weightKg: w, reps: r)
-                resultBig("Estimated Max", value: String(format: "%.1f kg", res.averageKg))
+                let res = GymCalculators.oneRepMax(weightKg: wKg, reps: r)
+                let avgDisplay = GymMath.kgToDisplay(res.averageKg, unit: unit)
+                resultBig("Estimated Max", value: String(format: "%.1f %@", avgDisplay, uLabel))
                 HStack {
-                    smallStat("Epley", String(format: "%.1f", res.epleyKg))
-                    smallStat("Brzycki", String(format: "%.1f", res.brzyckiKg))
-                    smallStat("Lombardi", String(format: "%.1f", res.lombardiKg))
+                    smallStat("90% (3 reps)", String(format: "%.0f %@", avgDisplay * 0.90, uLabel))
+                    smallStat("80% (8 reps)", String(format: "%.0f %@", avgDisplay * 0.80, uLabel))
+                    smallStat("70% (12 reps)", String(format: "%.0f %@", avgDisplay * 0.70, uLabel))
                 }
             case .plates:
-                inputRow("Target Total (kg)", text: $weightText)
-                let load = GymCalculators.loadPlatesWithInventory(targetTotal: w, barWeight: 20, unit: .kg)
-                resultBig("Per Side (20 kg bar)", value: load.perSide.isEmpty ? "Empty bar" : load.perSide.map { GymMath.formatWeight($0) }.joined(separator: " + "))
+                inputRow("Target Weight (\(uLabel))", text: $weightText)
+                let bar = store.activePlace.map { (GymMath.kgToDisplay($0.barWeightKg, unit: unit) * 2).rounded() / 2 } ?? unit.barDefault
+                let load = GymCalculators.loadPlatesWithInventory(targetTotal: wDisplay, barWeight: bar, unit: unit)
+                resultBig(
+                    "Per Side (\(GymMath.formatWeight(bar)) \(uLabel) bar)",
+                    value: load.perSide.isEmpty ? "Empty bar" : load.perSide.map { GymMath.formatWeight($0) }.joined(separator: " + ")
+                )
             case .warmup:
-                inputRow("Working Weight (kg)", text: $weightText)
-                ForEach(GymCalculators.warmupRamp(workingWeightKg: w)) { step in
+                inputRow("Working Weight (\(uLabel))", text: $weightText)
+                ForEach(GymCalculators.warmupRamp(workingWeightKg: wKg)) { step in
                     HStack {
                         Text(step.label).font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text("\(GymMath.formatWeight(step.weightKg)) kg × \(step.reps)").monospacedDigit()
+                        Text("\(GymMath.formatWeightValueForUnit(step.weightKg, unit: unit)) \(uLabel) × \(step.reps)").monospacedDigit()
                     }
                 }
             case .rpe:
                 inputRow("Reps", text: $repsText)
-                HStack {
-                    Text("RPE \(Int(rpeVal)) (RIR \(Int(GymCalculators.rpeToRir(rpeVal))))")
-                    Spacer()
-                }
+                let left = Int(GymCalculators.rpeToRir(rpeVal))
+                Text("Effort \(Int(rpeVal)) / 10  ·  \(left) rep\(left == 1 ? "" : "s") left")
+                    .font(.subheadline.weight(.medium))
                 Slider(value: $rpeVal, in: 6...10, step: 1)
+                    .tint(QoreColors.strength)
                 let pct = GymCalculators.rpePercentOf1Rm(reps: r, rpe: rpeVal)
-                resultBig("Estimated % of Max", value: String(format: "%.0f%%", pct))
+                resultBig("Share of Max", value: String(format: "%.0f%%", pct))
             case .bmi:
-                inputRow("Weight (kg)", text: $weightText)
+                inputRow("Weight (\(uLabel))", text: $weightText)
                 inputRow("Height (cm)", text: $heightText)
-                let res = GymCalculators.bmi(weightKg: w, heightCm: h)
+                let res = GymCalculators.bmi(weightKg: wKg, heightCm: h)
                 resultBig(res.label, value: String(format: "%.1f", res.value))
             case .navyBf:
                 Picker("Sex", selection: $isMale) { Text("Male").tag(true); Text("Female").tag(false) }.pickerStyle(.segmented)
@@ -282,41 +338,41 @@ struct CalculatorsView: View {
                 resultBig("Estimated Body Fat", value: pct.map { String(format: "%.1f%%", $0) } ?? "—")
             case .tdee:
                 Picker("Sex", selection: $isMale) { Text("Male").tag(true); Text("Female").tag(false) }.pickerStyle(.segmented)
-                inputRow("Weight (kg)", text: $weightText)
+                inputRow("Weight (\(uLabel))", text: $weightText)
                 inputRow("Height (cm)", text: $heightText)
                 inputRow("Age", text: $ageText)
-                let t = GymCalculators.tdee(isMale: isMale, weightKg: w, heightCm: h, ageYears: age)
+                let t = GymCalculators.tdee(isMale: isMale, weightKg: wKg, heightCm: h, ageYears: age)
                 resultBig("Daily Calories", value: "\(t.maintenanceKcal) kcal")
                 HStack {
-                    smallStat("Resting", "\(t.bmrKcal)")
-                    smallStat("Cut", "\(t.cutKcal)")
-                    smallStat("Bulk", "\(t.bulkKcal)")
+                    smallStat("At Rest", "\(t.bmrKcal)")
+                    smallStat("Lose", "\(t.cutKcal)")
+                    smallStat("Gain", "\(t.bulkKcal)")
                 }
             case .dots:
                 Picker("Sex", selection: $isMale) { Text("Male").tag(true); Text("Female").tag(false) }.pickerStyle(.segmented)
-                inputRow("Bodyweight (kg)", text: $weightText)
-                inputRow("Total Lift (kg)", text: $totalLiftText)
-                resultBig("DOTS Score", value: String(format: "%.1f", GymCalculators.dotsScore(isMale: isMale, bodyWeightKg: w, totalKg: total)))
+                inputRow("Bodyweight (\(uLabel))", text: $weightText)
+                inputRow("Total Lift (\(uLabel))", text: $totalLiftText)
+                resultBig("Relative Strength Score", value: String(format: "%.1f", GymCalculators.dotsScore(isMale: isMale, bodyWeightKg: wKg, totalKg: totalKg)))
             case .wilks:
                 Picker("Sex", selection: $isMale) { Text("Male").tag(true); Text("Female").tag(false) }.pickerStyle(.segmented)
-                inputRow("Bodyweight (kg)", text: $weightText)
-                inputRow("Total Lift (kg)", text: $totalLiftText)
-                resultBig("Wilks Score", value: String(format: "%.1f", GymCalculators.wilksScore(isMale: isMale, bodyWeightKg: w, totalKg: total)))
+                inputRow("Bodyweight (\(uLabel))", text: $weightText)
+                inputRow("Total Lift (\(uLabel))", text: $totalLiftText)
+                resultBig("Classic Strength Score", value: String(format: "%.1f", GymCalculators.wilksScore(isMale: isMale, bodyWeightKg: wKg, totalKg: totalKg)))
             case .ffmi:
-                inputRow("Weight (kg)", text: $weightText)
+                inputRow("Weight (\(uLabel))", text: $weightText)
                 inputRow("Height (cm)", text: $heightText)
                 inputRow("Body Fat (%)", text: $bodyFatText)
-                let res = GymCalculators.ffmi(weightKg: w, heightCm: h, bodyFatPercent: bf)
-                resultBig("Normalized FFMI", value: String(format: "%.1f", res.normalized))
-                Text(String(format: "Raw FFMI: %.1f", res.raw)).font(.caption).foregroundStyle(.secondary)
+                let res = GymCalculators.ffmi(weightKg: wKg, heightCm: h, bodyFatPercent: bf)
+                resultBig("Lean Mass Index", value: String(format: "%.1f", res.normalized))
+                Text(String(format: "Unadjusted: %.1f", res.raw)).font(.caption).foregroundStyle(.secondary)
             case .protein:
-                inputRow("Bodyweight (kg)", text: $weightText)
-                let range = GymCalculators.proteinRangeGrams(weightKg: w)
+                inputRow("Bodyweight (\(uLabel))", text: $weightText)
+                let range = GymCalculators.proteinRangeGrams(weightKg: wKg)
                 resultBig("Daily Protein Target", value: "\(range.lowerBound)–\(range.upperBound) g")
             case .water:
-                inputRow("Bodyweight (kg)", text: $weightText)
-                let ml = GymCalculators.waterTargetMl(weightKg: w)
-                resultBig("Daily Water Target", value: String(format: "%.1f L (%d mL)", Double(ml) / 1000.0, ml))
+                inputRow("Bodyweight (\(uLabel))", text: $weightText)
+                let ml = GymCalculators.waterTargetMl(weightKg: wKg)
+                resultBig("Daily Water Target", value: String(format: "%.1f L", Double(ml) / 1000.0))
             }
         }
     }
@@ -337,14 +393,14 @@ struct CalculatorsView: View {
     private func resultBig(_ label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title.bold().monospacedDigit()).foregroundStyle(QoreColors.distance)
+            Text(value).font(.title.bold().monospacedDigit()).foregroundStyle(QoreColors.strength)
         }
         .padding(.top, 4)
     }
 
     private func smallStat(_ label: String, _ value: String) -> some View {
-        VStack {
-            Text(value).font(.headline.monospacedDigit())
+        VStack(spacing: 2) {
+            Text(value).font(.subheadline.weight(.bold).monospacedDigit())
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -357,37 +413,43 @@ struct PlacesView: View {
     @Environment(QoreStore.self) private var store
     @State private var showAdd = false
     @State private var newName = ""
-    @State private var newBarKg = 20.0
+    @State private var selectedBarKg: Double = 20.0
 
     var body: some View {
+        let unit = store.state.weightUnit
         List {
-            Section("Saved Places") {
-                if store.state.customPlaces.isEmpty {
-                    Text("No custom places saved yet. Add your gym or home rack bar weight and kit.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(store.state.customPlaces) { place in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(place.name).font(.headline)
-                            Text("Bar \(GymMath.formatWeight(place.barWeightKg)) kg · \(place.allowedEquipment.count) kit types")
-                                .font(.caption).foregroundStyle(.secondary)
+            if store.state.customPlaces.isEmpty {
+                ContentUnavailableView(
+                    "No Places Saved",
+                    systemImage: "mappin.and.ellipse",
+                    description: Text("Save your gym or home setup with its bar weight and equipment.")
+                )
+                .listRowBackground(Color.clear)
+            } else {
+                Section("Saved Places") {
+                    ForEach(store.state.customPlaces) { place in
+                        let barDisplay = (GymMath.kgToDisplay(place.barWeightKg, unit: unit) * 2).rounded() / 2
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(place.name).font(.headline)
+                                Text("Bar \(GymMath.formatWeight(barDisplay)) \(unit.label) · \(place.allowedEquipment.count) equipment types")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if store.state.activePlaceId == place.id {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(QoreColors.strength)
+                            }
                         }
-                        Spacer()
-                        if store.state.activePlaceId == place.id {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(QoreColors.steps)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            store.state.activePlaceId = (store.state.activePlaceId == place.id) ? nil : place.id
+                            store.save()
                         }
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        store.state.activePlaceId = (store.state.activePlaceId == place.id) ? nil : place.id
+                    .onDelete { idxs in
+                        store.state.customPlaces.remove(atOffsets: idxs)
                         store.save()
                     }
-                }
-                .onDelete { idxs in
-                    store.state.customPlaces.remove(atOffsets: idxs)
-                    store.save()
                 }
             }
         }
@@ -397,15 +459,39 @@ struct PlacesView: View {
                 Button { showAdd = true } label: { Image(systemName: "plus") }
             }
         }
-        .alert("New Place", isPresented: $showAdd) {
-            TextField("Name (e.g. Home Gym)", text: $newName)
-            Button("Add") {
-                let p = CustomPlace(id: "place-\(DateUtils.nowEpochMs())", name: newName.isEmpty ? "My Gym" : newName, barWeightKg: newBarKg)
-                store.state.customPlaces.append(p)
-                store.save()
-                newName = ""
+        .sheet(isPresented: $showAdd) {
+            NavigationStack {
+                Form {
+                    TextField("Name (e.g. Home Gym)", text: $newName)
+                    Picker("Standard Bar Weight", selection: $selectedBarKg) {
+                        Text(unit == .kg ? "20 kg (Standard)" : "45 lb (Standard)").tag(20.0)
+                        Text(unit == .kg ? "15 kg (Light)" : "35 lb (Light)").tag(15.0)
+                        Text(unit == .kg ? "10 kg (Compact)" : "25 lb (Compact)").tag(10.0)
+                    }
+                }
+                .navigationTitle("New Place")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showAdd = false; newName = "" }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Add") {
+                            let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let p = CustomPlace(
+                                id: "place-\(DateUtils.nowEpochMs())",
+                                name: trimmed.isEmpty ? "My Gym" : trimmed,
+                                barWeightKg: selectedBarKg
+                            )
+                            store.state.customPlaces.append(p)
+                            store.save()
+                            newName = ""
+                            showAdd = false
+                        }
+                    }
+                }
             }
-            Button("Cancel", role: .cancel) {}
+            .presentationDetents([.medium])
         }
     }
 }
@@ -461,6 +547,7 @@ private struct RecoveryRunnerSheet: View {
     let proto: RecoveryProtocol
     @State private var phaseIdx = 0
     @State private var remaining = 0
+    @State private var isPaused = false
     @State private var timer: Timer?
 
     var body: some View {
@@ -476,39 +563,78 @@ private struct RecoveryRunnerSheet: View {
                     .foregroundStyle(tint)
                 Text("Step \(phaseIdx + 1) of \(proto.phases.count)")
                     .foregroundStyle(.secondary)
-                Button("Finish & Log") {
-                    timer?.invalidate()
-                    let totalSec = proto.phases.reduce(0) { $0 + $1.seconds }
-                    store.state.recoverySessions.insert(
-                        RecoverySessionRecord(id: "rec-\(DateUtils.nowEpochMs())", kind: proto.kind, title: proto.name, startedAtEpochMs: DateUtils.nowEpochMs(), durationSeconds: totalSec),
-                        at: 0
-                    )
-                    store.save()
-                    Haptics.success()
-                    dismiss()
+                HStack(spacing: 12) {
+                    Button {
+                        isPaused.toggle()
+                        if isPaused {
+                            timer?.invalidate()
+                            timer = nil
+                        } else {
+                            startTimer()
+                        }
+                    } label: {
+                        Label(isPaused ? "Resume" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+
+                    Button("Finish & Log") {
+                        timer?.invalidate()
+                        timer = nil
+                        let totalSec = proto.phases.reduce(0) { $0 + $1.seconds }
+                        store.state.recoverySessions.insert(
+                            RecoverySessionRecord(id: "rec-\(DateUtils.nowEpochMs())", kind: proto.kind, title: proto.name, startedAtEpochMs: DateUtils.nowEpochMs(), durationSeconds: totalSec),
+                            at: 0
+                        )
+                        store.save()
+                        Haptics.success()
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(tint)
+                    .controlSize(.large)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(tint)
+                .padding(.horizontal)
             }
             .padding()
             .navigationTitle(proto.name)
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                remaining = phase.seconds
-                timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-                    if remaining > 1 { remaining -= 1 }
-                    else if phaseIdx + 1 < proto.phases.count {
-                        phaseIdx += 1
-                        remaining = proto.phases[phaseIdx].seconds
-                        Haptics.medium()
-                    } else {
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
                         timer?.invalidate()
-                        Haptics.success()
+                        timer = nil
+                        dismiss()
                     }
                 }
             }
-            .onDisappear { timer?.invalidate() }
+            .onAppear {
+                remaining = phase.seconds
+                startTimer()
+            }
+            .onDisappear { timer?.invalidate(); timer = nil }
         }
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
+        let t = Timer(timeInterval: 1, repeats: true) { _ in
+            Task { @MainActor in
+                if remaining > 1 { remaining -= 1 }
+                else if phaseIdx + 1 < proto.phases.count {
+                    phaseIdx += 1
+                    remaining = proto.phases[phaseIdx].seconds
+                    Haptics.medium()
+                } else {
+                    timer?.invalidate()
+                    timer = nil
+                    Haptics.success()
+                }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 }
 
@@ -520,28 +646,43 @@ struct BodyMeasuresView: View {
     @State private var valueText = ""
     @State private var showAdd = false
 
+    private func displayUnit(for key: BodyMeasureKey) -> String {
+        key == .weight ? store.state.weightUnit.label : key.unit
+    }
+
+    private func toDisplay(_ rawValue: Double, key: BodyMeasureKey) -> Double {
+        key == .weight ? GymMath.kgToDisplay(rawValue, unit: store.state.weightUnit) : rawValue
+    }
+
+    private func toStored(_ displayValue: Double, key: BodyMeasureKey) -> Double {
+        key == .weight ? GymMath.displayToKg(displayValue, unit: store.state.weightUnit) : displayValue
+    }
+
     var body: some View {
         let filtered = store.state.bodyMeasures.filter { $0.key == selectedKey }.sorted { $0.dateEpochMs < $1.dateEpochMs }
+        let unitLabel = displayUnit(for: selectedKey)
+
         List {
             Section {
                 Picker("Measure", selection: $selectedKey) {
                     ForEach(BodyMeasureKey.allCases) { k in Text(k.displayName).tag(k) }
                 }
                 if filtered.count >= 2 {
-                    let vals = filtered.map(\.value)
-                    let pad = max(0.5, ((vals.max() ?? 1) - (vals.min() ?? 0)) * 0.2)
+                    let vals = filtered.map { toDisplay($0.value, key: selectedKey) }
+                    let pad = max(0.5, ((vals.max() ?? 1) - (vals.min() ?? 0)) * 0.25)
                     let minY = max(0, (vals.min() ?? 0) - pad)
                     let maxY = (vals.max() ?? 1) + pad
                     Chart(filtered) { item in
                         LineMark(
                             x: .value("Date", DateUtils.date(fromEpochMs: item.dateEpochMs)),
-                            y: .value(selectedKey.unit, item.value)
+                            y: .value(unitLabel, toDisplay(item.value, key: selectedKey))
                         )
                         .foregroundStyle(QoreColors.energy)
                         .symbol(Circle())
                     }
                     .chartYScale(domain: minY...maxY)
-                    .frame(height: 150)
+                    .chartXScale(range: .plotDimension(padding: 12))
+                    .frame(height: 155)
                 }
             }
             Section("History") {
@@ -552,7 +693,9 @@ struct BodyMeasuresView: View {
                     HStack {
                         Text(DateUtils.shortMonthDay(epochMs: entry.dateEpochMs))
                         Spacer()
-                        Text("\(GymMath.formatWeight(entry.value)) \(selectedKey.unit)")
+                        let displayVal = toDisplay(entry.value, key: selectedKey)
+                        let formatted = selectedKey == .weight ? String(format: "%.1f", displayVal) : GymMath.formatWeight(displayVal)
+                        Text("\(formatted) \(unitLabel)")
                             .font(.headline.monospacedDigit())
                     }
                 }
@@ -571,11 +714,12 @@ struct BodyMeasuresView: View {
             }
         }
         .alert("Log \(selectedKey.displayName)", isPresented: $showAdd) {
-            TextField("Value (\(selectedKey.unit))", text: $valueText)
+            TextField("Value (\(unitLabel))", text: $valueText)
                 .keyboardType(.decimalPad)
             Button("Save") {
                 if let v = Double(valueText.replacingOccurrences(of: ",", with: ".")), v > 0 {
-                    store.state.bodyMeasures.insert(BodyMeasureEntry(id: "bm-\(DateUtils.nowEpochMs())", dateEpochMs: DateUtils.nowEpochMs(), key: selectedKey, value: v), at: 0)
+                    let stored = toStored(v, key: selectedKey)
+                    store.state.bodyMeasures.insert(BodyMeasureEntry(id: "bm-\(DateUtils.nowEpochMs())", dateEpochMs: DateUtils.nowEpochMs(), key: selectedKey, value: stored), at: 0)
                     store.save()
                     Haptics.success()
                 }
@@ -657,9 +801,12 @@ struct JournalView: View {
     var body: some View {
         List {
             if store.state.journalEntries.isEmpty {
-                Text("Write post-workout notes, sleep observations, or recovery reflections.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView(
+                    "No Notes Yet",
+                    systemImage: "note.text",
+                    description: Text("Write post-workout notes, sleep observations, or recovery reflections.")
+                )
+                .listRowBackground(Color.clear)
             }
             ForEach(store.state.journalEntries) { entry in
                 VStack(alignment: .leading, spacing: 4) {
@@ -684,6 +831,10 @@ struct JournalView: View {
             }
         }
         .sheet(isPresented: $showAdd) {
+            let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedBody = bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let canSave = !trimmedTitle.isEmpty || !trimmedBody.isEmpty
+
             NavigationStack {
                 Form {
                     TextField("Title", text: $title)
@@ -695,11 +846,17 @@ struct JournalView: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showAdd = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
-                            let entry = JournalEntry(id: "j-\(DateUtils.nowEpochMs())", epochMs: DateUtils.nowEpochMs(), title: title.isEmpty ? "Training Note" : title, body: bodyText)
+                            let entry = JournalEntry(
+                                id: "j-\(DateUtils.nowEpochMs())",
+                                epochMs: DateUtils.nowEpochMs(),
+                                title: trimmedTitle.isEmpty ? "Training Note" : trimmedTitle,
+                                body: trimmedBody
+                            )
                             store.state.journalEntries.insert(entry, at: 0)
                             store.save()
                             title = ""; bodyText = ""; showAdd = false
                         }
+                        .disabled(!canSave)
                     }
                 }
             }
@@ -771,24 +928,33 @@ struct AwardsView: View {
         .background(QoreColors.groupedBackground)
         .navigationTitle("Awards")
         .sheet(item: $selectedBadge) { badge in
-            VStack(spacing: 20) {
-                Medal3DView(badge: badge, size: 230, interactive: true)
-                VStack(spacing: 6) {
-                    Text(badge.title).font(.title.bold())
-                    Text(badge.description).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            NavigationStack {
+                VStack(spacing: 20) {
+                    Medal3DView(badge: badge, size: 230, interactive: true)
+                    VStack(spacing: 6) {
+                        Text(badge.title).font(.title.bold())
+                        Text(badge.description).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    ProgressView(value: Double(badge.current), total: Double(max(1, badge.target)))
+                        .tint(badge.unlocked ? .green : QoreColors.strength)
+                        .padding(.horizontal, 36)
+                    Text("\(badge.current) / \(badge.target)")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text("Drag to spin 360° · Double-tap to flip")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
-                ProgressView(value: Double(badge.current), total: Double(max(1, badge.target)))
-                    .tint(badge.unlocked ? .green : QoreColors.strength)
-                    .padding(.horizontal, 36)
-                Text("\(badge.current) / \(badge.target)")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Text("Drag to spin 360° · Double-tap to flip")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(QoreColors.groupedBackground)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Close") { selectedBadge = nil }
+                    }
+                }
             }
-            .padding(24)
-            .presentationDetents([.fraction(0.68), .large])
+            .presentationDetents([.fraction(0.70), .large])
         }
     }
 }
