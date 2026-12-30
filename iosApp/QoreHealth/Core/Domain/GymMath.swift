@@ -1,9 +1,51 @@
 import Foundation
 
+enum DistanceUnit: String, Sendable {
+    case km
+    case mi
+    var label: String { rawValue }
+}
+
 enum GymMath {
     private static let kgToLb = 2.2046226218
+    private static let kmToMi = 0.6213711922
     private static let kgPlates: [Double] = [25, 20, 15, 10, 5, 2.5, 1.25]
     private static let lbPlates: [Double] = [45, 35, 25, 10, 5, 2.5]
+
+    static func distanceUnit(for weightUnit: WeightUnit) -> DistanceUnit {
+        weightUnit == .lb ? .mi : .km
+    }
+
+    static func metersToDisplay(_ meters: Double, weightUnit: WeightUnit) -> Double {
+        let km = max(0, meters) / 1000.0
+        return weightUnit == .lb ? km * kmToMi : km
+    }
+
+    static func displayToMeters(_ value: Double, weightUnit: WeightUnit) -> Double {
+        let km = weightUnit == .lb ? value / kmToMi : value
+        return max(0, km) * 1000.0
+    }
+
+    static func formatDistance(_ meters: Double, weightUnit: WeightUnit, decimals: Int = 1) -> String {
+        let val = metersToDisplay(meters, weightUnit: weightUnit)
+        let unit = distanceUnit(for: weightUnit).label
+        return String(format: "%.\(decimals)f %@", val, unit)
+    }
+
+    static func formatPace(secPerKm: Int, weightUnit: WeightUnit) -> String {
+        guard secPerKm > 0 else { return "--:--/\(distanceUnit(for: weightUnit).label)" }
+        let secPerUnit = weightUnit == .lb ? Int((Double(secPerKm) / kmToMi).rounded()) : secPerKm
+        let m = secPerUnit / 60
+        let s = secPerUnit % 60
+        return String(format: "%d:%02d/%@", m, s, distanceUnit(for: weightUnit).label)
+    }
+
+    static func snapWeightKg(_ weightKg: Double, unit: WeightUnit) -> Double {
+        guard weightKg > 0 else { return 0 }
+        let display = kgToDisplay(weightKg, unit: unit)
+        let snapped = (display / unit.step).rounded() * unit.step
+        return displayToKg(snapped, unit: unit)
+    }
 
     static func kgToDisplay(_ weightKg: Double, unit: WeightUnit) -> Double {
         unit == .kg ? weightKg : weightKg * kgToLb
@@ -46,7 +88,7 @@ enum GymMath {
             let k = (converted / 100.0).rounded() / 10.0
             return "\(k)k lb"
         }
-        return "\(Int(converted.rounded())) \(unit.label)"
+        return "\(Int(converted.rounded()).formatted(.number)) \(unit.label)"
     }
 
     static func computePlatesPerSide(targetWeight: Double, barWeight: Double, unit: WeightUnit) -> [Double] {
@@ -175,7 +217,8 @@ enum GymMath {
             )
         }
         if working.count >= 2 && minReps == maxReps && working.allSatisfy({ abs($0.weightKg - topWeightKg) < 0.05 }) {
-            let nextKg = topWeightKg + displayToKg(unit.step, unit: unit)
+            let snappedTop = snapWeightKg(topWeightKg, unit: unit)
+            let nextKg = snappedTop + displayToKg(unit.step, unit: unit)
             return ProgressionSuggestion(
                 headline: "Try \(formatWeightWithUnit(nextKg, unit: unit)) × \(maxReps)",
                 detail: "All \(working.count) working sets hit \(maxReps) reps cleanly.",
@@ -183,10 +226,11 @@ enum GymMath {
                 suggestedReps: maxReps
             )
         }
+        let snappedTop = snapWeightKg(topWeightKg, unit: unit)
         return ProgressionSuggestion(
-            headline: "Hold \(formatWeightWithUnit(topWeightKg, unit: unit)) × \(minReps + 1)",
+            headline: "Hold \(formatWeightWithUnit(snappedTop, unit: unit)) × \(minReps + 1)",
             detail: "Aim to match your top rep count across every working set.",
-            suggestedWeightKg: topWeightKg,
+            suggestedWeightKg: snappedTop,
             suggestedReps: minReps + 1
         )
     }

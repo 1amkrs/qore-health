@@ -125,4 +125,23 @@ extension View {
             .foregroundStyle(.secondary)
             .textCase(nil)
     }
+
+    func qoreNumericDoneToolbar() -> some View {
+        self
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+    }
+}
+
+enum QoreLayout {
+    static let tabBottomPadding: CGFloat = 112
+    static let activeBannerBottomPadding: CGFloat = 180
 }

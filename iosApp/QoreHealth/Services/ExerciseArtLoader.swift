@@ -40,6 +40,12 @@ final class ExerciseArtLoader {
         ensureMapLoaded()
         let key = normalizedKey(exerciseName)
         if let exact = nameToSlug[key] { return exact }
+        // Safe numeric/prefix fallback (e.g. "3 4 sit up" -> "sit up")
+        let tokens = key.split(separator: " ").map(String.init)
+        if tokens.count >= 3, tokens[0].allSatisfy(\.isNumber), tokens[1].allSatisfy(\.isNumber) {
+            let trimmed = tokens.dropFirst(2).joined(separator: " ")
+            if let s = nameToSlug[trimmed] { return s }
+        }
         return nil
     }
 
@@ -193,6 +199,15 @@ enum SVGPathParser {
                 let end = (cmd == 116) ? CGPoint(x: cur.x + x, y: cur.y + y) : CGPoint(x: x, y: y)
                 path.addQuadCurve(to: end, control: c1)
                 cur = end; lastCtrl = c1; lastCmd = cmd
+            case 65, 97: // A, a (SVG elliptical arc -> cubic bezier approximation)
+                guard let rawRx = readNumber(), let rawRy = readNumber(),
+                      let xRotDeg = readNumber(),
+                      let largeArcFlag = readNumber(),
+                      let sweepFlag = readNumber(),
+                      let x = readNumber(), let y = readNumber() else { return path }
+                let end = (cmd == 97) ? CGPoint(x: cur.x + x, y: cur.y + y) : CGPoint(x: x, y: y)
+                addSvgArc(to: &path, from: cur, to: end, rx: rawRx, ry: rawRy, xAxisRotationDeg: xRotDeg, largeArc: largeArcFlag != 0, sweep: sweepFlag != 0)
+                cur = end; lastCtrl = nil; lastCmd = cmd
             case 90, 122: // Z, z
                 path.closeSubpath()
                 cur = start; lastCtrl = nil; lastCmd = cmd
@@ -202,5 +217,76 @@ enum SVGPathParser {
             }
         }
         return path
+    }
+
+    private static func addSvgArc(
+        to path: inout Path,
+        from p0: CGPoint,
+        to p1: CGPoint,
+        rx rawRx: CGFloat,
+        ry rawRy: CGFloat,
+        xAxisRotationDeg: CGFloat,
+        largeArc: Bool,
+        sweep: Bool
+    ) {
+        if p0 == p1 { return }
+        var rx = abs(rawRx), ry = abs(rawRy)
+        guard rx > 1e-6 && ry > 1e-6 else {
+            path.addLine(to: p1)
+            return
+        }
+        let phi = xAxisRotationDeg * .pi / 180.0
+        let cosPhi = cos(phi), sinPhi = sin(phi)
+        let dx2 = (p0.x - p1.x) / 2.0, dy2 = (p0.y - p1.y) / 2.0
+        let x1p = cosPhi * dx2 + sinPhi * dy2
+        let y1p = -sinPhi * dx2 + cosPhi * dy2
+        let lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+        if lambda > 1.0 {
+            let s = sqrt(lambda)
+            rx *= s; ry *= s
+        }
+        let rx2 = rx * rx, ry2 = ry * ry
+        let x1p2 = x1p * x1p, y1p2 = y1p * y1p
+        let num = max(0, rx2 * ry2 - rx2 * y1p2 - ry2 * x1p2)
+        let den = max(1e-9, rx2 * y1p2 + ry2 * x1p2)
+        let coef = (largeArc == sweep ? -1.0 : 1.0) * sqrt(num / den)
+        let cxp = coef * (rx * y1p / ry)
+        let cyp = coef * (-ry * x1p / rx)
+        let cx = cosPhi * cxp - sinPhi * cyp + (p0.x + p1.x) / 2.0
+        let cy = sinPhi * cxp + cosPhi * cyp + (p0.y + p1.y) / 2.0
+
+        func vecAngle(_ ux: CGFloat, _ uy: CGFloat, _ vx: CGFloat, _ vy: CGFloat) -> CGFloat {
+            let dot = ux * vx + uy * vy
+            let mag = max(1e-9, sqrt(ux * ux + uy * uy) * sqrt(vx * vx + vy * vy))
+            let a = acos(max(-1.0, min(1.0, dot / mag)))
+            return (ux * vy - uy * vx < 0) ? -a : a
+        }
+
+        let startAngle = vecAngle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+        var deltaAngle = vecAngle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+        if !sweep && deltaAngle > 0 { deltaAngle -= 2.0 * .pi }
+        else if sweep && deltaAngle < 0 { deltaAngle += 2.0 * .pi }
+
+        let segments = max(1, Int(ceil(abs(deltaAngle) / (.pi / 2.0))))
+        let step = deltaAngle / CGFloat(segments)
+        let alpha = (4.0 / 3.0) * tan(step / 4.0)
+
+        for seg in 0..<segments {
+            let t1 = startAngle + CGFloat(seg) * step
+            let t2 = t1 + step
+            let cos1 = cos(t1), sin1 = sin(t1)
+            let cos2 = cos(t2), sin2 = sin(t2)
+            let e1x = rx * cos1, e1y = ry * sin1
+            let e2x = rx * cos2, e2y = ry * sin2
+            let d1x = -rx * sin1, d1y = ry * cos1
+            let d2x = -rx * sin2, d2y = ry * cos2
+            func toWorld(_ lx: CGFloat, _ ly: CGFloat) -> CGPoint {
+                CGPoint(x: cosPhi * lx - sinPhi * ly + cx, y: sinPhi * lx + cosPhi * ly + cy)
+            }
+            let c1 = toWorld(e1x + alpha * d1x, e1y + alpha * d1y)
+            let c2 = toWorld(e2x - alpha * d2x, e2y - alpha * d2y)
+            let end = toWorld(e2x, e2y)
+            path.addCurve(to: end, control1: c1, control2: c2)
+        }
     }
 }

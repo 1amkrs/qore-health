@@ -112,6 +112,7 @@ struct ScoreArcGauge: View {
     var tint: Color = QoreColors.strength
     var size: CGFloat = 96
     var lineWidth: CGFloat = 8
+    var displayText: String? = nil
 
     private var progress: Double {
         guard maxScore > 0 else { return 0 }
@@ -152,7 +153,7 @@ struct ScoreArcGauge: View {
                 .animation(.spring(response: 0.75, dampingFraction: 0.8), value: progress)
 
             VStack(spacing: 0) {
-                Text("\(score)")
+                Text(displayText ?? "\(score)")
                     .font(.system(size: size * 0.28, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)

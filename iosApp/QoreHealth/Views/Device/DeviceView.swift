@@ -135,7 +135,7 @@ struct DeviceView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.state.pairedScaleName ?? "Smart Scale")
                             .font(.subheadline.weight(.semibold))
-                        Text(scale.statusMessage ?? scale.status.label)
+                        Text(!scale.isBluetoothPoweredOn ? "Bluetooth off" : (scale.statusMessage ?? scale.status.label))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -187,7 +187,7 @@ struct DeviceView: View {
                     Label(saved == nil ? "Find & Pair Device" : "Scan for Another Device", systemImage: "dot.radiowaves.left.and.right")
                 }
             } footer: {
-                Text("Supports Pebble Qore, Dr Trust scales, and Bluetooth HR.")
+                Text("Supports Pebble Qore, Dr Trust scales, and Bluetooth heart rate straps.")
             }
         }
         .scrollContentBackground(.hidden)
@@ -255,11 +255,17 @@ private struct DeviceScannerSheet: View {
                 }
 
                 Section {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(ble.connectionState == .scanning ? "Scanning nearby Bluetooth devices…" : "Ready to scan")
+                    if !ble.isBluetoothPoweredOn {
+                        Label("Bluetooth is off", systemImage: "bolt.horizontal.circle")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                    } else {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text(ble.connectionState == .scanning ? "Scanning nearby Bluetooth devices…" : "Ready to scan")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
 
@@ -302,6 +308,7 @@ private struct DeviceScannerSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Rescan") { ble.startScan() }
+                        .disabled(!ble.isBluetoothPoweredOn)
                 }
             }
             .onAppear { ble.startScan() }

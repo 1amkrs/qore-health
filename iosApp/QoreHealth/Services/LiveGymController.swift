@@ -41,7 +41,7 @@ final class LiveGymController {
         let entries: [ExerciseLogEntry] = routine.exercises.compactMap { target in
             guard let ex = catalog.first(where: { $0.id == target.exerciseId }) else { return nil }
             let stats = GymMath.computeExerciseStats(exerciseId: ex.id, sessions: priorSessions)
-            let prefillWeight = stats.bestWeightKg ?? 0
+            let prefillWeight = GymMath.snapWeightKg(stats.bestWeightKg ?? 0, unit: store.state.weightUnit)
             let sets = (1...max(1, target.targetSets)).map { num in
                 WorkoutSetLog(setNumber: num, type: .working, reps: target.targetReps, weightKg: prefillWeight)
             }
@@ -68,7 +68,7 @@ final class LiveGymController {
         let title = muscles.count == 1 ? "\(muscles.first!.displayName) Focus" : "Custom Focus"
         let entries = exercises.map { ex in
             let stats = GymMath.computeExerciseStats(exerciseId: ex.id, sessions: priorSessions)
-            let w = stats.bestWeightKg ?? 0
+            let w = GymMath.snapWeightKg(stats.bestWeightKg ?? 0, unit: store?.state.weightUnit ?? .kg)
             let sets = (1...3).map { WorkoutSetLog(setNumber: $0, type: .working, reps: 10, weightKg: w) }
             return ExerciseLogEntry(exerciseId: ex.id, exerciseName: ex.name, primaryMuscle: ex.primaryMuscle, sets: sets, restSeconds: 90)
         }
@@ -89,7 +89,7 @@ final class LiveGymController {
     func addExercise(_ ex: ExerciseDef) {
         let prior = store?.state.gymSessions ?? []
         let stats = GymMath.computeExerciseStats(exerciseId: ex.id, sessions: prior)
-        let w = stats.bestWeightKg ?? 0
+        let w = GymMath.snapWeightKg(stats.bestWeightKg ?? 0, unit: store?.state.weightUnit ?? .kg)
         let entry = ExerciseLogEntry(
             exerciseId: ex.id,
             exerciseName: ex.name,

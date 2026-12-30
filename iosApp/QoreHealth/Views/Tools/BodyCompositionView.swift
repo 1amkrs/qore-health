@@ -91,6 +91,7 @@ struct BodyCompositionView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Log weigh-in")
             }
         }
         .sheet(isPresented: $showManualWeighIn) {
@@ -119,7 +120,11 @@ struct BodyCompositionView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.state.pairedScaleName ?? "Smart Scale")
                     .font(.subheadline.weight(.semibold))
-                Text(scale.statusMessage ?? (scale.status == .connected ? "Connected" : "Ready"))
+                Text(
+                    !scale.isBluetoothPoweredOn
+                        ? "Bluetooth off"
+                        : (scale.statusMessage ?? (scale.status == .connected ? "Connected" : "Ready"))
+                )
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -140,6 +145,7 @@ struct BodyCompositionView: View {
             .buttonStyle(.borderedProminent)
             .tint(QoreColors.lime)
             .controlSize(.small)
+            .disabled(!scale.isBluetoothPoweredOn && scale.status != .scanning && scale.status != .connecting)
         }
         .qoreCard(padding: 14, cornerRadius: 18)
     }
@@ -180,12 +186,17 @@ struct BodyCompositionView: View {
                 Text("Target")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Text(
-                    abs(delta) < 0.05
-                        ? String(format: "%.1f %@", targetDisplay, unitLabel)
-                        : String(format: "%.1f %@ (%+.1f %@)", targetDisplay, unitLabel, delta, unitLabel)
-                )
+                HStack(spacing: 8) {
+                    Text(
+                        abs(delta) < 0.05
+                            ? String(format: "%.1f %@", targetDisplay, unitLabel)
+                            : String(format: "%.1f %@ (%+.1f %@)", targetDisplay, unitLabel, delta, unitLabel)
+                    )
                     .font(.headline.monospacedDigit())
+                    if abs(delta) < 0.05 {
+                        MetricPillBadge(text: "At goal", color: QoreColors.steps)
+                    }
+                }
             }
             Spacer()
             Button("Edit") {
@@ -237,9 +248,9 @@ struct BodyCompositionView: View {
             String(format: "%.\(decimals)f %@", GymMath.kgToDisplay(kg, unit: u), u.label)
         }
         let items: [CompMetricDetail] = [
-            CompMetricDetail(title: "Body Fat", value: String(format: "%.1f%%", r.bodyFatPercent), subtitle: "\(fmtMass(r.fatMassKg))", rating: r.bodyFatRating, symbol: "drop.fill", tint: QoreColors.energy, progress: r.bodyFatPercent / 40.0, note: "Estimated from your smart scale and body profile."),
+            CompMetricDetail(title: "Body Fat", value: String(format: "%.1f%%", r.bodyFatPercent), subtitle: "\(fmtMass(r.fatMassKg))", rating: r.bodyFatRating, symbol: "drop.fill", tint: r.bodyFatRating == .high ? QoreColors.energy : QoreColors.steps, progress: r.bodyFatPercent / 40.0, note: "Estimated from your smart scale and body profile."),
             CompMetricDetail(title: "Muscle", value: fmtMass(r.muscleMassKg), subtitle: String(format: "%.1f%% of weight", r.muscleRatePercent), rating: r.muscleMassRating, symbol: "dumbbell.fill", tint: QoreColors.strength, progress: r.muscleRatePercent / 90.0, note: "Lean tissue supporting strength and movement."),
-            CompMetricDetail(title: "Belly Fat", value: String(format: "%.1f", r.visceralFat), subtitle: r.visceralFat <= 9 ? "Healthy range" : "Prioritize walks & sleep", rating: r.visceralFatRating, symbol: "figure.core.training", tint: QoreColors.heart, progress: r.visceralFat / 20.0, note: "Estimated abdominal fat score. Under 9 is healthy."),
+            CompMetricDetail(title: "Belly Fat", value: String(format: "%.1f", r.visceralFat), subtitle: r.visceralFat <= 9 ? "Healthy range" : "Prioritize walks & sleep", rating: r.visceralFatRating, symbol: "figure.core.training", tint: r.visceralFat <= 9 ? QoreColors.steps : QoreColors.heart, progress: r.visceralFat / 20.0, note: "Estimated abdominal fat score. Under 9 is healthy."),
             CompMetricDetail(title: "Water", value: String(format: "%.1f%%", r.bodyWaterPercent), subtitle: "\(fmtMass(r.waterWeightKg))", rating: r.bodyWaterRating, symbol: "water.waves", tint: QoreColors.distance, progress: r.bodyWaterPercent / 75.0, note: "Estimated hydration level."),
             CompMetricDetail(title: "Lean Mass", value: String(format: "%.1f%%", r.skeletalMusclePercent), subtitle: fmtMass(r.skeletalMuscleMassKg), rating: r.skeletalMuscleRating, symbol: "figure.strengthtraining.traditional", tint: QoreColors.steps, progress: r.skeletalMusclePercent / 65.0, note: "Muscle powering everyday movement."),
             CompMetricDetail(title: "Bone", value: fmtMass(r.boneMassKg, decimals: 2), subtitle: r.boneMassRating.label, rating: r.boneMassRating, symbol: "figure.stand", tint: .secondary, progress: r.boneMassKg / 5.0, note: "Estimated bone mineral mass."),
@@ -372,11 +383,26 @@ private struct ManualWeighInSheet: View {
         NavigationStack {
             Form {
                 Section("Weigh-In") {
-                    TextField("Weight (\(unit.label))", text: $weightText).keyboardType(.decimalPad)
+                    LabeledContent("Weight (\(unit.label))") {
+                        TextField("0.0", text: $weightText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                    }
                 }
                 Section("Profile") {
-                    TextField("Height (cm)", text: $heightText).keyboardType(.numberPad)
-                    TextField("Age", text: $ageText).keyboardType(.numberPad)
+                    LabeledContent("Height (cm)") {
+                        TextField("175", text: $heightText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                    }
+                    LabeledContent("Age") {
+                        TextField("26", text: $ageText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                    }
                     Picker("Sex", selection: $isMale) {
                         Text("Male").tag(true)
                         Text("Female").tag(false)
@@ -384,6 +410,7 @@ private struct ManualWeighInSheet: View {
                     .pickerStyle(.segmented)
                 }
             }
+            .qoreNumericDoneToolbar()
             .navigationTitle("Log Weigh-in")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -432,14 +459,21 @@ private struct TargetWeightSheet: View {
         NavigationStack {
             Form {
                 Section("Custom Target Weight") {
-                    TextField("Target (\(unit.label))", text: $targetText).keyboardType(.decimalPad)
-                    Button("Use Automatic Suggestion", role: .destructive) {
+                    LabeledContent("Target (\(unit.label))") {
+                        TextField("0.0", text: $targetText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                    }
+                    Button("Use Automatic Suggestion") {
                         store.state.targetWeightKg = nil
                         store.save()
                         dismiss()
                     }
+                    .foregroundStyle(QoreColors.strength)
                 }
             }
+            .qoreNumericDoneToolbar()
             .navigationTitle("Target Weight")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

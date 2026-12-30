@@ -81,9 +81,9 @@ struct SettingsView: View {
                         } label: {
                             gearTile(
                                 title: store.state.pairedScaleName ?? "Smart Scale",
-                                status: scaleConnected ? "Connected" : "Ready",
+                                status: !scale.isBluetoothPoweredOn ? "Bluetooth off" : (scaleConnected ? "Connected" : "Ready"),
                                 icon: "scalemass.fill",
-                                tint: scaleConnected ? QoreColors.steps : QoreColors.strength
+                                tint: scaleConnected ? QoreColors.steps : (scale.isBluetoothPoweredOn ? QoreColors.strength : .secondary)
                             )
                         }
                         .buttonStyle(QorePressButtonStyle())
@@ -388,7 +388,10 @@ private struct GoalsEditorSheet: View {
         NavigationStack {
             Form {
                 Section("Profile") {
-                    TextField("Name", text: $name)
+                    LabeledContent("Display Name") {
+                        TextField("Friend", text: $name)
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
                 Section("Targets") {
                     VStack(alignment: .leading) {

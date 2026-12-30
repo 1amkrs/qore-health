@@ -5,6 +5,7 @@ struct SummaryView: View {
     @Environment(QoreStore.self) private var store
     @Environment(BLEManager.self) private var ble
     @Environment(LiveGymController.self) private var gym
+    @Environment(LiveWorkoutController.self) private var workout
 
     @State private var heartRouteMetric: HeartHealthView.VitalMetric?
     @State private var showHeartNav = false
@@ -108,7 +109,7 @@ struct SummaryView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
-                .padding(.bottom, 108)
+                .padding(.bottom, (gym.session.isActive || workout.workout.isActive) ? QoreLayout.activeBannerBottomPadding : QoreLayout.tabBottomPadding)
             }
             .background(QoreColors.groupedBackground)
             .toolbar(.hidden, for: .navigationBar)
@@ -184,7 +185,8 @@ struct SummaryView: View {
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(QoreColors.elevatedBackground))
+                    .background(Circle().fill(QoreColors.cardBackground))
+                    .overlay(Circle().strokeBorder(QoreColors.cardStroke, lineWidth: 0.5))
             }
             .buttonStyle(QorePressButtonStyle())
             .accessibilityLabel("Profile")
@@ -308,10 +310,10 @@ struct SummaryView: View {
     // MARK: - 2×2 Summary Grid Tiles
 
     private var stepCountTile: some View {
-        let distKm = store.todayActivity.map { DateUtils.formatDistanceKm($0.distanceMeters) } ?? "—"
+        let distText = store.todayActivity.map { GymMath.formatDistance($0.distanceMeters, weightUnit: store.state.weightUnit) } ?? "—"
         return VStack(alignment: .leading, spacing: 8) {
             tileHeader("Distance", tint: QoreColors.distance)
-            Text(distKm)
+            Text(distText)
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(QoreColors.distance)
@@ -346,7 +348,7 @@ struct SummaryView: View {
                 MiniSparkline(values: vals, tint: QoreColors.heart, lineWidth: 2, showEndDot: true)
                     .frame(height: 30)
             } else {
-                Text(store.todayVitals?.restingHeartRateBpm.map { "Rest \($0)" } ?? "—")
+                Text(store.todayVitals?.restingHeartRateBpm.map { "Rest \($0)" } ?? "No data")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(height: 30, alignment: .bottomLeading)
@@ -375,7 +377,7 @@ struct SummaryView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("—")
+                Text("No data")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(height: 30, alignment: .bottomLeading)
@@ -399,7 +401,7 @@ struct SummaryView: View {
                             .foregroundStyle(QoreColors.strength)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
-                        Text("\(unit.label) · \(String(format: "%.0f%%", r.bodyFatPercent))")
+                        Text("\(unit.label) · \(String(format: "%.0f%% fat", r.bodyFatPercent))")
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
@@ -411,7 +413,7 @@ struct SummaryView: View {
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                     .foregroundStyle(QoreColors.strength)
                 Spacer(minLength: 0)
-                Text("Log")
+                Text("Log weight")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -501,7 +503,7 @@ struct SummaryView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Text(session.distanceMeters.map { DateUtils.formatDistanceKm($0) } ?? "\(session.durationMinutes) min")
+                                Text(session.distanceMeters.map { GymMath.formatDistance($0, weightUnit: store.state.weightUnit) } ?? "\(session.durationMinutes) min")
                                     .font(.title3.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(tint)
                             }
