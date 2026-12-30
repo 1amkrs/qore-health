@@ -104,7 +104,7 @@ struct ToolsView: View {
                                         .font(.caption.weight(.bold).monospacedDigit())
                                         .foregroundStyle(QoreColors.gold)
                                 }
-                                ProgressView(value: Double(level.xpIntoLevel), total: Double(max(1, level.xpForNextLevel)))
+                                ProgressView(value: Double(min(max(0, level.xpIntoLevel), max(1, level.xpForNextLevel))), total: Double(max(1, level.xpForNextLevel)))
                                     .tint(QoreColors.gold)
                                 Text("\(level.totalXp) XP")
                                     .font(.caption2)

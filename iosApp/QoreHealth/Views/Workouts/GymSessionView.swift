@@ -250,7 +250,7 @@ struct GymSessionView: View {
         let total = max(1, gym.session.restTotalSeconds)
         let frac = Double(gym.session.restRemainingSeconds) / Double(total)
         return VStack(spacing: 10) {
-            ProgressView(value: frac)
+            ProgressView(value: min(1, max(0, frac)))
                 .tint(QoreColors.strength)
             HStack {
                 Text("Rest \(HealthMath.formatTimer(Int64(gym.session.restRemainingSeconds * 1000)))")

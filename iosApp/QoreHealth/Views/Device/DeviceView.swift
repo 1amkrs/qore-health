@@ -72,7 +72,7 @@ struct DeviceView: View {
                         }
                         Spacer()
                         if let pct = saved?.batteryPercent {
-                            ProgressView(value: Double(pct), total: 100)
+                            ProgressView(value: Double(min(100, max(0, pct))), total: 100)
                                 .tint(batteryTint)
                                 .frame(width: 80)
                         }

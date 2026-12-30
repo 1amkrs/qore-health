@@ -117,7 +117,7 @@ struct ActiveWorkoutView: View {
                         .padding(.top, 12)
 
                     if let prog = HealthMath.workoutGoalProgress(goal: w.goal, elapsedMs: w.elapsedMs, distanceMeters: w.distanceMeters) {
-                        ProgressView(value: prog)
+                        ProgressView(value: min(1, max(0, prog)))
                             .tint(QoreColors.distance)
                     }
 

@@ -237,7 +237,7 @@ final class QoreStore {
         state.bodyMeasures.sort { $0.dateEpochMs > $1.dateEpochMs }
         save()
         let wDisplay = String(format: "%.2f %@", GymMath.kgToDisplay(reading.weightKg, unit: state.weightUnit), state.weightUnit.label)
-        showToast(reading.impedanceOhm.map { "Weigh-in saved: \(wDisplay) · \($0) Ω" } ?? "Weigh-in saved: \(wDisplay)")
+        showToast("Weigh-in saved: \(wDisplay)")
     }
 
     // MARK: - Persistence

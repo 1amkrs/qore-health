@@ -128,6 +128,7 @@ struct SleepView: View {
                             }
                         }
                         .chartYAxisLabel("hrs")
+                        .chartPlotStyle { plot in plot.clipped() }
                         .frame(height: 180)
                     }
                     .qoreCard(padding: 18, cornerRadius: 22)
@@ -159,7 +160,7 @@ struct SleepView: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(color.opacity(0.16))
-                        Capsule().fill(color).frame(width: max(4, geo.size.width * frac))
+                        Capsule().fill(color).frame(width: min(geo.size.width, max(4, geo.size.width * min(1, max(0, frac)))))
                     }
                 }
                 .frame(height: 5)

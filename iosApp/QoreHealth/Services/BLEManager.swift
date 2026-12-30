@@ -243,6 +243,8 @@ final class BLEManager: NSObject {
         discoveredServiceUuids.removeAll()
         connectedDevice = nil
         activeCapabilities.removeAll()
+        liveSensorStatus.activeType = nil
+        liveSensorStatus.statusMessage = nil
         isSyncing = false
     }
 }

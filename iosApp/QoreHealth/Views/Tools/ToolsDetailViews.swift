@@ -123,15 +123,18 @@ struct CircuitsView: View {
 
                         // Work vs Rest ratio bar
                         GeometryReader { geo in
-                            HStack(spacing: 3) {
+                            let gap: CGFloat = totalRest > 0 ? 3 : 0
+                            let avail = max(1, geo.size.width - gap)
+                            HStack(spacing: gap) {
                                 RoundedRectangle(cornerRadius: 4)
                                     .fill(QoreColors.energy)
-                                    .frame(width: max(8, (geo.size.width - 3) * (Double(totalWork) / Double(sum))))
+                                    .frame(width: max(4, avail * (Double(totalWork) / Double(sum))))
                                 if totalRest > 0 {
                                     RoundedRectangle(cornerRadius: 4)
                                         .fill(QoreColors.steps)
                                 }
                             }
+                            .clipShape(Capsule())
                         }
                         .frame(height: 8)
                     }
@@ -662,6 +665,7 @@ struct RecoveryView: View {
                                         .frame(width: max(4, avail * (Double(p.seconds) / Double(totalSec))))
                                 }
                             }
+                            .clipShape(Capsule())
                         }
                         .frame(height: 8)
                     }
@@ -874,6 +878,7 @@ struct BodyMeasuresView: View {
                         }
                         .chartYScale(domain: minY...maxY)
                         .chartXScale(range: .plotDimension(padding: 12))
+                        .chartPlotStyle { plot in plot.clipped() }
                         .frame(height: 165)
                     }
                 }
@@ -1131,7 +1136,7 @@ struct AwardsView: View {
                         Text("\(unlocked)/\(awards.count) · \(level.totalXp) XP")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        ProgressView(value: Double(level.xpIntoLevel), total: Double(max(1, level.xpForNextLevel)))
+                        ProgressView(value: Double(min(max(0, level.xpIntoLevel), max(1, level.xpForNextLevel))), total: Double(max(1, level.xpForNextLevel)))
                             .tint(QoreColors.gold)
                             .padding(.top, 2)
                         Text("\(recap.monthLabel) · \(recap.sessions) sessions")
@@ -1184,7 +1189,7 @@ struct AwardsView: View {
                         Text(badge.title).font(.title.bold())
                         Text(badge.description).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
-                    ProgressView(value: Double(badge.current), total: Double(max(1, badge.target)))
+                    ProgressView(value: Double(min(max(0, badge.current), max(1, badge.target))), total: Double(max(1, badge.target)))
                         .tint(badge.unlocked ? .green : QoreColors.strength)
                         .padding(.horizontal, 36)
                     Text("\(badge.current) / \(badge.target)")

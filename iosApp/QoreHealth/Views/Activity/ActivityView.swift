@@ -217,12 +217,13 @@ struct ActivityView: View {
             Chart(buckets, id: \.startHour) { b in
                 let lbl = "\(b.startHour)h"
                 let isSelected = selectedBarLabel == lbl
-                BarMark(x: .value("Hour", lbl), y: .value("Steps", b.steps))
+                BarMark(x: .value("Hour", lbl), yStart: .value("Base", 0), yEnd: .value("Steps", max(0, b.steps)))
                     .cornerRadius(4)
                     .foregroundStyle(selectedBarLabel == nil || isSelected ? QoreColors.steps : QoreColors.steps.opacity(0.24))
             }
             .chartXSelection(value: $selectedBarLabel)
             .chartYAxis { AxisMarks(position: .leading) }
+            .chartPlotStyle { plot in plot.clipped() }
         } else {
             let goal = max(1, store.state.goals.dailySteps)
             Chart {
@@ -232,7 +233,7 @@ struct ActivityView: View {
                 ForEach(windowRecords, id: \.dateIso) { item in
                     let lbl = DateUtils.shortMonthDay(iso: item.dateIso)
                     let isSelected = selectedBarLabel == lbl
-                    BarMark(x: .value("Day", lbl), y: .value("Steps", item.record?.steps ?? 0))
+                    BarMark(x: .value("Day", lbl), yStart: .value("Base", 0), yEnd: .value("Steps", max(0, item.record?.steps ?? 0)))
                         .cornerRadius(4)
                         .foregroundStyle(
                             (selectedBarLabel != nil && !isSelected)
@@ -247,6 +248,7 @@ struct ActivityView: View {
                 else { AxisMarks() }
             }
             .chartYAxis { AxisMarks(position: .leading) }
+            .chartPlotStyle { plot in plot.clipped() }
         }
     }
 

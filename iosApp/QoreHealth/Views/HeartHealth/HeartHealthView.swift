@@ -39,7 +39,6 @@ struct HeartHealthView: View {
                 .pickerStyle(.segmented)
 
                 // Hero Vitals Summary Card
-                let stats = HealthMath.vitalsRangeStats(vitalsWindow.compactMap(\.summary))
                 VStack(spacing: 14) {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -48,8 +47,8 @@ struct HeartHealthView: View {
                                 .monospacedDigit()
                         }
                         Spacer()
-                        if let lo = stats.min, let hi = stats.max {
-                            MetricPillBadge(text: "\(lo)–\(hi)", color: metricTint)
+                        if let pill = activeRangePill {
+                            MetricPillBadge(text: pill, color: metricTint)
                         }
                     }
 
@@ -125,6 +124,42 @@ struct HeartHealthView: View {
         .navigationBarTitleDisplayMode(.large)
     }
 
+    private var activeRangePill: String? {
+        let summaries = vitalsWindow.compactMap(\.summary)
+        switch metric {
+        case .heartRate:
+            if range == .day {
+                let bpms = store.todayHeartRateSamples.map(\.bpm)
+                if let lo = bpms.min(), let hi = bpms.max(), lo != hi {
+                    return "\(lo)–\(hi) bpm"
+                }
+            }
+            let stats = HealthMath.vitalsRangeStats(summaries)
+            if let lo = stats.min, let hi = stats.max, lo != hi {
+                return "\(lo)–\(hi) bpm"
+            }
+            return nil
+        case .spo2:
+            let vals = summaries.compactMap(\.spo2Percent)
+            if let lo = vals.min(), let hi = vals.max(), lo != hi {
+                return "\(lo)–\(hi)%"
+            }
+            return nil
+        case .hrv:
+            let vals = summaries.compactMap(\.hrvMs)
+            if let lo = vals.min(), let hi = vals.max(), lo != hi {
+                return "\(lo)–\(hi) ms"
+            }
+            return nil
+        case .stress:
+            let vals = summaries.compactMap(\.stressScore)
+            if let lo = vals.min(), let hi = vals.max(), lo != hi {
+                return "\(lo)–\(hi)"
+            }
+            return nil
+        }
+    }
+
     private var heroValue: String {
         switch metric {
         case .heartRate:
@@ -140,8 +175,9 @@ struct HeartHealthView: View {
         let maxHr = HealthMath.estimateMaxHeartRate(ageYears: store.state.calcAge)
         let samples = store.todayHeartRateSamples
         let total = max(1, samples.count)
-        let zoneCounts = HeartRateZone.allCases.map { z in
-            (z, samples.filter { HealthMath.heartRateZoneFor(bpm: $0.bpm, maxHrBpm: maxHr) == z }.count)
+        let activeZones = HeartRateZone.allCases.compactMap { z -> (HeartRateZone, Int)? in
+            let count = samples.filter { HealthMath.heartRateZoneFor(bpm: $0.bpm, maxHrBpm: maxHr) == z }.count
+            return count > 0 ? (z, count) : nil
         }
         let colors: [HeartRateZone: Color] = [.warmUp: Color.secondary.opacity(0.45), .easy: .blue, .aerobic: .green, .threshold: .orange, .peak: .pink]
 
@@ -149,19 +185,21 @@ struct HeartHealthView: View {
             Text("Zones")
                 .font(.headline)
             GeometryReader { geo in
+                let gapTotal = CGFloat(max(0, activeZones.count - 1)) * 2.0
+                let availW = max(1, geo.size.width - gapTotal)
                 HStack(spacing: 2) {
-                    ForEach(zoneCounts, id: \.0.rawValue) { z, count in
-                        if count > 0 {
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(colors[z] ?? .gray)
-                                .frame(width: max(6, geo.size.width * (Double(count) / Double(total))))
-                        }
+                    ForEach(activeZones, id: \.0.rawValue) { z, count in
+                        let w = availW * (Double(count) / Double(total))
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(colors[z] ?? .gray)
+                            .frame(width: max(3, w))
                     }
                 }
+                .clipShape(Capsule())
             }
             .frame(height: 12)
             HStack(spacing: 8) {
-                ForEach(zoneCounts.filter { $0.1 > 0 }, id: \.0.rawValue) { z, count in
+                ForEach(activeZones, id: \.0.rawValue) { z, count in
                     HStack(spacing: 4) {
                         Circle().fill(colors[z] ?? .gray).frame(width: 6, height: 6)
                         Text("\(z.label) \(Int((Double(count) / Double(total) * 100).rounded()))%")
@@ -189,22 +227,32 @@ struct HeartHealthView: View {
                 let maxY = (bpms.max() ?? 120) + 5
                 Chart(samples) { s in
                     let dt = DateUtils.date(fromEpochMs: s.timestampEpochMs)
-                    AreaMark(
-                        x: .value("Time", dt),
-                        yStart: .value("Base", minY),
-                        yEnd: .value("BPM", s.bpm)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(QoreColors.heart.opacity(0.12))
-                    LineMark(
-                        x: .value("Time", dt),
-                        y: .value("BPM", s.bpm)
-                    )
-                    .foregroundStyle(QoreColors.heart)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .interpolationMethod(.catmullRom)
+                    if samples.count >= 2 {
+                        AreaMark(
+                            x: .value("Time", dt),
+                            yStart: .value("Base", minY),
+                            yEnd: .value("BPM", s.bpm)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(QoreColors.heart.opacity(0.12))
+                        LineMark(
+                            x: .value("Time", dt),
+                            y: .value("BPM", s.bpm)
+                        )
+                        .foregroundStyle(QoreColors.heart)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .interpolationMethod(.catmullRom)
+                    } else {
+                        PointMark(
+                            x: .value("Time", dt),
+                            y: .value("BPM", s.bpm)
+                        )
+                        .foregroundStyle(QoreColors.heart)
+                        .symbolSize(80)
+                    }
                 }
                 .chartYScale(domain: minY...maxY)
+                .chartPlotStyle { plot in plot.clipped() }
             }
         } else {
             let points = vitalsWindow.compactMap { item -> (label: String, value: Int)? in
@@ -226,12 +274,16 @@ struct HeartHealthView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 let values = points.map(\.value)
-                let minY: Int = metric == .spo2 ? max(80, (values.min() ?? 95) - 2) : 0
+                let minY: Int = metric == .spo2 ? max(70, min(92, (values.min() ?? 95) - 2)) : 0
                 let maxY: Int = metric == .spo2 ? 100 : max(10, (values.max() ?? 100) + max(4, (values.max() ?? 100) / 10))
+                let barWidth: MarkDimension = points.count == 1 ? .fixed(34) : (points.count <= 3 ? .fixed(24) : .automatic)
                 Chart(points, id: \.label) { pt in
+                    let clampedVal = min(maxY, max(minY, pt.value))
                     BarMark(
                         x: .value("Day", pt.label),
-                        y: .value(metric.rawValue, pt.value)
+                        yStart: .value("Base", minY),
+                        yEnd: .value(metric.rawValue, clampedVal),
+                        width: barWidth
                     )
                     .cornerRadius(6)
                     .foregroundStyle(metricTint)
@@ -241,6 +293,7 @@ struct HeartHealthView: View {
                     if range == .month { AxisMarks(values: .stride(by: 5)) }
                     else { AxisMarks() }
                 }
+                .chartPlotStyle { plot in plot.clipped() }
             }
         }
     }

@@ -224,6 +224,8 @@ struct BodyCompositionView: View {
                 .symbol(Circle())
             }
             .chartYScale(domain: minY...maxY)
+            .chartXScale(range: .plotDimension(padding: 10))
+            .chartPlotStyle { plot in plot.clipped() }
             .frame(height: 160)
         }
         .qoreCard(padding: 16, cornerRadius: 20)
