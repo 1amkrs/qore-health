@@ -13,23 +13,31 @@ struct DeviceView: View {
         let saved = store.state.pairedDevice
 
         List {
-            // Hero section
+            // Hero section with concentric signal radar
             Section {
-                VStack(spacing: 14) {
+                VStack(spacing: 16) {
                     ZStack {
                         Circle()
-                            .fill((isConnected ? Color.green : Color.secondary).opacity(0.14))
-                            .frame(width: 84, height: 84)
+                            .stroke((isConnected ? QoreColors.steps : QoreColors.distance).opacity(0.14), lineWidth: 1)
+                            .frame(width: 128, height: 128)
+                        Circle()
+                            .stroke((isConnected ? QoreColors.steps : QoreColors.distance).opacity(0.24), lineWidth: 1)
+                            .frame(width: 100, height: 100)
+                        Circle()
+                            .fill((isConnected ? QoreColors.steps : QoreColors.distance).opacity(0.16))
+                            .frame(width: 76, height: 76)
                         Image(systemName: isConnected ? "applewatch.radiowaves.left.and.right" : "applewatch")
-                            .font(.system(size: 38))
-                            .foregroundStyle(isConnected ? .green : .secondary)
+                            .font(.system(size: 34, weight: .semibold))
+                            .foregroundStyle(isConnected ? QoreColors.steps : QoreColors.distance)
                     }
                     VStack(spacing: 4) {
                         Text(saved?.name ?? "No Device Paired")
                             .font(.title3.bold())
-                        Text(ble.connectionState.label)
-                            .font(.subheadline)
-                            .foregroundStyle(isConnected ? .green : .secondary)
+                        MetricPillBadge(
+                            text: ble.connectionState.label,
+                            systemImage: isConnected ? "checkmark.circle.fill" : "dot.radiowaves.left.and.right",
+                            color: isConnected ? QoreColors.steps : .secondary
+                        )
                     }
 
                     if let msg = ble.lastSyncMessage {
@@ -182,6 +190,8 @@ struct DeviceView: View {
                 Text("Works with Pebble Qore bands, Dr Trust scales, and standard Bluetooth heart rate sensors. Never modifies or resets your device.")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(QoreCanvasBackground(tint: isConnected ? QoreColors.steps : QoreColors.distance))
         .navigationTitle("Device")
         .sheet(isPresented: $showScannerSheet) {
             DeviceScannerSheet()

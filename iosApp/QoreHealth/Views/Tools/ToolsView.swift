@@ -4,6 +4,14 @@ struct ToolsView: View {
     @Environment(QoreStore.self) private var store
     @State private var showPlateCalc = false
 
+    private var weightTrendValues: [Double] {
+        store.state.bodyMeasures
+            .filter { $0.key == .weight }
+            .sorted { $0.dateEpochMs < $1.dateEpochMs }
+            .suffix(12)
+            .map { GymMath.kgToDisplay($0.value, unit: store.state.weightUnit) }
+    }
+
     var body: some View {
         let streak = GymAwardsEngine.computeRestDayAwareStreak(sessions: store.state.gymSessions, plannedRestDays: store.plannedRestDays)
         let awards = GymAwardsEngine.computeAwards(
@@ -13,69 +21,210 @@ struct ToolsView: View {
             recoveryCount: store.state.recoverySessions.count,
             journalCount: store.state.journalEntries.count
         )
+        let level = GymAwardsEngine.computeLevel(
+            totalSessions: store.state.gymSessions.count,
+            totalSets: store.state.gymSessions.reduce(0) { $0 + $1.totalSets },
+            totalPrs: store.state.gymSessions.reduce(0) { $0 + $1.prCount },
+            streakDays: streak
+        )
         let unlocked = awards.filter(\.unlocked).count
+        let report = store.latestBodyCompositionReport()
         let unit = store.state.weightUnit
         let weightText = store.latestWeightEntry.map {
             String(format: "%.1f %@", GymMath.kgToDisplay($0.value, unit: unit), unit.label)
-        }
+        } ?? "Log Weight"
 
         NavigationStack {
-            List {
-                Section("Training") {
-                    toolRow("Programs", icon: "list.bullet.clipboard.fill", tint: QoreColors.strength, value: "\(GymProgramsCatalog.templates.count)") {
-                        ProgramsListView()
-                    }
-                    toolRow("Circuits", icon: "timer", tint: QoreColors.distance, value: "\(store.state.circuits.count)") {
-                        CircuitsView()
-                    }
-                    toolRow("Calculators", icon: "function", tint: .blue) {
-                        CalculatorsView()
-                    }
-                    Button {
-                        showPlateCalc = true
-                        Haptics.selection()
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    // 1. Featured Body Composition Showcase Card
+                    NavigationLink {
+                        BodyCompositionView()
                     } label: {
-                        HStack(spacing: 12) {
-                            iconBadge("circle.grid.2x2.fill", tint: QoreColors.strength)
-                            Text("Plate Loader")
-                                .foregroundStyle(Color.primary)
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    QoreIconBadge(systemImage: "scalemass.fill", tint: QoreColors.strength, size: 28, iconSize: 13, cornerRadius: 8)
+                                    Text("Body Composition")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                }
+                                Text(weightText)
+                                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.primary)
+                                if let r = report {
+                                    Text(String(format: "%.1f%% fat · Muscle %.1f %@", r.bodyFatPercent, GymMath.kgToDisplay(r.muscleMassKg, unit: unit), unit.label))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Text("Connect scale or add weight")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            if let r = report {
+                                ScoreArcGauge(score: r.bodyScore, subtitle: r.bodyScoreLabel, tint: QoreColors.strength, size: 78, lineWidth: 6.5)
+                            } else if weightTrendValues.count >= 2 {
+                                MiniSparkline(values: weightTrendValues, tint: QoreColors.strength)
+                                    .frame(width: 82, height: 48)
+                            } else {
+                                Image(systemName: "chevron.right")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .qoreHeroCard(tint: QoreColors.strength, padding: 18, cornerRadius: 24)
+                    }
+                    .buttonStyle(QorePressButtonStyle())
+
+                    // 2. Featured 3D Medals & Level Showcase Card
+                    NavigationLink {
+                        AwardsView()
+                    } label: {
+                        HStack(spacing: 14) {
+                            // Overlapping miniature unlocked metallic medals!
+                            let showcase = Array(awards.sorted { $0.unlocked && !$1.unlocked }.prefix(3))
+                            ZStack {
+                                ForEach(Array(showcase.enumerated()), id: \.element.id) { idx, badge in
+                                    Medal3DView(badge: badge, size: 46)
+                                        .offset(x: CGFloat(idx) * 20)
+                                }
+                            }
+                            .frame(width: 88, height: 50, alignment: .leading)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text("Awards · Level \(level.level)")
+                                        .font(.headline)
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Text("\(unlocked)/\(awards.count)")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(QoreColors.gold)
+                                }
+                                ProgressView(value: Double(level.xpIntoLevel), total: Double(max(1, level.xpForNextLevel)))
+                                    .tint(QoreColors.gold)
+                                Text("\(level.totalXp) XP · Tap to spin 3D medals")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .qoreHeroCard(tint: QoreColors.gold, padding: 16, cornerRadius: 22)
+                    }
+                    .buttonStyle(QorePressButtonStyle())
+
+                    // 3. Bento Tool Grid (Training)
+                    sectionLabel("Training")
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        bentoNavTile(
+                            title: "Programs",
+                            subtitle: "\(GymProgramsCatalog.templates.count) workout plans",
+                            icon: "list.bullet.clipboard.fill",
+                            tint: QoreColors.strength,
+                            badge: "Plans"
+                        ) { ProgramsListView() }
+
+                        bentoNavTile(
+                            title: "Circuits",
+                            subtitle: "\(store.state.circuits.count) interval timers",
+                            icon: "timer",
+                            tint: QoreColors.distance,
+                            badge: "HIIT"
+                        ) { CircuitsView() }
+
+                        bentoNavTile(
+                            title: "Calculators",
+                            subtitle: "Max, BMI, calories",
+                            icon: "function",
+                            tint: .cyan,
+                            badge: "12"
+                        ) { CalculatorsView() }
+
+                        Button {
+                            showPlateCalc = true
+                            Haptics.selection()
+                        } label: {
+                            bentoTileBody(
+                                title: "Plate Loader",
+                                subtitle: "Barbell breakdown",
+                                icon: "circle.grid.2x2.fill",
+                                tint: QoreColors.strength,
+                                badge: unit.rawValue
+                            )
+                        }
+                        .buttonStyle(QorePressButtonStyle())
+                    }
+
+                    // 4. Bento Tool Grid (Body & Recovery)
+                    sectionLabel("Body & Recovery")
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        bentoNavTile(
+                            title: "Recovery",
+                            subtitle: "Heat · Cold · Breath",
+                            icon: "wind",
+                            tint: .teal,
+                            badge: store.state.recoverySessions.isEmpty ? nil : "\(store.state.recoverySessions.count)"
+                        ) { RecoveryView() }
+
+                        bentoNavTile(
+                            title: "Measurements",
+                            subtitle: store.state.bodyMeasures.isEmpty ? "Track progress" : "\(store.state.bodyMeasures.count) entries",
+                            icon: "ruler.fill",
+                            tint: QoreColors.energy,
+                            sparkline: weightTrendValues.count >= 2 ? weightTrendValues : nil
+                        ) { BodyMeasuresView() }
+
+                        bentoNavTile(
+                            title: "Gyms",
+                            subtitle: store.activePlace?.name ?? "Bar & equipment",
+                            icon: "mappin.and.ellipse",
+                            tint: QoreColors.steps,
+                            badge: store.state.customPlaces.isEmpty ? nil : "\(store.state.customPlaces.count)"
+                        ) { PlacesView() }
+
+                        bentoNavTile(
+                            title: "Photos",
+                            subtitle: "Private on iPhone",
+                            icon: "photo.on.rectangle.angled",
+                            tint: QoreColors.heart,
+                            badge: store.state.progressPhotos.isEmpty ? nil : "\(store.state.progressPhotos.count)"
+                        ) { ProgressPhotosView() }
+                    }
+
+                    // 5. Full-width Journal Strip Card
+                    NavigationLink {
+                        JournalView()
+                    } label: {
+                        HStack(spacing: 14) {
+                            QoreIconBadge(systemImage: "book.closed.fill", tint: .pink, size: 42, iconSize: 18, cornerRadius: 12)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Training Journal")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(store.state.journalEntries.first?.title ?? "Capture workout & recovery notes")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                             Spacer()
+                            if !store.state.journalEntries.isEmpty {
+                                MetricPillBadge(text: "\(store.state.journalEntries.count)", color: .pink)
+                            }
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.tertiary)
                         }
+                        .qoreCard(padding: 15, cornerRadius: 20, tint: .pink)
                     }
-                    .tint(.primary)
-                    toolRow("Gyms", icon: "mappin.and.ellipse", tint: QoreColors.steps, value: store.state.customPlaces.isEmpty ? nil : "\(store.state.customPlaces.count)") {
-                        PlacesView()
-                    }
+                    .buttonStyle(QorePressButtonStyle())
                 }
-
-                Section("Body & Recovery") {
-                    toolRow("Body Composition", icon: "scalemass.fill", tint: QoreColors.strength, value: weightText) {
-                        BodyCompositionView()
-                    }
-                    toolRow("Measurements", icon: "ruler.fill", tint: QoreColors.energy, value: store.state.bodyMeasures.isEmpty ? nil : "\(store.state.bodyMeasures.count)") {
-                        BodyMeasuresView()
-                    }
-                    toolRow("Recovery", icon: "wind", tint: .teal) {
-                        RecoveryView()
-                    }
-                    toolRow("Photos", icon: "photo.on.rectangle.angled", tint: QoreColors.heart, value: store.state.progressPhotos.isEmpty ? nil : "\(store.state.progressPhotos.count)") {
-                        ProgressPhotosView()
-                    }
-                    toolRow("Journal", icon: "book.closed.fill", tint: .pink, value: store.state.journalEntries.isEmpty ? nil : "\(store.state.journalEntries.count)") {
-                        JournalView()
-                    }
-                }
-
-                Section("Progress") {
-                    toolRow("Awards", icon: "trophy.fill", tint: .yellow, value: "\(unlocked)/\(awards.count)") {
-                        AwardsView()
-                    }
-                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 108)
             }
-            .listStyle(.insetGrouped)
+            .background(QoreCanvasBackground(tint: QoreColors.sleep))
             .navigationTitle("Tools")
             .sheet(isPresented: $showPlateCalc) {
                 PlateCalculatorSheet(targetWeightKg: 60)
@@ -84,32 +233,68 @@ struct ToolsView: View {
         }
     }
 
-    private func toolRow<Dest: View>(
-        _ title: String,
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.title3.bold())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+            .padding(.top, 6)
+    }
+
+    private func bentoNavTile<Dest: View>(
+        title: String,
+        subtitle: String,
         icon: String,
         tint: Color,
-        value: String? = nil,
+        badge: String? = nil,
+        sparkline: [Double]? = nil,
         @ViewBuilder destination: () -> Dest
     ) -> some View {
         NavigationLink(destination: destination) {
-            HStack(spacing: 12) {
-                iconBadge(icon, tint: tint)
-                Text(title)
-                Spacer()
-                if let value {
-                    Text(value)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
+            bentoTileBody(title: title, subtitle: subtitle, icon: icon, tint: tint, badge: badge, sparkline: sparkline)
         }
+        .buttonStyle(QorePressButtonStyle())
     }
 
-    private func iconBadge(_ symbol: String, tint: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(tint)
-            .frame(width: 28, height: 28)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(tint.opacity(0.15)))
+    private func bentoTileBody(
+        title: String,
+        subtitle: String,
+        icon: String,
+        tint: Color,
+        badge: String? = nil,
+        sparkline: [Double]? = nil
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                QoreIconBadge(systemImage: icon, tint: tint, size: 38, iconSize: 17, cornerRadius: 11)
+                Spacer()
+                if let badge {
+                    Text(badge)
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(tint.opacity(0.15)))
+                }
+            }
+            if let sparkline, sparkline.count >= 2 {
+                MiniSparkline(values: sparkline, tint: tint, lineWidth: 1.8, showEndDot: true)
+                    .frame(height: 22)
+            } else {
+                Spacer(minLength: 4)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 122, alignment: .leading)
+        .qoreCard(padding: 15, cornerRadius: 20, tint: tint)
     }
 }

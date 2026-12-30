@@ -58,7 +58,7 @@ struct WorkoutsView: View {
                     .padding(.bottom, 96)
                 }
             }
-            .background(QoreColors.groupedBackground)
+            .background(QoreCanvasBackground(tint: QoreColors.lime))
             .navigationTitle("Workouts")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -105,84 +105,132 @@ struct WorkoutsView: View {
 
     @ViewBuilder
     private var trainContent: some View {
-        // Next Workout Hero
+        // Dramatic Today's Session Hero Card
+        let routine = store.todayRoutine
+        let routineNames: [String] = routine?.exercises.prefix(3).compactMap { t in
+            store.allExercises.first(where: { $0.id == t.exerciseId })?.name
+        } ?? []
+
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(store.todayRoutine?.name ?? "Strength")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                    Text(store.todayRoutine.map { "\($0.exercises.count) exercises" } ?? "Start from scratch")
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bolt.fill")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(QoreColors.strength)
+                        Text(routine != nil ? "UP NEXT" : "READY TO TRAIN")
+                            .font(.caption2.weight(.bold))
+                            .tracking(0.6)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(routine?.name ?? "Strength Session")
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                    Text(routine.map { "\($0.exercises.count) exercises · ~\(max(25, $0.exercises.count * 8)) min" } ?? "Start empty or choose muscles below")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                // Compact weekly dots right inside the hero card
-                HStack(spacing: 5) {
-                    ForEach(Weekday.allCases) { day in
-                        let active = stats.activeWeekdaysThisWeek.contains(day)
-                        let isToday = day == Weekday.from(date: Date())
-                        Circle()
-                            .fill(active ? QoreColors.lime : Color(.tertiarySystemFill))
-                            .frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(isToday && !active ? QoreColors.strength : .clear, lineWidth: 1.5))
+                MetricPillBadge(text: "\(stats.streakDays)d", systemImage: "flame.fill", color: QoreColors.energy)
+            }
+
+            if !routineNames.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(routineNames, id: \.self) { exName in
+                            Text(exName)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                        }
+                        if let r = routine, r.exercises.count > 3 {
+                            Text("+\(r.exercises.count - 3) more")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                        }
                     }
+                }
+            }
+
+            // 7-day dot strip
+            HStack(spacing: 6) {
+                ForEach(Weekday.allCases) { day in
+                    let active = stats.activeWeekdaysThisWeek.contains(day)
+                    let isToday = day == Weekday.from(date: Date())
+                    VStack(spacing: 4) {
+                        Circle()
+                            .fill(active ? QoreColors.lime : Color.primary.opacity(0.09))
+                            .frame(width: 24, height: 24)
+                            .overlay {
+                                if active {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 10, weight: .black))
+                                        .foregroundStyle(QoreColors.onLime)
+                                } else if isToday {
+                                    Circle().strokeBorder(QoreColors.strength, lineWidth: 1.6)
+                                }
+                            }
+                        Text(day.singleLetter)
+                            .font(.caption2.weight(isToday ? .bold : .medium))
+                            .foregroundStyle(isToday ? .primary : .secondary)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
 
             HStack(spacing: 10) {
-                if let routine = store.todayRoutine {
+                if let routine {
                     Button {
                         gym.startRoutine(routine)
                     } label: {
-                        Text("Start \(routine.name)")
+                        Label("Start \(routine.name)", systemImage: "play.fill")
                             .font(.headline)
                             .foregroundStyle(QoreColors.onLime)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 12)
+                            .background(Capsule().fill(QoreColors.lime))
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(QoreColors.lime)
-                    .controlSize(.large)
+                    .buttonStyle(QorePressButtonStyle())
                 }
                 Button {
                     gym.startEmptySession()
                 } label: {
-                    Text(store.todayRoutine == nil ? "Start Empty" : "Empty")
+                    Text(routine == nil ? "Start Empty" : "Empty")
                         .font(.subheadline.weight(.semibold))
-                        .padding(.vertical, 4)
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(Capsule().fill(Color.primary.opacity(0.08)))
+                        .overlay(Capsule().strokeBorder(QoreColors.cardStroke, lineWidth: 0.6))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .buttonStyle(QorePressButtonStyle())
             }
         }
-        .qoreCard(padding: 18, cornerRadius: 20)
+        .qoreHeroCard(tint: QoreColors.lime, padding: 20, cornerRadius: 24)
 
-        // Clean grouped Quick Actions (Cardio + Goal Picker)
-        VStack(spacing: 0) {
+        // 2-Column Quick Actions (Cardio & Goal)
+        HStack(spacing: 12) {
             Button {
                 store.showWorkoutSetupSheet = true
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "figure.run")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(QoreColors.distance)
-                        .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(QoreColors.distance.opacity(0.14)))
-                    Text("Cardio Workout")
-                        .font(.body)
-                        .foregroundStyle(.primary)
+                HStack(spacing: 10) {
+                    QoreIconBadge(systemImage: "figure.run", tint: QoreColors.distance, size: 34, iconSize: 15, cornerRadius: 10)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Cardio")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("GPS & pace")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
+                .qoreCard(padding: 13, cornerRadius: 18, tint: QoreColors.distance)
             }
-            .buttonStyle(.plain)
-
-            Divider().padding(.leading, 54)
+            .buttonStyle(QorePressButtonStyle())
 
             Menu {
                 ForEach(BodyTrainingGoal.allCases) { g in
@@ -206,31 +254,23 @@ struct WorkoutsView: View {
                     }
                 }
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "target")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(QoreColors.strength)
-                        .frame(width: 28, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(QoreColors.strength.opacity(0.14)))
-                    Text("Goal")
-                        .font(.body)
-                        .foregroundStyle(Color.primary)
+                HStack(spacing: 10) {
+                    QoreIconBadge(systemImage: "target", tint: QoreColors.strength, size: 34, iconSize: 15, cornerRadius: 10)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Goal")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text((store.state.manualTrainingGoal ?? store.workoutRecommendation()?.goal)?.label ?? "Auto")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                     Spacer()
-                    Text((store.state.manualTrainingGoal ?? store.workoutRecommendation()?.goal)?.label ?? "Auto")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
+                .qoreCard(padding: 13, cornerRadius: 18)
             }
             .tint(.primary)
         }
-        .background(QoreColors.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(QoreColors.cardStroke, lineWidth: 0.5))
 
         // Interactive Muscle Map
         Picker("Map Mode", selection: $mapMode) {
@@ -274,14 +314,17 @@ struct WorkoutsView: View {
             .qoreCard(padding: 14, cornerRadius: 16)
         }
 
-        // Clean Open Weekly Totals (no 4 tiny boxes!)
-        HStack {
+        // Weekly Totals Card
+        HStack(spacing: 0) {
             statColumn("\(stats.weeklySessions)", label: "Sessions")
+            Rectangle().fill(Color.secondary.opacity(0.2)).frame(width: 0.75, height: 28)
             statColumn("\(stats.weeklySets)", label: "Sets")
+            Rectangle().fill(Color.secondary.opacity(0.2)).frame(width: 0.75, height: 28)
             statColumn(GymMath.formatVolumeShort(stats.weeklyVolumeKg, unit: store.state.weightUnit), label: "Volume")
+            Rectangle().fill(Color.secondary.opacity(0.2)).frame(width: 0.75, height: 28)
             statColumn("\(stats.weeklyPrs)", label: "PRs")
         }
-        .padding(.vertical, 8)
+        .qoreCard(padding: 14, cornerRadius: 20)
     }
 
     // MARK: - Routines Tab

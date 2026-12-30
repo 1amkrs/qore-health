@@ -78,7 +78,7 @@ struct BodyCompositionView: View {
             .padding(.top, 4)
             .padding(.bottom, 108)
         }
-        .background(QoreColors.groupedBackground)
+        .background(QoreCanvasBackground(tint: QoreColors.strength))
         .navigationTitle("Body Composition")
         .navigationBarTitleDisplayMode(.large)
         .onAppear {
@@ -166,19 +166,9 @@ struct BodyCompositionView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            ZStack {
-                ProgressRingView(progress: Double(r.bodyScore) / 100.0, lineWidth: 10, color: QoreColors.strength)
-                    .frame(width: 84, height: 84)
-                VStack(spacing: 0) {
-                    Text("\(r.bodyScore)")
-                        .font(.title2.bold().monospacedDigit())
-                    Text(r.bodyScoreLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            ScoreArcGauge(score: r.bodyScore, subtitle: r.bodyScoreLabel, tint: QoreColors.strength, size: 92, lineWidth: 7.5)
         }
-        .qoreCard(padding: 18, cornerRadius: 20)
+        .qoreHeroCard(tint: QoreColors.strength, padding: 18, cornerRadius: 24)
     }
 
     private func targetCard(_ r: BodyCompositionReport) -> some View {
@@ -283,7 +273,7 @@ struct BodyCompositionView: View {
                             .tint(item.tint)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .qoreCard(padding: 14, cornerRadius: 18)
+                    .qoreCard(padding: 14, cornerRadius: 20, tint: item.tint)
                 }
                 .buttonStyle(.plain)
             }

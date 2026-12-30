@@ -7,31 +7,56 @@ struct ProgressRingView: View {
     var trackOpacity: Double = 0.16
 
     var body: some View {
+        let clamped = min(1.0, max(0.0, progress))
         ZStack {
             Circle()
                 .stroke(color.opacity(trackOpacity), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             Circle()
-                .trim(from: 0, to: min(1.0, max(0.0, progress)))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .trim(from: 0, to: clamped)
+                .stroke(
+                    AngularGradient(
+                        gradient: Gradient(colors: [color.opacity(0.75), color, color]),
+                        center: .center,
+                        startAngle: .degrees(0),
+                        endAngle: .degrees(360 * max(0.05, clamped))
+                    ),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
                 .rotationEffect(.degrees(-90))
-                .animation(.spring(response: 0.65, dampingFraction: 0.8), value: progress)
+                .animation(.spring(response: 0.7, dampingFraction: 0.78), value: clamped)
+
+            // Crisp specular leading dot cap once meaningful progress exists
+            if clamped > 0.04 {
+                GeometryReader { geo in
+                    let r = (min(geo.size.width, geo.size.height)) / 2
+                    let angle = (clamped * 2 * .pi) - (.pi / 2)
+                    let cx = geo.size.width / 2 + CGFloat(cos(angle)) * r
+                    let cy = geo.size.height / 2 + CGFloat(sin(angle)) * r
+                    Circle()
+                        .fill(Color.white.opacity(0.85))
+                        .frame(width: lineWidth * 0.36, height: lineWidth * 0.36)
+                        .position(x: cx, y: cy)
+                }
+            }
         }
     }
 }
 
-/// Apple Fitness-inspired concentric rings for daily Steps, Active Energy, and Sleep.
+/// Flagship concentric rings for daily Steps, Active Energy, and Sleep.
 struct TripleActivityRingsView: View {
     let stepsProgress: Double
     let energyProgress: Double
     let sleepProgress: Double
+    var lineWidth: CGFloat = 11.5
+    var gap: CGFloat = 14.5
 
     var body: some View {
         ZStack {
-            ProgressRingView(progress: stepsProgress, lineWidth: 11, color: QoreColors.steps, trackOpacity: 0.2)
-            ProgressRingView(progress: energyProgress, lineWidth: 11, color: QoreColors.energy, trackOpacity: 0.2)
-                .padding(14)
-            ProgressRingView(progress: sleepProgress, lineWidth: 11, color: QoreColors.sleep, trackOpacity: 0.2)
-                .padding(28)
+            ProgressRingView(progress: stepsProgress, lineWidth: lineWidth, color: QoreColors.steps, trackOpacity: 0.19)
+            ProgressRingView(progress: energyProgress, lineWidth: lineWidth, color: QoreColors.energy, trackOpacity: 0.19)
+                .padding(gap)
+            ProgressRingView(progress: sleepProgress, lineWidth: lineWidth, color: QoreColors.sleep, trackOpacity: 0.19)
+                .padding(gap * 2)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
@@ -49,7 +74,7 @@ struct MetricPillBadge: View {
         HStack(spacing: 4) {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption2.weight(.bold))
             }
             Text(text)
                 .font(.caption.weight(.semibold))
@@ -58,7 +83,8 @@ struct MetricPillBadge: View {
         .foregroundStyle(color)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Capsule().fill(color.opacity(0.14)))
+        .background(Capsule().fill(color.opacity(0.15)))
+        .overlay(Capsule().strokeBorder(color.opacity(0.22), lineWidth: 0.5))
     }
 }
 
@@ -72,8 +98,10 @@ struct EmptyStateCard: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.system(size: 36))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(QoreColors.strength)
+                .frame(width: 62, height: 62)
+                .background(Circle().fill(QoreColors.strength.opacity(0.12)))
             Text(title)
                 .font(.headline)
             Text(message)
@@ -83,17 +111,19 @@ struct EmptyStateCard: View {
             if let actionTitle, let action {
                 Button(action: action) {
                     Text(actionTitle)
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(QoreColors.onLime)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(QoreColors.lime))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(QoreColors.lime)
-                .controlSize(.small)
+                .buttonStyle(QorePressButtonStyle())
                 .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .padding(.horizontal, 16)
+        .padding(.vertical, 26)
+        .padding(.horizontal, 18)
         .qoreCard()
     }
 }
@@ -131,7 +161,7 @@ struct ActiveSessionBanner: View {
             .padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
             .overlay(Capsule().stroke(.separator.opacity(0.35), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+            .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
@@ -152,6 +182,6 @@ struct ToastBannerView: View {
         .padding(.vertical, 10)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(.separator.opacity(0.35), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
     }
 }

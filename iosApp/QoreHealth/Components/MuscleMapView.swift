@@ -76,7 +76,7 @@ struct MuscleMapView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .qoreCard(padding: 14, cornerRadius: 20)
+        .qoreCard(padding: 16, cornerRadius: 22, tint: QoreColors.strength)
     }
 
     private struct FigTransform {
@@ -98,15 +98,15 @@ struct MuscleMapView: View {
     }
 
     private func colorFor(_ muscle: MuscleGroup?) -> Color {
-        guard let muscle else { return Color.secondary.opacity(0.20) }
+        guard let muscle else { return Color.secondary.opacity(0.28) }
         if let heat = heatLoad {
             let sets = heat[muscle] ?? 0
             if sets >= 10 { return QoreColors.strength }
             if sets >= 5 { return QoreColors.strength.opacity(0.75) }
-            if sets >= 1 { return QoreColors.strength.opacity(0.45) }
-            return Color(.tertiarySystemFill)
+            if sets >= 1 { return QoreColors.strength.opacity(0.42) }
+            return Color.secondary.opacity(0.22)
         }
-        return selectedMuscles.contains(muscle) ? QoreColors.strength : Color(.tertiarySystemFill)
+        return selectedMuscles.contains(muscle) ? QoreColors.lime : Color.secondary.opacity(0.22)
     }
 
     private func drawPanel(context: inout GraphicsContext, originX: CGFloat, panelW: CGFloat, panelH: CGFloat, parts: [MusclePart]) {
@@ -114,11 +114,12 @@ struct MuscleMapView: View {
         var ctx = context
         ctx.translateBy(x: tf.tx, y: tf.ty)
         ctx.scaleBy(x: tf.s, y: tf.s)
-        let seam = GraphicsContext.Shading.color(QoreColors.cardBackground)
-        let style = StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
+        let seam = GraphicsContext.Shading.color(QoreColors.cardBackground.opacity(0.92))
+        let style = StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
 
         for part in parts {
-            ctx.fill(part.path, with: .color(colorFor(part.muscle)))
+            let fill = colorFor(part.muscle)
+            ctx.fill(part.path, with: .color(fill))
             ctx.stroke(part.path, with: seam, style: style)
         }
     }

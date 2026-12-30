@@ -21,49 +21,84 @@ struct SleepView: View {
                 }
                 .pickerStyle(.segmented)
 
-                // Hero Duration Card
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label("Last Night", systemImage: "moon.stars.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(QoreColors.sleep)
-                        Spacer()
-                        if let score = store.todaySleep?.sleepScore {
-                            MetricPillBadge(text: "Score \(score)", color: QoreColors.sleep)
-                        } else if store.sleepStreakDays >= 2 {
-                            MetricPillBadge(text: "\(store.sleepStreakDays)d streak", systemImage: "flame.fill", color: QoreColors.sleep)
+                // Hero Duration + Score Arc Showcase
+                let sleep = store.todaySleep
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            QoreIconBadge(systemImage: "moon.stars.fill", tint: QoreColors.sleep, size: 28, iconSize: 13, cornerRadius: 8)
+                            Text("LAST NIGHT")
+                                .font(.caption2.weight(.bold))
+                                .tracking(0.6)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Text(sleep.map { DateUtils.formatDurationMinutes($0.totalDurationMinutes) } ?? "No Data")
+                            .font(.system(size: 36, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+
+                        if let s = sleep {
+                            Text("\(DateUtils.timeString(epochMs: s.startEpochMs)) – \(DateUtils.timeString(epochMs: s.endEpochMs))")
+                                .font(.caption.weight(.medium).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            if store.sleepStreakDays >= 2 {
+                                MetricPillBadge(text: "\(store.sleepStreakDays)d streak", systemImage: "flame.fill", color: QoreColors.sleep)
+                            }
+                        } else {
+                            Text("Goal \(DateUtils.formatDurationMinutes(store.state.goals.dailySleepMinutes))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
 
-                    Text(store.todaySleep.map { DateUtils.formatDurationMinutes($0.totalDurationMinutes) } ?? "No sleep data")
-                        .font(.system(size: 36, weight: .bold, design: .rounded))
-                        .monospacedDigit()
+                    Spacer(minLength: 4)
 
-                    if let s = store.todaySleep {
-                        Text("\(DateUtils.timeString(epochMs: s.startEpochMs)) – \(DateUtils.timeString(epochMs: s.endEpochMs)) · Goal \(DateUtils.formatDurationMinutes(store.state.goals.dailySleepMinutes))")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    if let score = sleep?.sleepScore {
+                        ScoreArcGauge(score: score, subtitle: "Score", tint: QoreColors.sleep, size: 90, lineWidth: 7.5)
                     } else {
-                        Text("Sync a compatible wearable or Apple Health to view sleep duration and stages.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        ProgressRingView(
+                            progress: Double(sleep?.totalDurationMinutes ?? 0) / Double(max(1, store.state.goals.dailySleepMinutes)),
+                            lineWidth: 9,
+                            color: QoreColors.sleep
+                        )
+                        .frame(width: 78, height: 78)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .qoreCard(padding: 18, cornerRadius: 20)
+                .qoreHeroCard(tint: QoreColors.sleep, padding: 20, cornerRadius: 24)
 
-                // Stage breakdown (strictly only when reported!)
-                if let sleep = store.todaySleep, sleep.hasStageBreakdown {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Stages")
-                            .font(.headline)
+                // Hypnogram Ribbon & Stage Breakdown
+                if let sleep, sleep.hasStageBreakdown {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            Text("Sleep Timeline")
+                                .font(.headline)
+                            Spacer()
+                            Text("Goal \(DateUtils.formatDurationMinutes(store.state.goals.dailySleepMinutes))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
 
-                        stageRow("Deep", minutes: sleep.deepMinutes, session: sleep, color: .indigo)
-                        stageRow("Core / Light", minutes: sleep.lightMinutes, session: sleep, color: .blue)
-                        stageRow("REM", minutes: sleep.remMinutes, session: sleep, color: .cyan)
-                        stageRow("Awake", minutes: sleep.awakeMinutes, session: sleep, color: .orange)
+                        SleepStageStrip(session: sleep, height: 22)
+
+                        HStack {
+                            Text(DateUtils.timeString(epochMs: sleep.startEpochMs))
+                            Spacer()
+                            Text(DateUtils.timeString(epochMs: sleep.endEpochMs))
+                        }
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+
+                        Divider().opacity(0.45)
+
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                            stageTile("Deep", minutes: sleep.deepMinutes, session: sleep, color: .indigo)
+                            stageTile("Core / Light", minutes: sleep.lightMinutes, session: sleep, color: .blue)
+                            stageTile("REM", minutes: sleep.remMinutes, session: sleep, color: .cyan)
+                            stageTile("Awake", minutes: sleep.awakeMinutes, session: sleep, color: .orange)
+                        }
                     }
-                    .qoreCard(padding: 16, cornerRadius: 20)
+                    .qoreCard(padding: 18, cornerRadius: 22)
                 }
 
                 // Trend Chart
@@ -74,20 +109,26 @@ struct SleepView: View {
                                 .font(.headline)
                             Spacer()
                             if let avg = avgMinutes {
-                                Text("Avg \(DateUtils.formatDurationMinutes(avg))")
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(QoreColors.sleep)
+                                MetricPillBadge(text: "Avg \(DateUtils.formatDurationMinutes(avg))", color: QoreColors.sleep)
                             }
                         }
 
-                        Chart(sleepWindow, id: \.dateIso) { item in
-                            let hours = Double(item.session?.totalDurationMinutes ?? 0) / 60.0
-                            BarMark(
-                                x: .value("Day", DateUtils.shortMonthDay(iso: item.dateIso)),
-                                y: .value("Hours", hours)
-                            )
-                            .cornerRadius(5)
-                            .foregroundStyle(QoreColors.sleep)
+                        Chart {
+                            RuleMark(y: .value("Goal", Double(store.state.goals.dailySleepMinutes) / 60.0))
+                                .foregroundStyle(QoreColors.sleep.opacity(0.4))
+                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+
+                            ForEach(sleepWindow, id: \.dateIso) { item in
+                                let hours = Double(item.session?.totalDurationMinutes ?? 0) / 60.0
+                                BarMark(
+                                    x: .value("Day", DateUtils.shortMonthDay(iso: item.dateIso)),
+                                    y: .value("Hours", hours)
+                                )
+                                .cornerRadius(6)
+                                .foregroundStyle(
+                                    LinearGradient(colors: [Color.cyan.opacity(0.85), QoreColors.sleep], startPoint: .top, endPoint: .bottom)
+                                )
+                            }
                         }
                         .chartXAxis {
                             if range == .month {
@@ -97,40 +138,44 @@ struct SleepView: View {
                             }
                         }
                         .chartYAxisLabel("hrs")
-                        .frame(height: 175)
+                        .frame(height: 180)
                     }
-                    .qoreCard(padding: 16, cornerRadius: 20)
+                    .qoreCard(padding: 18, cornerRadius: 22)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 90)
+            .padding(.top, 4)
+            .padding(.bottom, 96)
         }
-        .background(QoreColors.groupedBackground)
+        .background(QoreCanvasBackground(tint: QoreColors.sleep))
         .navigationTitle("Sleep")
         .navigationBarTitleDisplayMode(.large)
     }
 
     @ViewBuilder
-    private func stageRow(_ label: String, minutes: Int?, session: SleepSession, color: Color) -> some View {
+    private func stageTile(_ label: String, minutes: Int?, session: SleepSession, color: Color) -> some View {
         if let mins = minutes, mins > 0 {
             let pct = HealthMath.sleepStagePercent(minutes: mins, session: session)
             let frac = HealthMath.sleepStageFraction(minutes: mins, session: session)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(label).font(.subheadline.weight(.medium))
+                    Circle().fill(color).frame(width: 8, height: 8)
+                    Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(DateUtils.formatDurationMinutes(mins)) (\(pct)%)")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(color)
+                    Text("\(pct)%").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
                 }
+                Text(DateUtils.formatDurationMinutes(mins))
+                    .font(.headline.monospacedDigit())
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(color.opacity(0.16))
-                        Capsule().fill(color).frame(width: geo.size.width * frac)
+                        Capsule().fill(color).frame(width: max(4, geo.size.width * frac))
                     }
                 }
-                .frame(height: 8)
+                .frame(height: 5)
             }
+            .padding(12)
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 }

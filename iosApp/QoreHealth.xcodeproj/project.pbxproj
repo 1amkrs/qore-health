@@ -43,6 +43,7 @@
 		C10567C479C02E1413B89453 /* HealthKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFBF8D25B3EE38C2521898A1 /* HealthKitManager.swift */; };
 		C8850708D5046599C9B8575C /* QoreHealthApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADA8B33D7520D14F6F5BADE /* QoreHealthApp.swift */; };
 		D487EECAA5FA0832418F93A3 /* ActivityRingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694C507B36AFA5D8D64B91DC /* ActivityRingView.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* RichVisualComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* RichVisualComponents.swift */; };
 		DAD787F7192A4BDBFC9718FF /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310660E27D035C61F9610A15 /* RootTabView.swift */; };
 		DC929AC477BFAC79ECC08076 /* ExerciseArtView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B2CB594DF35D7E04B653671 /* ExerciseArtView.swift */; };
 		DEEAD60E7286C4E35295BF6C /* HealthModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C984283F8B49DC81F26F207 /* HealthModels.swift */; };
@@ -86,6 +87,7 @@
 		630815FD8B9F827A9DBBBEF5 /* ExerciseArtLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseArtLoader.swift; sourceTree = "<group>"; };
 		6506E513392FCAB02AB99DDD /* QoreHealthTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QoreHealthTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		694C507B36AFA5D8D64B91DC /* ActivityRingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityRingView.swift; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6D /* RichVisualComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichVisualComponents.swift; sourceTree = "<group>"; };
 		6CFDB7594C71FE25F44C2152 /* LiveGymController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGymController.swift; sourceTree = "<group>"; };
 		6DBA8C0A1C90D5AA4B4EA5C0 /* ToolsDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolsDetailViews.swift; sourceTree = "<group>"; };
 		AA172797090D58752F2E45E5 /* DemoFixtureProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoFixtureProvider.swift; sourceTree = "<group>"; };
@@ -255,6 +257,7 @@
 			isa = PBXGroup;
 			children = (
 				694C507B36AFA5D8D64B91DC /* ActivityRingView.swift */,
+				B2C3D4E5F60718293A4B5C6D /* RichVisualComponents.swift */,
 				5B2CB594DF35D7E04B653671 /* ExerciseArtView.swift */,
 				4829AA004BE78DAF7E3C4F20 /* Medal3DView.swift */,
 				C98FC2E6F4FC976F4681271A /* MuscleMapView.swift */,
@@ -496,6 +499,7 @@
 				C8850708D5046599C9B8575C /* QoreHealthApp.swift in Sources */,
 				DAD787F7192A4BDBFC9718FF /* RootTabView.swift in Sources */,
 				D487EECAA5FA0832418F93A3 /* ActivityRingView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* RichVisualComponents.swift in Sources */,
 				DC929AC477BFAC79ECC08076 /* ExerciseArtView.swift in Sources */,
 				B6881A75E4220F06DF21ED5B /* Medal3DView.swift in Sources */,
 				63E37DD107D1335312F315DF /* MuscleMapView.swift in Sources */,
