@@ -195,7 +195,35 @@ struct ToolsView: View {
                         ) { ProgressPhotosView() }
                     }
 
-                    // 5. Full-width Journal Strip Card
+                    // 5. Full-width Nutrition Strip Card (Beta)
+                    NavigationLink {
+                        NutritionView()
+                    } label: {
+                        let nutSummary = store.todayNutritionSummary
+                        HStack(spacing: 14) {
+                            QoreIconBadge(systemImage: "fork.knife", tint: QoreColors.steps, size: 42, iconSize: 18, cornerRadius: 12)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Nutrition")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(nutSummary.caloriesKcal > 0 || nutSummary.waterMl > 0
+                                     ? "\(nutSummary.caloriesKcal) kcal · \(nutSummary.waterMl) mL"
+                                     : "Meals, water & fasting")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            MetricPillBadge(text: "Beta", color: QoreColors.steps)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .qoreCard(padding: 15, cornerRadius: 20, tint: QoreColors.steps)
+                    }
+                    .buttonStyle(QorePressButtonStyle())
+
+                    // 6. Full-width Journal Strip Card
                     NavigationLink {
                         JournalView()
                     } label: {

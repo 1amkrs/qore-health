@@ -58,6 +58,20 @@
 		09A821E657E09EDD9D1F0DBA /* BodyCompositionMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9E5F066DC73EA4A5ED509D6 /* BodyCompositionMath.swift */; };
 		1E7462A97FF24D7308CFF29D /* SmartScaleManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72906E408B74CF795D1CD1E7 /* SmartScaleManager.swift */; };
 		12D33BCFAE7AE9F2AEA5DF70 /* BodyCompositionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B1492809377C0DBBC2ED3F /* BodyCompositionView.swift */; };
+		99AA00020000000000000001 /* NutritionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000001 /* NutritionView.swift */; };
+		99AA00020000000000000002 /* BackgroundSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000002 /* BackgroundSyncManager.swift */; };
+		99AA00020000000000000003 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000003 /* LiveActivityManager.swift */; };
+		99AA00020000000000000004 /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000004 /* WatchConnectivityManager.swift */; };
+		99AA00020000000000000005 /* QoreSharedModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000005 /* QoreSharedModels.swift */; };
+		99AA00020000000000000006 /* QoreSharedModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000005 /* QoreSharedModels.swift */; };
+		99AA00020000000000000007 /* QoreSharedModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000005 /* QoreSharedModels.swift */; };
+		99AA00020000000000000010 /* QoreHealthWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000010 /* QoreHealthWidgetsBundle.swift */; };
+		99AA00020000000000000011 /* QoreTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000011 /* QoreTodayWidget.swift */; };
+		99AA00020000000000000012 /* QoreWorkoutLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000012 /* QoreWorkoutLiveActivity.swift */; };
+		99AA00020000000000000020 /* QoreHealthWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000020 /* QoreHealthWatchApp.swift */; };
+		99AA00020000000000000021 /* WatchContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99AA00010000000000000021 /* WatchContentView.swift */; };
+		99AA00040000000000000001 /* QoreHealthWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 99AA00030000000000000001 /* QoreHealthWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		99AA00040000000000000002 /* QoreHealthWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 99AA00030000000000000002 /* QoreHealthWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -68,7 +82,46 @@
 			remoteGlobalIDString = CF40179F3DCD625745705C0D;
 			remoteInfo = QoreHealth;
 		};
+		99AA00070000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6918CC9D5F56B8484D2E6603 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 99AA00060000000000000001;
+			remoteInfo = QoreHealthWidgets;
+		};
+		99AA00070000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6918CC9D5F56B8484D2E6603 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 99AA00060000000000000002;
+			remoteInfo = QoreHealthWatch;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		99AA00080000000000000007 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				99AA00040000000000000001 /* QoreHealthWidgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99AA00080000000000000008 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				99AA00040000000000000002 /* QoreHealthWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		01E8D47C67C9A9AAAEB0B031 /* GymCalculators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GymCalculators.swift; sourceTree = "<group>"; };
@@ -126,6 +179,21 @@
 		C9E5F066DC73EA4A5ED509D6 /* BodyCompositionMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BodyCompositionMath.swift"; sourceTree = "<group>"; };
 		72906E408B74CF795D1CD1E7 /* SmartScaleManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SmartScaleManager.swift"; sourceTree = "<group>"; };
 		90B1492809377C0DBBC2ED3F /* BodyCompositionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BodyCompositionView.swift"; sourceTree = "<group>"; };
+		99AA00010000000000000001 /* NutritionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NutritionView.swift; sourceTree = "<group>"; };
+		99AA00010000000000000002 /* BackgroundSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSyncManager.swift; sourceTree = "<group>"; };
+		99AA00010000000000000003 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
+		99AA00010000000000000004 /* WatchConnectivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConnectivityManager.swift; sourceTree = "<group>"; };
+		99AA00010000000000000005 /* QoreSharedModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoreSharedModels.swift; sourceTree = "<group>"; };
+		99AA00010000000000000010 /* QoreHealthWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoreHealthWidgetsBundle.swift; sourceTree = "<group>"; };
+		99AA00010000000000000011 /* QoreTodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoreTodayWidget.swift; sourceTree = "<group>"; };
+		99AA00010000000000000012 /* QoreWorkoutLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoreWorkoutLiveActivity.swift; sourceTree = "<group>"; };
+		99AA00010000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		99AA00010000000000000014 /* QoreHealthWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QoreHealthWidgets.entitlements; sourceTree = "<group>"; };
+		99AA00010000000000000020 /* QoreHealthWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QoreHealthWatchApp.swift; sourceTree = "<group>"; };
+		99AA00010000000000000021 /* WatchContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchContentView.swift; sourceTree = "<group>"; };
+		99AA00010000000000000022 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		99AA00030000000000000001 /* QoreHealthWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QoreHealthWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		99AA00030000000000000002 /* QoreHealthWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QoreHealthWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -137,6 +205,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		894F8A6B81AA0237DC1E8918 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99AA00080000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99AA00080000000000000005 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -179,7 +261,10 @@
 				EFBF8D25B3EE38C2521898A1 /* HealthKitManager.swift */,
 				6CFDB7594C71FE25F44C2152 /* LiveGymController.swift */,
 				0A2A9E9121C39B55A14E5CAD /* LiveWorkoutController.swift */,
+				99AA00010000000000000002 /* BackgroundSyncManager.swift */,
+				99AA00010000000000000003 /* LiveActivityManager.swift */,
 				D6257F3AF5F4B781D0B3F74A /* NotificationManager.swift */,
+				99AA00010000000000000004 /* WatchConnectivityManager.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -319,6 +404,7 @@
 			isa = PBXGroup;
 			children = (
 				90B1492809377C0DBBC2ED3F /* BodyCompositionView.swift */,
+				99AA00010000000000000001 /* NutritionView.swift */,
 				6DBA8C0A1C90D5AA4B4EA5C0 /* ToolsDetailViews.swift */,
 				D2DE18B017A17A4A9809EF9F /* ToolsView.swift */,
 			);
@@ -360,6 +446,9 @@
 			children = (
 				D864F27C158CF3C05DE64BC9 /* QoreHealth */,
 				E9CF4D048DC4B3B81CE271F4 /* QoreHealthTests */,
+				99AA00050000000000000001 /* Shared */,
+				99AA00050000000000000002 /* QoreHealthWidgets */,
+				99AA00050000000000000003 /* QoreHealthWatch */,
 				F0220EF8F17ECEBD49AC2FAE /* Products */,
 			);
 			sourceTree = "<group>";
@@ -369,6 +458,8 @@
 			children = (
 				224C59F7BBA2506E1A4660BF /* QoreHealth.app */,
 				6506E513392FCAB02AB99DDD /* QoreHealthTests.xctest */,
+				99AA00030000000000000001 /* QoreHealthWidgets.appex */,
+				99AA00030000000000000002 /* QoreHealthWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -389,6 +480,36 @@
 				A62302282060922B0E1CEE48 /* WearableAdapters.swift */,
 			);
 			path = Protocol;
+			sourceTree = "<group>";
+		};
+		99AA00050000000000000001 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				99AA00010000000000000005 /* QoreSharedModels.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		99AA00050000000000000002 /* QoreHealthWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				99AA00010000000000000010 /* QoreHealthWidgetsBundle.swift */,
+				99AA00010000000000000011 /* QoreTodayWidget.swift */,
+				99AA00010000000000000012 /* QoreWorkoutLiveActivity.swift */,
+				99AA00010000000000000013 /* Info.plist */,
+				99AA00010000000000000014 /* QoreHealthWidgets.entitlements */,
+			);
+			path = QoreHealthWidgets;
+			sourceTree = "<group>";
+		};
+		99AA00050000000000000003 /* QoreHealthWatch */ = {
+			isa = PBXGroup;
+			children = (
+				99AA00010000000000000020 /* QoreHealthWatchApp.swift */,
+				99AA00010000000000000021 /* WatchContentView.swift */,
+				99AA00010000000000000022 /* Info.plist */,
+			);
+			path = QoreHealthWatch;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -419,14 +540,52 @@
 				A071CB4375DE1E2C9B2DC248 /* Sources */,
 				894F8A6B81AA0237DC1E8918 /* Frameworks */,
 				F9C1BF702D334DA82963162E /* Resources */,
+				99AA00080000000000000007 /* Embed App Extensions */,
+				99AA00080000000000000008 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				99AA00070000000000000002 /* PBXTargetDependency */,
+				99AA00070000000000000004 /* PBXTargetDependency */,
+			);
+			name = QoreHealth;
+			productName = QoreHealth;
+			productReference = 224C59F7BBA2506E1A4660BF /* QoreHealth.app */;
+			productType = "com.apple.product-type.application";
+		};
+		99AA00060000000000000001 /* QoreHealthWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 99AA00090000000000000003 /* Build configuration list for PBXNativeTarget "QoreHealthWidgets" */;
+			buildPhases = (
+				99AA00080000000000000001 /* Sources */,
+				99AA00080000000000000002 /* Frameworks */,
+				99AA00080000000000000003 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			name = QoreHealth;
-			productName = QoreHealth;
-			productReference = 224C59F7BBA2506E1A4660BF /* QoreHealth.app */;
+			name = QoreHealthWidgets;
+			productName = QoreHealthWidgets;
+			productReference = 99AA00030000000000000001 /* QoreHealthWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		99AA00060000000000000002 /* QoreHealthWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 99AA00090000000000000006 /* Build configuration list for PBXNativeTarget "QoreHealthWatch" */;
+			buildPhases = (
+				99AA00080000000000000004 /* Sources */,
+				99AA00080000000000000005 /* Frameworks */,
+				99AA00080000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = QoreHealthWatch;
+			productName = QoreHealthWatch;
+			productReference = 99AA00030000000000000002 /* QoreHealthWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -454,6 +613,8 @@
 			targets = (
 				CF40179F3DCD625745705C0D /* QoreHealth */,
 				4C1926B16281DC74B92B0AC7 /* QoreHealthTests */,
+				99AA00060000000000000001 /* QoreHealthWidgets */,
+				99AA00060000000000000002 /* QoreHealthWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -474,6 +635,20 @@
 				0F200E7CD66429FD969BB09E /* exercises.json in Resources */,
 				E72A5AB0F74A4725231A3468 /* exercise_art_map.json in Resources */,
 				4AAB29C3242C39FC2F752827 /* exercise_art in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99AA00080000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99AA00080000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -538,6 +713,32 @@
 				FA39DB00351F8E2E1893767D /* GymSessionView.swift in Sources */,
 				FF6DA3B0AFD11B54ABF209B7 /* LiveWorkoutViews.swift in Sources */,
 				17B8BB988A8599A656932100 /* WorkoutsView.swift in Sources */,
+				99AA00020000000000000001 /* NutritionView.swift in Sources */,
+				99AA00020000000000000002 /* BackgroundSyncManager.swift in Sources */,
+				99AA00020000000000000003 /* LiveActivityManager.swift in Sources */,
+				99AA00020000000000000004 /* WatchConnectivityManager.swift in Sources */,
+				99AA00020000000000000005 /* QoreSharedModels.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99AA00080000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				99AA00020000000000000006 /* QoreSharedModels.swift in Sources */,
+				99AA00020000000000000010 /* QoreHealthWidgetsBundle.swift in Sources */,
+				99AA00020000000000000011 /* QoreTodayWidget.swift in Sources */,
+				99AA00020000000000000012 /* QoreWorkoutLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		99AA00080000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				99AA00020000000000000007 /* QoreSharedModels.swift in Sources */,
+				99AA00020000000000000020 /* QoreHealthWatchApp.swift in Sources */,
+				99AA00020000000000000021 /* WatchContentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -548,6 +749,16 @@
 			isa = PBXTargetDependency;
 			target = CF40179F3DCD625745705C0D /* QoreHealth */;
 			targetProxy = E46EA639A746C18B9B496297 /* PBXContainerItemProxy */;
+		};
+		99AA00070000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 99AA00060000000000000001 /* QoreHealthWidgets */;
+			targetProxy = 99AA00070000000000000001 /* PBXContainerItemProxy */;
+		};
+		99AA00070000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 99AA00060000000000000002 /* QoreHealthWatch */;
+			targetProxy = 99AA00070000000000000003 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -724,6 +935,108 @@
 			};
 			name = Debug;
 		};
+		99AA00090000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = QoreHealthWidgets/QoreHealthWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 5NLH8WP6RL;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QoreHealthWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.7.10;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qorehealth.ios.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		99AA00090000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = QoreHealthWidgets/QoreHealthWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 5NLH8WP6RL;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QoreHealthWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.7.10;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qorehealth.ios.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		99AA00090000000000000004 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 5NLH8WP6RL;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QoreHealthWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.7.10;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qorehealth.ios.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		99AA00090000000000000005 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 5NLH8WP6RL;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QoreHealthWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.7.10;
+				PRODUCT_BUNDLE_IDENTIFIER = com.qorehealth.ios.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -750,6 +1063,24 @@
 			buildConfigurations = (
 				5958563F3749AD812C3E5425 /* Debug */,
 				CFB48E380C2293C7C8B66219 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		99AA00090000000000000003 /* Build configuration list for PBXNativeTarget "QoreHealthWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				99AA00090000000000000001 /* Debug */,
+				99AA00090000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		99AA00090000000000000006 /* Build configuration list for PBXNativeTarget "QoreHealthWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				99AA00090000000000000004 /* Debug */,
+				99AA00090000000000000005 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

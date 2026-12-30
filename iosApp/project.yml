@@ -3,11 +3,12 @@ options:
   bundleIdPrefix: com.qorehealth
   deploymentTarget:
     iOS: "17.0"
+    watchOS: "10.0"
   xcodeVersion: "16.0"
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.0.0"
+    MARKETING_VERSION: "0.7.10"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   QoreHealth:
@@ -18,6 +19,7 @@ targets:
       - path: QoreHealth
         excludes:
           - "Resources/**"
+      - path: Shared
       - path: QoreHealth/Resources/Assets.xcassets
       - path: QoreHealth/Resources/exercises.json
         buildPhase: resources
@@ -30,6 +32,11 @@ targets:
       path: QoreHealth/Resources/Info.plist
     entitlements:
       path: QoreHealth/Resources/QoreHealth.entitlements
+    dependencies:
+      - target: QoreHealthWidgets
+        embed: true
+      - target: QoreHealthWatch
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.qorehealth.ios
@@ -39,6 +46,49 @@ targets:
         CODE_SIGN_ENTITLEMENTS: QoreHealth/Resources/QoreHealth.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  QoreHealthWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: QoreHealthWidgets
+        excludes:
+          - "Info.plist"
+          - "QoreHealthWidgets.entitlements"
+      - path: Shared
+    info:
+      path: QoreHealthWidgets/Info.plist
+    entitlements:
+      path: QoreHealthWidgets/QoreHealthWidgets.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.qorehealth.ios.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: QoreHealthWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: QoreHealthWidgets/QoreHealthWidgets.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  QoreHealthWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: QoreHealthWatch
+        excludes:
+          - "Info.plist"
+      - path: Shared
+    info:
+      path: QoreHealthWatch/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.qorehealth.ios.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: QoreHealthWatch/Info.plist
+        SKIP_INSTALL: YES
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
   QoreHealthTests:
     type: bundle.unit-test
     platform: iOS

@@ -4,7 +4,7 @@ import Observation
 
 @MainActor
 @Observable
-final class LiveGymController {
+final class LiveGymController: NSObject, AVSpeechSynthesizerDelegate {
     var session = LiveGymSessionState()
     var lastPrMessage: String?
 
@@ -13,10 +13,16 @@ final class LiveGymController {
     private let synthesizer = AVSpeechSynthesizer()
     private var announcedTenSecond = false
 
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
     func restoreDraftIfPresent() {
         if let draft = store?.state.activeGymDraft, draft.isActive {
             session = draft
             startTimer()
+            LiveActivityManager.shared.startOrUpdateGym(session, force: true)
         }
     }
 
@@ -31,6 +37,7 @@ final class LiveGymController {
         store?.showActiveGymSheet = true
         startTimer()
         persistDraft()
+        LiveActivityManager.shared.startOrUpdateGym(session, force: true)
         Haptics.success()
     }
 
@@ -59,6 +66,7 @@ final class LiveGymController {
         store.showActiveGymSheet = true
         startTimer()
         persistDraft()
+        LiveActivityManager.shared.startOrUpdateGym(session, force: true)
         Haptics.success()
     }
 
@@ -83,6 +91,7 @@ final class LiveGymController {
         store?.showActiveGymSheet = true
         startTimer()
         persistDraft()
+        LiveActivityManager.shared.startOrUpdateGym(session, force: true)
         Haptics.success()
     }
 
@@ -204,6 +213,7 @@ final class LiveGymController {
         session.restRunning = true
         announcedTenSecond = false
         NotificationManager.shared.scheduleRestTimerFinished(inSeconds: dur)
+        LiveActivityManager.shared.startOrUpdateGym(session, force: true)
         persistDraft()
     }
 
@@ -215,6 +225,7 @@ final class LiveGymController {
         session.restEndsAtWallEpochMs = DateUtils.nowEpochMs() + Int64(newRem * 1000)
         NotificationManager.shared.scheduleRestTimerFinished(inSeconds: newRem)
         Haptics.selection()
+        LiveActivityManager.shared.startOrUpdateGym(session, force: true)
         persistDraft()
     }
 
@@ -224,6 +235,7 @@ final class LiveGymController {
         session.restEndsAtWallEpochMs = nil
         NotificationManager.shared.cancelRestTimer()
         Haptics.light()
+        LiveActivityManager.shared.startOrUpdateGym(session, force: true)
         persistDraft()
     }
 
@@ -253,6 +265,7 @@ final class LiveGymController {
         store?.save()
         store?.showActiveGymSheet = false
         store?.showToast("Saved \(record.title) · \(sets) sets")
+        LiveActivityManager.shared.endAllGymActivities()
         session = LiveGymSessionState()
         Haptics.success()
     }
@@ -263,6 +276,7 @@ final class LiveGymController {
         store?.state.activeGymDraft = nil
         store?.save()
         store?.showActiveGymSheet = false
+        LiveActivityManager.shared.endAllGymActivities()
         session = LiveGymSessionState()
     }
 
@@ -298,17 +312,38 @@ final class LiveGymController {
                 session.restRunning = false
                 session.restEndsAtWallEpochMs = nil
                 Haptics.warning()
+                LiveActivityManager.shared.startOrUpdateGym(session, force: true)
                 if store?.state.voiceCoachEnabled == true {
                     speak("Rest complete. Next set.")
                 }
             }
         }
+        LiveActivityManager.shared.startOrUpdateGym(session)
     }
 
     private func speak(_ text: String) {
+        let audioSession = AVAudioSession.sharedInstance()
+        try? audioSession.setCategory(
+            .playback,
+            mode: .voicePrompt,
+            options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]
+        )
+        try? audioSession.setActive(true)
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = 0.52
         synthesizer.speak(utterance)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        if !synthesizer.isSpeaking {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        if !synthesizer.isSpeaking {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private func persistDraft() {

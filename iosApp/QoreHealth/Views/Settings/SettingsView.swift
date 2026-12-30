@@ -114,6 +114,17 @@ struct SettingsView: View {
                             settingsRow("Sleep", icon: "moon.stars.fill", tint: QoreColors.sleep, showChevron: true)
                         }
                         .buttonStyle(.plain)
+                        rowDivider
+                        HStack(spacing: 12) {
+                            QoreIconBadge(systemImage: "arrow.triangle.2.circlepath.circle.fill", tint: QoreColors.distance, size: 30, iconSize: 13, cornerRadius: 8)
+                            Toggle("Auto Background Sync", isOn: $bindableStore.state.backgroundSyncEnabled)
+                                .onChange(of: store.state.backgroundSyncEnabled) { _, enabled in
+                                    BackgroundSyncManager.shared.scheduleIfEnabled(enabled && store.state.pairedDevice != nil)
+                                    store.save()
+                                }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
                     }
 
                     // 4. Training Preferences
@@ -263,7 +274,12 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         rowDivider
-                        settingsRow("Version", icon: "info.circle.fill", tint: .secondary, trailing: "0.7.10")
+                        settingsRow(
+                            "Version",
+                            icon: "info.circle.fill",
+                            tint: .secondary,
+                            trailing: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.10"
+                        )
                     }
                 }
                 .padding(.horizontal, 16)

@@ -251,3 +251,115 @@ struct MonthlyRecapStats: Equatable, Sendable {
     var longestStreakDays: Int
     var activeDays: Int
 }
+
+// MARK: - Nutrition (Beta)
+
+enum MealSlot: String, CaseIterable, Identifiable, Codable, Sendable {
+    case breakfast = "BREAKFAST"
+    case lunch = "LUNCH"
+    case dinner = "DINNER"
+    case snack = "SNACK"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .breakfast: return "Breakfast"
+        case .lunch: return "Lunch"
+        case .dinner: return "Dinner"
+        case .snack: return "Snack"
+        }
+    }
+
+    var sfSymbol: String {
+        switch self {
+        case .breakfast: return "sunrise.fill"
+        case .lunch: return "sun.max.fill"
+        case .dinner: return "moon.stars.fill"
+        case .snack: return "leaf.fill"
+        }
+    }
+}
+
+struct NutritionFoodLog: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var dateIso: String
+    var slot: MealSlot
+    var name: String
+    var caloriesKcal: Int
+    var proteinGrams: Double
+    var carbsGrams: Double
+    var fatGrams: Double
+    var servings: Double = 1.0
+}
+
+struct SupplementDef: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
+    var doseLabel: String
+    var stockCount: Int
+    var takenToday: Bool = false
+}
+
+struct NutritionSummary: Codable, Equatable, Sendable {
+    var dateIso: String
+    var caloriesKcal: Int
+    var proteinGrams: Double
+    var carbsGrams: Double
+    var fatGrams: Double
+    var waterMl: Int
+}
+
+struct ParsedMealItem: Equatable, Sendable {
+    var name: String
+    var caloriesKcal: Int
+    var proteinGrams: Double
+    var carbsGrams: Double
+    var fatGrams: Double
+}
+
+enum NutritionParser {
+    /// Offline meal-text parser: parses free-text meal breakdowns
+    /// (e.g. "Chicken bowl: 540 kcal, 45g protein, 50g carbs, 16g fat") with zero network calls.
+    static func parseMealTextOffline(_ rawText: String) -> [ParsedMealItem] {
+        let trimChars = CharacterSet(charactersIn: "-*• ").union(.whitespaces)
+        let lines = rawText
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: trimChars) }
+            .filter { !$0.isEmpty }
+
+        guard let kcalRe = try? NSRegularExpression(pattern: #"(\d{2,4})\s*(?:kcal|calories|cal\b)"#, options: [.caseInsensitive]),
+              let protRe = try? NSRegularExpression(pattern: #"(\d+(?:\.\d+)?)\s*g?\s*(?:protein|prot|\bp\b)"#, options: [.caseInsensitive]),
+              let carbRe = try? NSRegularExpression(pattern: #"(\d+(?:\.\d+)?)\s*g?\s*(?:carbs?|carbohydrates?|\bc\b)"#, options: [.caseInsensitive]),
+              let fatRe = try? NSRegularExpression(pattern: #"(\d+(?:\.\d+)?)\s*g?\s*(?:fat|\bf\b)"#, options: [.caseInsensitive]) else {
+            return []
+        }
+
+        func firstNumber(in text: String, regex: NSRegularExpression) -> Double? {
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            guard let match = regex.firstMatch(in: text, options: [], range: range),
+                  match.numberOfRanges > 1,
+                  let groupRange = Range(match.range(at: 1), in: text) else {
+                return nil
+            }
+            return Double(text[groupRange])
+        }
+
+        return lines.compactMap { line in
+            guard let kcalDouble = firstNumber(in: line, regex: kcalRe) else { return nil }
+            let kcal = Int(kcalDouble.rounded())
+            guard kcal > 0 else { return nil }
+            let p = firstNumber(in: line, regex: protRe) ?? 0
+            let c = firstNumber(in: line, regex: carbRe) ?? 0
+            let f = firstNumber(in: line, regex: fatRe) ?? 0
+            let prefix = line
+                .split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first
+                .map(String.init) ?? line
+            let cleanedName = prefix
+                .split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false).first
+                .map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+            let name = cleanedName.isEmpty ? "Meal item" : String(cleanedName.prefix(60))
+            return ParsedMealItem(name: name, caloriesKcal: kcal, proteinGrams: p, carbsGrams: c, fatGrams: f)
+        }
+    }
+}
