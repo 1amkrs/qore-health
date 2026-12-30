@@ -80,12 +80,13 @@ struct ActivityView: View {
                     }
                     .qoreCard(padding: 16, cornerRadius: 20)
 
-                    // Metrics strip
-                    HStack(spacing: 10) {
+                    // Open typographic metrics strip (no 3 extra gray boxes)
+                    HStack {
                         metricColumn(title: "Distance", value: DateUtils.formatDistanceKm(totalDistance), tint: QoreColors.distance)
                         metricColumn(title: "Energy", value: "\(DateUtils.formatSteps(totalCalories)) kcal", tint: QoreColors.energy)
                         metricColumn(title: "Active", value: "\(totalActiveMin) min", tint: QoreColors.steps)
                     }
+                    .padding(.vertical, 6)
 
                     // Workout History
                     VStack(alignment: .leading, spacing: 10) {
@@ -215,18 +216,17 @@ struct ActivityView: View {
     }
 
     private func metricColumn(title: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .center, spacing: 2) {
             Text(value)
-                .font(.subheadline.weight(.bold).monospacedDigit())
-                .foregroundStyle(tint)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(tint)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .qoreCard(padding: 12, cornerRadius: 16)
+        .frame(maxWidth: .infinity)
     }
 
     private func workoutRow(_ session: WorkoutSession, hasRoute: Bool) -> some View {

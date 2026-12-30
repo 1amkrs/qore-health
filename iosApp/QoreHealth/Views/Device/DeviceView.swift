@@ -112,11 +112,10 @@ struct DeviceView: View {
                     }
                 }
 
-                Section("Hardware Info") {
+                Section("Details") {
                     if let model = saved?.model { infoRow("Model", model) }
-                    if let hw = saved?.hardwareVersion { infoRow("Hardware", hw) }
-                    if let fw = saved?.firmwareVersion { infoRow("Firmware", fw) }
-                    infoRow("Protocol", saved?.protocolVerified == true ? "Pebble Qore (Verified Read-Only)" : "Standard Bluetooth")
+                    if let fw = saved?.firmwareVersion { infoRow("Software", fw) }
+                    infoRow("Type", saved?.protocolVerified == true ? "Pebble Qore" : "Bluetooth Sensor")
                     infoRow("Last Sync", DateUtils.relativeTime(epochMs: saved?.lastSyncEpochMs))
                 }
             }
@@ -126,7 +125,7 @@ struct DeviceView: View {
                     Image(systemName: "scalemass.fill")
                         .foregroundStyle(scale.status == .connected ? .green : QoreColors.strength)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.state.pairedScaleName ?? "Dr Trust SSW526 / SIG Scale")
+                        Text(store.state.pairedScaleName ?? "Smart Scale")
                             .font(.subheadline.weight(.semibold))
                         Text(scale.statusMessage ?? scale.status.label)
                             .font(.caption)
@@ -161,7 +160,7 @@ struct DeviceView: View {
                             HStack {
                                 Text(item.name ?? "Smart Scale")
                                 Spacer()
-                                Text("\(item.rssi) dBm")
+                                Text(signalLabel(item.rssi))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -180,7 +179,7 @@ struct DeviceView: View {
                     Label(saved == nil ? "Find & Pair Device" : "Scan for Another Device", systemImage: "dot.radiowaves.left.and.right")
                 }
             } footer: {
-                Text("Supports Pebble Qore (PFB94), Dr Trust SSW526 smart scales, and standard Bluetooth Heart Rate, SpO₂, Weight, Running, and Cycling sensors. Strictly read-only — firmware updates and resets are never sent.")
+                Text("Works with Pebble Qore bands, Dr Trust scales, and standard Bluetooth heart rate sensors. Never modifies or resets your device.")
             }
         }
         .navigationTitle("Device")
@@ -227,6 +226,12 @@ struct DeviceView: View {
     }
 }
 
+private func signalLabel(_ rssi: Int) -> String {
+    if rssi >= -62 { return "Strong" }
+    if rssi >= -78 { return "Good" }
+    return "Weak"
+}
+
 private struct DeviceScannerSheet: View {
     @Environment(BLEManager.self) private var ble
     @Environment(\.dismiss) private var dismiss
@@ -266,7 +271,7 @@ private struct DeviceScannerSheet: View {
                                     Text(item.name ?? "Unnamed Device")
                                         .foregroundStyle(.primary)
                                         .font(.headline)
-                                    Text("Signal \(item.rssi) dBm")
+                                    Text(signalLabel(item.rssi))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

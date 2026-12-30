@@ -54,7 +54,7 @@ struct GymSessionView: View {
                             EmptyStateCard(
                                 systemImage: "dumbbell.fill",
                                 title: "No Exercises Added",
-                                message: "Tap Add to pick exercises from the offline library.",
+                                message: "Tap Add to choose your exercises.",
                                 actionTitle: "Add Exercise"
                             ) {
                                 showAddExercise = true

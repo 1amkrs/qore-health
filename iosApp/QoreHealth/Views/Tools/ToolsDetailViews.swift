@@ -173,13 +173,13 @@ struct CalculatorsView: View {
     @State private var bodyFatText = "16"
 
     enum CalcKind: String, CaseIterable, Identifiable {
-        case oneRm = "1RM"
+        case oneRm = "Max Lift"
         case plates = "Plates"
         case warmup = "Warm-up"
-        case rpe = "RPE/RIR"
+        case rpe = "Effort"
         case bmi = "BMI"
         case navyBf = "Body Fat"
-        case tdee = "TDEE"
+        case tdee = "Calories"
         case dots = "DOTS"
         case wilks = "Wilks"
         case ffmi = "FFMI"
@@ -239,7 +239,7 @@ struct CalculatorsView: View {
                 inputRow("Weight (kg)", text: $weightText)
                 inputRow("Reps", text: $repsText)
                 let res = GymCalculators.oneRepMax(weightKg: w, reps: r)
-                resultBig("Estimated 1RM", value: String(format: "%.1f kg", res.averageKg))
+                resultBig("Estimated Max", value: String(format: "%.1f kg", res.averageKg))
                 HStack {
                     smallStat("Epley", String(format: "%.1f", res.epleyKg))
                     smallStat("Brzycki", String(format: "%.1f", res.brzyckiKg))
@@ -266,7 +266,7 @@ struct CalculatorsView: View {
                 }
                 Slider(value: $rpeVal, in: 6...10, step: 1)
                 let pct = GymCalculators.rpePercentOf1Rm(reps: r, rpe: rpeVal)
-                resultBig("Estimated % of 1RM", value: String(format: "%.0f%%", pct))
+                resultBig("Estimated % of Max", value: String(format: "%.0f%%", pct))
             case .bmi:
                 inputRow("Weight (kg)", text: $weightText)
                 inputRow("Height (cm)", text: $heightText)
@@ -286,9 +286,9 @@ struct CalculatorsView: View {
                 inputRow("Height (cm)", text: $heightText)
                 inputRow("Age", text: $ageText)
                 let t = GymCalculators.tdee(isMale: isMale, weightKg: w, heightCm: h, ageYears: age)
-                resultBig("Maintenance TDEE", value: "\(t.maintenanceKcal) kcal")
+                resultBig("Daily Calories", value: "\(t.maintenanceKcal) kcal")
                 HStack {
-                    smallStat("BMR", "\(t.bmrKcal)")
+                    smallStat("Resting", "\(t.bmrKcal)")
                     smallStat("Cut", "\(t.cutKcal)")
                     smallStat("Bulk", "\(t.bulkKcal)")
                 }

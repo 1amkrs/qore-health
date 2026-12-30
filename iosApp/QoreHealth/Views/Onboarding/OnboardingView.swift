@@ -20,16 +20,16 @@ struct OnboardingView: View {
                 onboardingPage(
                     icon: "lock.shield.fill",
                     tint: QoreColors.steps,
-                    title: "Private & Offline-First",
-                    subtitle: "No account required. No cloud uploads. Every workout, vital, and photo stays securely on your iPhone."
+                    title: "Private by Default",
+                    subtitle: "No account or cloud required. Your health data stays on your iPhone."
                 )
                 .tag(1)
 
                 onboardingPage(
                     icon: "sensor.tag.radiowaves.forward.fill",
                     tint: QoreColors.distance,
-                    title: "Wearables & Sensors",
-                    subtitle: "Pairs directly with Pebble Qore bands and standard Bluetooth heart rate, SpO₂, running, and cycling sensors."
+                    title: "Bands & Scales",
+                    subtitle: "Connects with Pebble Qore bands, smart scales, and Bluetooth heart rate sensors."
                 )
                 .tag(2)
 

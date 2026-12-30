@@ -39,7 +39,7 @@ struct BodyCompositionView: View {
                                         Text(item.name ?? "Smart Scale")
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(.primary)
-                                        Text("Signal \(item.rssi) dBm")
+                                        Text(rssiLabel(item.rssi))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -66,9 +66,9 @@ struct BodyCompositionView: View {
                 } else {
                     EmptyStateCard(
                         systemImage: "scalemass.fill",
-                        title: "No Weigh-in Yet",
-                        message: "Step on a compatible Bluetooth smart scale (Dr Trust SSW526 or SIG 0x181D) or log your weight manually to unlock Segal (1988) body composition analysis.",
-                        actionTitle: "Log Weight"
+                        title: "No Weight Yet",
+                        message: "Step on your smart scale or add a weight.",
+                        actionTitle: "Add Weight"
                     ) {
                         showManualWeighIn = true
                     }
@@ -89,7 +89,7 @@ struct BodyCompositionView: View {
                 Button {
                     showManualWeighIn = true
                 } label: {
-                    Image(systemName: "plus.circle.fill")
+                    Image(systemName: "plus")
                 }
             }
         }
@@ -147,8 +147,8 @@ struct BodyCompositionView: View {
     private func heroCard(_ r: BodyCompositionReport) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(r.isImpedanceDerived ? "BIA · \(r.impedanceOhm ?? 0) Ω" : (r.isDirectBodyFatInput ? "Direct BF%" : "BMI Estimate"))
-                    .font(.caption.weight(.bold))
+                Text(r.isImpedanceDerived ? "Body Scan" : (r.isDirectBodyFatInput ? "Measured" : "Estimate"))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(QoreColors.strength)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(String(format: "%.1f", GymMath.kgToDisplay(r.weightKg, unit: store.state.weightUnit)))
@@ -243,14 +243,14 @@ struct BodyCompositionView: View {
             String(format: "%.\(decimals)f %@", GymMath.kgToDisplay(kg, unit: u), u.label)
         }
         let items: [CompMetricDetail] = [
-            CompMetricDetail(title: "Body Fat", value: String(format: "%.1f%%", r.bodyFatPercent), subtitle: "\(fmtMass(r.fatMassKg)) mass", rating: r.bodyFatRating, symbol: "drop.fill", tint: QoreColors.energy, progress: r.bodyFatPercent / 40.0, note: "Segal et al. (1988) BIA model when impedance is available, Deurenberg BMI fallback otherwise."),
-            CompMetricDetail(title: "Muscle Mass", value: fmtMass(r.muscleMassKg), subtitle: String(format: "%.1f%% of weight", r.muscleRatePercent), rating: r.muscleMassRating, symbol: "dumbbell.fill", tint: QoreColors.strength, progress: r.muscleRatePercent / 90.0, note: "Lean tissue excluding estimated bone mineral content."),
-            CompMetricDetail(title: "Visceral Fat", value: String(format: "%.1f", r.visceralFat), subtitle: r.visceralFat <= 9 ? "Healthy core range" : "Focus on walks & sleep", rating: r.visceralFatRating, symbol: "figure.core.training", tint: QoreColors.heart, progress: r.visceralFat / 20.0, note: "Estimated abdominal fat level (1–30 scale). Values 9 and under are standard."),
-            CompMetricDetail(title: "Body Water", value: String(format: "%.1f%%", r.bodyWaterPercent), subtitle: "\(fmtMass(r.waterWeightKg)) water", rating: r.bodyWaterRating, symbol: "water.waves", tint: QoreColors.distance, progress: r.bodyWaterPercent / 75.0, note: "Hydration fraction derived from fat-free mass."),
-            CompMetricDetail(title: "Skeletal Muscle", value: String(format: "%.1f%%", r.skeletalMusclePercent), subtitle: fmtMass(r.skeletalMuscleMassKg), rating: r.skeletalMuscleRating, symbol: "figure.strengthtraining.traditional", tint: QoreColors.steps, progress: r.skeletalMusclePercent / 65.0, note: "Voluntary muscle tissue powering strength and movement."),
-            CompMetricDetail(title: "Bone Mass", value: fmtMass(r.boneMassKg, decimals: 2), subtitle: r.boneMassRating.label, rating: r.boneMassRating, symbol: "figure.stand", tint: .secondary, progress: r.boneMassKg / 5.0, note: "Estimated bone mineral mass anchored to lean body mass."),
-            CompMetricDetail(title: "Protein", value: String(format: "%.1f%%", r.proteinPercent), subtitle: fmtMass(r.proteinMassKg), rating: r.proteinRating, symbol: "leaf.fill", tint: .teal, progress: r.proteinPercent / 25.0, note: "Remaining structural protein within fat-free mass."),
-            CompMetricDetail(title: "BMR", value: "\(r.bmrKcal) kcal", subtitle: "Resting burn", rating: r.bmrRating, symbol: "flame.fill", tint: QoreColors.energy, progress: Double(r.bmrKcal) / 2400.0, note: "Mifflin-St Jeor daily resting energy expenditure.")
+            CompMetricDetail(title: "Body Fat", value: String(format: "%.1f%%", r.bodyFatPercent), subtitle: "\(fmtMass(r.fatMassKg))", rating: r.bodyFatRating, symbol: "drop.fill", tint: QoreColors.energy, progress: r.bodyFatPercent / 40.0, note: "Estimated from your smart scale and body profile."),
+            CompMetricDetail(title: "Muscle", value: fmtMass(r.muscleMassKg), subtitle: String(format: "%.1f%% of weight", r.muscleRatePercent), rating: r.muscleMassRating, symbol: "dumbbell.fill", tint: QoreColors.strength, progress: r.muscleRatePercent / 90.0, note: "Lean tissue supporting strength and movement."),
+            CompMetricDetail(title: "Belly Fat", value: String(format: "%.1f", r.visceralFat), subtitle: r.visceralFat <= 9 ? "Healthy range" : "Prioritize walks & sleep", rating: r.visceralFatRating, symbol: "figure.core.training", tint: QoreColors.heart, progress: r.visceralFat / 20.0, note: "Estimated abdominal fat score. Under 9 is healthy."),
+            CompMetricDetail(title: "Water", value: String(format: "%.1f%%", r.bodyWaterPercent), subtitle: "\(fmtMass(r.waterWeightKg))", rating: r.bodyWaterRating, symbol: "water.waves", tint: QoreColors.distance, progress: r.bodyWaterPercent / 75.0, note: "Estimated hydration level."),
+            CompMetricDetail(title: "Lean Mass", value: String(format: "%.1f%%", r.skeletalMusclePercent), subtitle: fmtMass(r.skeletalMuscleMassKg), rating: r.skeletalMuscleRating, symbol: "figure.strengthtraining.traditional", tint: QoreColors.steps, progress: r.skeletalMusclePercent / 65.0, note: "Muscle powering everyday movement."),
+            CompMetricDetail(title: "Bone", value: fmtMass(r.boneMassKg, decimals: 2), subtitle: r.boneMassRating.label, rating: r.boneMassRating, symbol: "figure.stand", tint: .secondary, progress: r.boneMassKg / 5.0, note: "Estimated bone mineral mass."),
+            CompMetricDetail(title: "Protein", value: String(format: "%.1f%%", r.proteinPercent), subtitle: fmtMass(r.proteinMassKg), rating: r.proteinRating, symbol: "leaf.fill", tint: .teal, progress: r.proteinPercent / 25.0, note: "Estimated structural protein."),
+            CompMetricDetail(title: "Resting Burn", value: "\(r.bmrKcal) kcal", subtitle: "Per day", rating: r.bmrRating, symbol: "flame.fill", tint: QoreColors.energy, progress: Double(r.bmrKcal) / 2400.0, note: "Calories your body burns at rest each day.")
         ]
 
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -341,6 +341,12 @@ struct BodyCompositionView: View {
         case .high: return .red
         }
     }
+
+    private func rssiLabel(_ rssi: Int) -> String {
+        if rssi >= -62 { return "Strong signal" }
+        if rssi >= -78 { return "Good signal" }
+        return "Weak signal"
+    }
 }
 
 private struct CompMetricDetail: Identifiable {
@@ -359,7 +365,6 @@ private struct ManualWeighInSheet: View {
     @Environment(QoreStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var weightText = ""
-    @State private var impedanceText = ""
     @State private var heightText = "175"
     @State private var ageText = "26"
     @State private var isMale = true
@@ -369,7 +374,6 @@ private struct ManualWeighInSheet: View {
             Form {
                 Section("Weigh-In") {
                     TextField("Weight (kg)", text: $weightText).keyboardType(.decimalPad)
-                    TextField("Impedance Ω (optional)", text: $impedanceText).keyboardType(.numberPad)
                 }
                 Section("Profile") {
                     TextField("Height (cm)", text: $heightText).keyboardType(.numberPad)
@@ -393,8 +397,7 @@ private struct ManualWeighInSheet: View {
                             if let h = Int(heightText), (100...240).contains(h) { store.state.calcHeightCm = h }
                             if let a = Int(ageText), (10...100).contains(a) { store.state.calcAge = a }
                             store.state.calcIsMale = isMale
-                            let imp = Int(impedanceText).flatMap { (100...1500).contains($0) ? $0 : nil }
-                            let note = imp.map { "Manual · \($0) Ω" } ?? "Logged via Body Composition"
+                            let note = "Logged via Body Composition"
                             store.state.bodyMeasures.insert(
                                 BodyMeasureEntry(id: "bm-\(DateUtils.nowEpochMs())", dateEpochMs: DateUtils.nowEpochMs(), key: .weight, value: w, note: note),
                                 at: 0

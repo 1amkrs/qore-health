@@ -14,9 +14,9 @@ struct HeartHealthView: View {
     }
 
     enum VitalMetric: String, CaseIterable, Identifiable {
-        case heartRate = "HR"
-        case spo2 = "SpO₂"
-        case hrv = "HRV"
+        case heartRate = "Heart"
+        case spo2 = "Oxygen"
+        case hrv = "Variability"
         case stress = "Stress"
         var id: String { rawValue }
     }
@@ -40,13 +40,14 @@ struct HeartHealthView: View {
 
                 chartCard
 
-                // Summary grid
+                // Open summary row
                 let stats = HealthMath.vitalsRangeStats(vitalsWindow.compactMap(\.summary))
-                HStack(spacing: 10) {
-                    statTile("Resting HR", value: store.todayVitals?.restingHeartRateBpm.map { "\($0) bpm" } ?? "—", tint: QoreColors.heart)
-                    statTile("Min / Max", value: (stats.min != nil && stats.max != nil) ? "\(stats.min!)/\(stats.max!)" : "—", tint: QoreColors.heart)
-                    statTile("HRV", value: store.todayVitals?.hrvMs.map { "\($0) ms" } ?? "—", tint: QoreColors.hrv)
+                HStack {
+                    statTile("Resting", value: store.todayVitals?.restingHeartRateBpm.map { "\($0) bpm" } ?? "—", tint: QoreColors.heart)
+                    statTile("Range", value: (stats.min != nil && stats.max != nil) ? "\(stats.min!)–\(stats.max!)" : "—", tint: QoreColors.heart)
+                    statTile("Variability", value: store.todayVitals?.hrvMs.map { "\($0) ms" } ?? "—", tint: QoreColors.hrv)
                 }
+                .padding(.vertical, 6)
 
                 // Live Spot Check (only active when Pebble Qore band connected)
                 VStack(alignment: .leading, spacing: 12) {
@@ -66,8 +67,8 @@ struct HeartHealthView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Text(ble.connectionState == .connected
-                             ? "Hold still for ~25 seconds while your band locks onto a reading."
-                             : "Connect your Pebble Qore band to run on-demand HR and SpO₂ checks.")
+                             ? "Hold still for about 25 seconds."
+                             : "Connect your band to take a live reading.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -80,7 +81,7 @@ struct HeartHealthView: View {
                                 ble.startLiveCheck(.heartRate)
                             }
                         } label: {
-                            Label(ble.liveSensorStatus.activeType == .heartRate ? "Stop HR" : "Check HR", systemImage: "heart.fill")
+                            Label(ble.liveSensorStatus.activeType == .heartRate ? "Stop" : "Heart Rate", systemImage: "heart.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -94,7 +95,7 @@ struct HeartHealthView: View {
                                 ble.startLiveCheck(.spo2)
                             }
                         } label: {
-                            Label(ble.liveSensorStatus.activeType == .spo2 ? "Stop SpO₂" : "Check SpO₂", systemImage: "drop.fill")
+                            Label(ble.liveSensorStatus.activeType == .spo2 ? "Stop" : "Oxygen", systemImage: "drop.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
@@ -197,8 +198,8 @@ struct HeartHealthView: View {
         switch metric {
         case .heartRate: return "Heart Rate (bpm)"
         case .spo2: return "Blood Oxygen (%)"
-        case .hrv: return "Heart Rate Variability (ms)"
-        case .stress: return "Stress Score"
+        case .hrv: return "Variability (ms)"
+        case .stress: return "Stress"
         }
     }
 
@@ -212,11 +213,10 @@ struct HeartHealthView: View {
     }
 
     private func statTile(_ title: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(tint)
+        VStack(spacing: 2) {
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(.primary)
+            Text(title).font(.caption).foregroundStyle(tint)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .qoreCard(padding: 12, cornerRadius: 16)
+        .frame(maxWidth: .infinity)
     }
 }

@@ -21,7 +21,7 @@ struct SettingsView: View {
                         HStack {
                             Label("Wearable Device", systemImage: "applewatch")
                             Spacer()
-                            Text(ble.connectionState == .connected ? (ble.batteryReading.map { "\($0.percent)%" } ?? "Connected") : "Offline")
+                            Text(ble.connectionState == .connected ? (ble.batteryReading.map { "\($0.percent)%" } ?? "Connected") : "Not Connected")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -72,7 +72,7 @@ struct SettingsView: View {
                     }
                     .onChange(of: store.state.effortScale) { _, _ in store.save() }
 
-                    Stepper("Deload: -\(store.state.deloadPercent)%", value: $bindableStore.state.deloadPercent, in: 5...50, step: 5)
+                    Stepper("Recovery Week: -\(store.state.deloadPercent)%", value: $bindableStore.state.deloadPercent, in: 5...50, step: 5)
                         .onChange(of: store.state.deloadPercent) { _, _ in store.save() }
 
                     Toggle("Voice Rest Coach", isOn: $bindableStore.state.voiceCoachEnabled)
@@ -113,11 +113,11 @@ struct SettingsView: View {
 
                 // Privacy & Data Ownership
                 Section("Privacy & Data") {
-                    ShareLink(item: store.exportJSONString(), subject: Text("Qore Health JSON Export")) {
-                        Label("Export Data (JSON)", systemImage: "square.and.arrow.up")
+                    ShareLink(item: store.exportJSONString(), subject: Text("Qore Health Backup")) {
+                        Label("Export Backup", systemImage: "square.and.arrow.up")
                     }
-                    ShareLink(item: store.exportCSVString(), subject: Text("Qore Health CSV Export")) {
-                        Label("Export Data (CSV)", systemImage: "tablecells")
+                    ShareLink(item: store.exportCSVString(), subject: Text("Qore Health Spreadsheet")) {
+                        Label("Export Spreadsheet", systemImage: "tablecells")
                     }
                     Button(role: .destructive) {
                         showDeleteConfirm = true
@@ -243,11 +243,11 @@ private struct CreditsSheet: View {
         NavigationStack {
             List {
                 Section("Exercise Library") {
-                    Text("932 offline exercises normalized from yuhonas/free-exercise-db (Public Domain / Unlicense).")
+                    Text("Exercise names and instructions from open public-domain fitness datasets.")
                         .font(.footnote)
                 }
-                Section("Exercise Vector Art") {
-                    Text("554 offline monochrome vector animations & illustrations (473 CC BY-SA 4.0 animations from Workout Guide / Everkinetic / Open Exercise Art + 81 custom Qore Health EvenOdd illustrations).")
+                Section("Artwork") {
+                    Text("Vector exercise illustrations from open fitness artwork libraries and custom Qore Health graphics.")
                         .font(.footnote)
                 }
                 Section("Original Project") {
