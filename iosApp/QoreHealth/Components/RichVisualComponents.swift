@@ -1,8 +1,7 @@
 import SwiftUI
 
-// MARK: - Ambient Screen Canvas
+// MARK: - Flat Canvas Background
 
-/// Flat solid canvas background (zero gradients).
 struct QoreCanvasBackground: View {
     var tint: Color = QoreColors.lime
 
@@ -12,7 +11,7 @@ struct QoreCanvasBackground: View {
     }
 }
 
-// MARK: - Sculpted Icon Badge
+// MARK: - Icon Badge
 
 struct QoreIconBadge: View {
     let systemImage: String
@@ -24,8 +23,7 @@ struct QoreIconBadge: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
-            shape.fill(tint.opacity(0.15))
-            shape.strokeBorder(tint.opacity(0.24), lineWidth: 0.6)
+            shape.fill(tint.opacity(0.16))
             Image(systemName: systemImage)
                 .font(.system(size: iconSize, weight: .semibold))
                 .foregroundStyle(tint)
@@ -34,7 +32,78 @@ struct QoreIconBadge: View {
     }
 }
 
-// MARK: - Radial Segmented Score Arc Gauge (Whoop / Oura / Watch Ultra style)
+// MARK: - Signature Apple Fitness Weekly Mini Rings Row
+
+struct MiniDayRingsRow: View {
+    struct DayRing: Identifiable {
+        let id: String
+        let label: String
+        let stepsProgress: Double
+        let energyProgress: Double
+        let sleepProgress: Double
+        let isToday: Bool
+    }
+
+    let days: [DayRing]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(days) { day in
+                VStack(spacing: 6) {
+                    Text(day.label)
+                        .font(.caption2.weight(day.isToday ? .bold : .medium))
+                        .foregroundStyle(day.isToday ? .primary : .secondary)
+                    TripleActivityRingsView(
+                        stepsProgress: day.stepsProgress,
+                        energyProgress: day.energyProgress,
+                        sleepProgress: day.sleepProgress,
+                        lineWidth: 3.4,
+                        gap: 4.5
+                    )
+                    .frame(width: 34, height: 34)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+// MARK: - Apple Fitness Trend Arrow Badge
+
+struct TrendArrowTile: View {
+    let title: String
+    let value: String
+    let isUp: Bool?
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(tint.opacity(0.16))
+                    .frame(width: 38, height: 38)
+                Image(systemName: isUp == nil ? "arrow.right" : (isUp == true ? "arrow.up" : "arrow.down"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(tint)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(value)
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+        }
+        .qoreCard(padding: 12, cornerRadius: 16)
+    }
+}
+
+// MARK: - Radial Segmented Score Arc Gauge
 
 struct ScoreArcGauge: View {
     let score: Int
@@ -51,7 +120,6 @@ struct ScoreArcGauge: View {
 
     var body: some View {
         ZStack {
-            // Subtle radial dial ticks
             Canvas { context, canvasSize in
                 let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
                 let outerR = min(canvasSize.width, canvasSize.height) / 2 - 1
@@ -76,13 +144,9 @@ struct ScoreArcGauge: View {
             }
             .frame(width: size, height: size)
 
-            // Inner soft sweep arc
             Circle()
                 .trim(from: 0, to: 0.75 * progress)
-                .stroke(
-                    tint,
-                    style: StrokeStyle(lineWidth: max(3.2, lineWidth * 0.50), lineCap: .round)
-                )
+                .stroke(tint, style: StrokeStyle(lineWidth: max(3.2, lineWidth * 0.50), lineCap: .round))
                 .rotationEffect(.degrees(135))
                 .padding(max(9, lineWidth + 4.5))
                 .animation(.spring(response: 0.75, dampingFraction: 0.8), value: progress)
@@ -154,14 +218,34 @@ struct MiniSparkline: View {
 
             if showEndDot {
                 let end = pt(values.count - 1)
-                context.fill(Path(ellipseIn: CGRect(x: end.x - 4.5, y: end.y - 4.5, width: 9, height: 9)), with: .color(tint.opacity(0.28)))
-                context.fill(Path(ellipseIn: CGRect(x: end.x - 2.6, y: end.y - 2.6, width: 5.2, height: 5.2)), with: .color(tint))
+                context.fill(Path(ellipseIn: CGRect(x: end.x - 3, y: end.y - 3, width: 6, height: 6)), with: .color(tint))
             }
         }
     }
 }
 
-// MARK: - Sleep Hypnogram Stage Ribbon
+// MARK: - Compact Mini Bar Histogram (Apple Fitness Step/Distance Tile Chart)
+
+struct MiniBarHistogram: View {
+    let values: [Double]
+    var tint: Color = QoreColors.steps
+
+    var body: some View {
+        let hi = max(1.0, values.max() ?? 1.0)
+        HStack(alignment: .bottom, spacing: 3) {
+            ForEach(Array(values.enumerated()), id: \.offset) { _, v in
+                let frac = min(1.0, max(0.08, v / hi))
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(v <= 0 ? Color.secondary.opacity(0.18) : tint)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: max(3, 30 * frac))
+            }
+        }
+        .frame(height: 30, alignment: .bottom)
+    }
+}
+
+// MARK: - Sleep Stage Ribbon
 
 struct SleepStageStrip: View {
     let session: SleepSession
@@ -300,7 +384,7 @@ struct RouteThumbnailView: View {
             let lons = points.map(\.longitude)
             guard let minLat = lats.min(), let maxLat = lats.max(),
                   let minLon = lons.min(), let maxLon = lons.max() else { return }
-            let pad: CGFloat = 8
+            let pad: CGFloat = 7
             let spanLat = max(0.0001, maxLat - minLat)
             let spanLon = max(0.0001, maxLon - minLon)
             let scale = min((size.width - pad * 2) / spanLon, (size.height - pad * 2) / spanLat)
@@ -313,12 +397,11 @@ struct RouteThumbnailView: View {
             }
             context.stroke(path, with: .color(strokeColor), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
         }
-        .background(strokeColor.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(strokeColor.opacity(0.22), lineWidth: 0.6))
+        .background(strokeColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
-// MARK: - Ring Legend Dot
+// MARK: - Ring Legend Item
 
 struct RingLegendItem: View {
     let color: Color
@@ -330,9 +413,11 @@ struct RingLegendItem: View {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if !label.isEmpty {
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text(value)
                 .font(.caption.weight(.bold).monospacedDigit())
                 .foregroundStyle(.primary)

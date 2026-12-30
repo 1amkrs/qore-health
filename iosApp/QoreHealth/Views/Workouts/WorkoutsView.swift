@@ -202,6 +202,32 @@ struct WorkoutsView: View {
         }
         .qoreHeroCard(tint: QoreColors.lime, padding: 20, cornerRadius: 24)
 
+        // Horizontal Apple Fitness-style Quick Start sport chips
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach([WorkoutCategory.run, .walk, .cycle, .hiit, .yoga, .swim]) { cat in
+                    Button {
+                        store.showWorkoutSetupSheet = true
+                        Haptics.selection()
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: cat.sfSymbol)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(QoreColors.strength)
+                            Text(cat.displayName)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(QoreColors.cardBackground))
+                        .overlay(Capsule().strokeBorder(QoreColors.cardStroke, lineWidth: 0.5))
+                    }
+                    .buttonStyle(QorePressButtonStyle())
+                }
+            }
+        }
+
         // 2-Column Quick Actions (Cardio & Goal)
         HStack(spacing: 12) {
             Button {

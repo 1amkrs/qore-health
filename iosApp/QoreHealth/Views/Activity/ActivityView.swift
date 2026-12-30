@@ -13,6 +13,16 @@ struct ActivityView: View {
         HealthMath.activityCalendarWindow(activities: store.state.activities, endDateIso: store.todayIso, days: range.days)
     }
 
+    private var last7: [(dateIso: String, record: ActivityRecord?)] {
+        HealthMath.activityCalendarWindow(activities: store.state.activities, endDateIso: store.todayIso, days: 7)
+    }
+
+    private var sleepWeekMap: [String: SleepSession] {
+        var map: [String: SleepSession] = [:]
+        for s in store.state.sleepSessions { map[s.dateIso] = s }
+        return map
+    }
+
     private var totalSteps: Int {
         range == .day ? (store.todayActivity?.steps ?? 0) : windowRecords.reduce(0) { $0 + ($1.record?.steps ?? 0) }
     }
@@ -32,29 +42,64 @@ struct ActivityView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 16) {
+                LazyVStack(spacing: 14) {
                     Picker("Range", selection: $range) {
-                        ForEach(TimeRange.allCases) { r in
-                            Text(r.rawValue).tag(r)
-                        }
+                        ForEach(TimeRange.allCases) { r in Text(r.rawValue).tag(r) }
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: range) { _, _ in selectedBarLabel = nil }
 
-                    // 1. Hero Ring & Daily Breakdown Showcase
-                    activitySummaryHero
+                    // 1. Apple Fitness 7-Day Mini Rings Header
+                    let stepGoal = max(1, store.state.goals.dailySteps)
+                    let kcalGoal = max(1, store.state.goals.dailyCaloriesKcal)
+                    let sleepGoal = max(1, store.state.goals.dailySleepMinutes)
+                    MiniDayRingsRow(
+                        days: last7.map { item in
+                            MiniDayRingsRow.DayRing(
+                                id: item.dateIso,
+                                label: String(DateUtils.weekdayShort(iso: item.dateIso).prefix(1)),
+                                stepsProgress: Double(item.record?.steps ?? 0) / Double(stepGoal),
+                                energyProgress: Double(item.record?.caloriesKcal ?? 0) / Double(kcalGoal),
+                                sleepProgress: Double(sleepWeekMap[item.dateIso]?.totalDurationMinutes ?? 0) / Double(sleepGoal),
+                                isToday: item.dateIso == store.todayIso
+                            )
+                        }
+                    )
+                    .qoreCard(padding: 14, cornerRadius: 18)
 
-                    // 2. Interactive Chart Card
-                    VStack(alignment: .leading, spacing: 12) {
+                    // 2. Centered Signature Big Activity Ring
+                    let days = Double(range == .day ? 1 : range.days)
+                    VStack(spacing: 18) {
+                        TripleActivityRingsView(
+                            stepsProgress: Double(totalSteps) / max(1, Double(stepGoal) * days),
+                            energyProgress: Double(totalCalories) / max(1, Double(kcalGoal) * days),
+                            sleepProgress: Double(totalActiveMin) / max(1, Double(max(1, store.state.goals.dailyActiveMinutes)) * days),
+                            lineWidth: 20,
+                            gap: 24
+                        )
+                        .frame(width: 184, height: 184)
+
+                        HStack(spacing: 0) {
+                            metricColumn("Steps", value: DateUtils.formatSteps(totalSteps), color: QoreColors.steps)
+                            Divider().frame(height: 28)
+                            metricColumn("Energy", value: "\(DateUtils.formatSteps(totalCalories)) kcal", color: QoreColors.energy)
+                            Divider().frame(height: 28)
+                            metricColumn("Distance", value: DateUtils.formatDistanceKm(totalDistance), color: QoreColors.distance)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .qoreCard(padding: 20, cornerRadius: 20)
+
+                    // 3. Steps Histogram Card (Apple Fitness colored header + clean chart)
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Steps")
+                                    .font(.subheadline.weight(.semibold))
                                 Text(DateUtils.formatSteps(selectedStepValue ?? totalSteps))
-                                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                                    .font(.system(size: 30, weight: .bold, design: .rounded))
                                     .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                Text(selectedBarLabel ?? (range == .day ? "Today" : "\(range.days) days"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(QoreColors.steps)
                             }
                             Spacer()
                             if let lbl = selectedBarLabel {
@@ -70,74 +115,43 @@ struct ActivityView: View {
                                 }
                                 .buttonStyle(.plain)
                             } else if store.personalBestSteps > 0 {
-                                MetricPillBadge(
-                                    text: "PB \(DateUtils.formatSteps(store.personalBestSteps))",
-                                    systemImage: "trophy.fill",
-                                    color: QoreColors.energy
-                                )
+                                MetricPillBadge(text: "PB \(DateUtils.formatSteps(store.personalBestSteps))", systemImage: "trophy.fill", color: QoreColors.energy)
                             }
                         }
-
                         chartView
-                            .frame(height: 190)
+                            .frame(height: 175)
                     }
-                    .qoreCard(padding: 18, cornerRadius: 22)
+                    .qoreCard(padding: 16, cornerRadius: 18)
 
-                    // 3. 7-Day Goal Streak Strip
-                    let last7 = HealthMath.activityCalendarWindow(activities: store.state.activities, endDateIso: store.todayIso, days: 7)
-                    let goal = max(1, store.state.goals.dailySteps)
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Label("Streak", systemImage: "flame.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            let hitCount = last7.filter { ($0.record?.steps ?? 0) >= goal }.count
-                            Text("\(hitCount)/7")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(QoreColors.steps)
-                        }
-                        WeeklyStreakStrip(
-                            days: last7.map { (String(DateUtils.weekdayShort(iso: $0.dateIso).prefix(1)), ($0.record?.steps ?? 0) >= goal, $0.dateIso == store.todayIso) },
-                            activeTint: QoreColors.steps,
-                            activeInk: .white
-                        )
-                    }
-                    .qoreCard(padding: 16, cornerRadius: 20)
-
-                    // 4. Workout History with Route Thumbnails
+                    // 4. Workouts / Sessions Card
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Workouts")
-                                .font(.title3.bold())
-                            Spacer()
-                            if !store.state.workouts.isEmpty {
-                                Text("\(store.state.workouts.count)")
-                                    .font(.caption.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.horizontal, 4)
+                        Text("Sessions")
+                            .font(.title3.bold())
+                            .padding(.horizontal, 2)
 
                         if store.state.workouts.isEmpty {
                             EmptyStateCard(
                                 systemImage: "figure.run",
-                                title: "No Workouts Yet",
-                                message: "Start a live Cardio & GPS workout or log a past session.",
-                                actionTitle: "Start Workout"
+                                title: "No Sessions",
+                                message: "Start a live workout or log one.",
+                                actionTitle: "Start"
                             ) {
                                 store.showWorkoutSetupSheet = true
                             }
                         } else {
-                            ForEach(store.state.workouts) { session in
-                                let detail = store.state.workoutDetails[session.id]
-                                Button {
-                                    selectedWorkoutDetail = (session, detail)
-                                } label: {
-                                    workoutCard(session, detail: detail)
+                            VStack(spacing: 0) {
+                                ForEach(Array(store.state.workouts.enumerated()), id: \.element.id) { idx, session in
+                                    if idx > 0 { Divider().padding(.leading, 68) }
+                                    let detail = store.state.workoutDetails[session.id]
+                                    Button {
+                                        selectedWorkoutDetail = (session, detail)
+                                    } label: {
+                                        sessionRow(session, detail: detail)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(QorePressButtonStyle())
                             }
+                            .qoreCard(padding: 0, cornerRadius: 18)
                         }
                     }
                 }
@@ -145,28 +159,21 @@ struct ActivityView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 108)
             }
-            .background(QoreCanvasBackground(tint: QoreColors.steps))
+            .background(QoreColors.groupedBackground)
             .navigationTitle("Activity")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button("Start Live Workout", systemImage: "figure.run") {
-                            store.showWorkoutSetupSheet = true
-                        }
-                        Button("Quick Add Steps", systemImage: "plus.forwardslash.minus") {
-                            showQuickStepSheet = true
-                        }
-                        Button("Log Past Workout", systemImage: "square.and.pencil") {
-                            showManualWorkoutSheet = true
-                        }
+                        Button("Start Live Workout", systemImage: "figure.run") { store.showWorkoutSetupSheet = true }
+                        Button("Quick Add Steps", systemImage: "plus.forwardslash.minus") { showQuickStepSheet = true }
+                        Button("Log Past Workout", systemImage: "square.and.pencil") { showManualWorkoutSheet = true }
                     } label: {
                         Image(systemName: "plus")
                     }
                 }
             }
             .sheet(isPresented: $showQuickStepSheet) {
-                QuickStepLogSheet()
-                    .presentationDetents([.medium])
+                QuickStepLogSheet().presentationDetents([.medium])
             }
             .sheet(isPresented: $showManualWorkoutSheet) {
                 ManualWorkoutLogSheet()
@@ -180,51 +187,18 @@ struct ActivityView: View {
         }
     }
 
-    private var activitySummaryHero: some View {
-        let days = Double(range == .day ? 1 : range.days)
-        let stepsFrac = Double(totalSteps) / max(1, Double(store.state.goals.dailySteps) * days)
-        let energyFrac = Double(totalCalories) / max(1, Double(store.state.goals.dailyCaloriesKcal) * days)
-        let activeFrac = Double(totalActiveMin) / max(1, Double(max(1, store.state.goals.dailyActiveMinutes)) * days)
-
-        return HStack(spacing: 18) {
-            TripleActivityRingsView(
-                stepsProgress: stepsFrac,
-                energyProgress: energyFrac,
-                sleepProgress: activeFrac,
-                lineWidth: 10.5,
-                gap: 13
-            )
-            .frame(width: 104, height: 104)
-
-            VStack(spacing: 10) {
-                breakdownBar(label: "Distance", value: DateUtils.formatDistanceKm(totalDistance), frac: min(1.0, totalDistance / (6000.0 * days)), color: QoreColors.distance)
-                breakdownBar(label: "Energy", value: "\(DateUtils.formatSteps(totalCalories)) kcal", frac: min(1.0, energyFrac), color: QoreColors.energy)
-                breakdownBar(label: "Active", value: "\(totalActiveMin) min", frac: min(1.0, activeFrac), color: QoreColors.steps)
-            }
+    private func metricColumn(_ label: String, value: String, color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.headline.weight(.bold).monospacedDigit())
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-        .qoreHeroCard(tint: QoreColors.steps, padding: 18, cornerRadius: 24)
-    }
-
-    private func breakdownBar(label: String, value: String, frac: Double, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(value)
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.primary)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(color.opacity(0.16))
-                    Capsule().fill(color)
-                        .frame(width: max(6, geo.size.width * min(1, max(0, frac))))
-                }
-            }
-            .frame(height: 6)
-        }
+        .frame(maxWidth: .infinity)
     }
 
     private var selectedStepValue: Int? {
@@ -233,8 +207,7 @@ struct ActivityView: View {
             return HealthMath.twoHourStepBuckets(store.todayActivity?.hourlyBreakdown ?? [])
                 .first { "\($0.startHour)h" == label }?.steps
         }
-        return windowRecords
-            .first { DateUtils.shortMonthDay(iso: $0.dateIso) == label }?.record?.steps
+        return windowRecords.first { DateUtils.shortMonthDay(iso: $0.dateIso) == label }?.record?.steps
     }
 
     @ViewBuilder
@@ -244,16 +217,9 @@ struct ActivityView: View {
             Chart(buckets, id: \.startHour) { b in
                 let lbl = "\(b.startHour)h"
                 let isSelected = selectedBarLabel == lbl
-                BarMark(
-                    x: .value("Hour", lbl),
-                    y: .value("Steps", b.steps)
-                )
-                .cornerRadius(6)
-                .foregroundStyle(
-                    selectedBarLabel == nil || isSelected
-                        ? QoreColors.steps
-                        : QoreColors.steps.opacity(0.24)
-                )
+                BarMark(x: .value("Hour", lbl), y: .value("Steps", b.steps))
+                    .cornerRadius(4)
+                    .foregroundStyle(selectedBarLabel == nil || isSelected ? QoreColors.steps : QoreColors.steps.opacity(0.24))
             }
             .chartXSelection(value: $selectedBarLabel)
             .chartYAxis { AxisMarks(position: .leading) }
@@ -261,79 +227,69 @@ struct ActivityView: View {
             let goal = max(1, store.state.goals.dailySteps)
             Chart {
                 RuleMark(y: .value("Goal", goal))
-                    .foregroundStyle(QoreColors.steps.opacity(0.45))
+                    .foregroundStyle(QoreColors.steps.opacity(0.4))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-
                 ForEach(windowRecords, id: \.dateIso) { item in
                     let lbl = DateUtils.shortMonthDay(iso: item.dateIso)
                     let isSelected = selectedBarLabel == lbl
-                    BarMark(
-                        x: .value("Day", lbl),
-                        y: .value("Steps", item.record?.steps ?? 0)
-                    )
-                    .cornerRadius(5)
-                    .foregroundStyle(
-                        (selectedBarLabel != nil && !isSelected)
-                            ? QoreColors.steps.opacity(0.24)
-                            : (item.dateIso == store.todayIso ? QoreColors.lime : QoreColors.steps)
-                    )
+                    BarMark(x: .value("Day", lbl), y: .value("Steps", item.record?.steps ?? 0))
+                        .cornerRadius(4)
+                        .foregroundStyle(
+                            (selectedBarLabel != nil && !isSelected)
+                                ? QoreColors.steps.opacity(0.24)
+                                : (item.dateIso == store.todayIso ? QoreColors.lime : QoreColors.steps)
+                        )
                 }
             }
             .chartXSelection(value: $selectedBarLabel)
             .chartXAxis {
-                if range == .month {
-                    AxisMarks(values: .stride(by: 5))
-                } else {
-                    AxisMarks()
-                }
+                if range == .month { AxisMarks(values: .stride(by: 5)) }
+                else { AxisMarks() }
             }
             .chartYAxis { AxisMarks(position: .leading) }
         }
     }
 
-    private func workoutCard(_ session: WorkoutSession, detail: WorkoutDetail?) -> some View {
+    private func sessionRow(_ session: WorkoutSession, detail: WorkoutDetail?) -> some View {
         let cat = WorkoutCategory(rawValue: session.category) ?? .other
         let pts = detail?.routePoints ?? []
         let tint: Color = cat.isOutdoor ? QoreColors.distance : QoreColors.strength
 
-        return HStack(spacing: 13) {
+        return HStack(spacing: 12) {
             if pts.count >= 2 {
                 RouteThumbnailView(points: pts, strokeColor: tint)
-                    .frame(width: 58, height: 58)
+                    .frame(width: 44, height: 44)
             } else {
-                QoreIconBadge(systemImage: cat.sfSymbol, tint: tint, size: 52, iconSize: 21, cornerRadius: 14)
+                QoreIconBadge(systemImage: cat.sfSymbol, tint: tint, size: 44, iconSize: 18, cornerRadius: 22)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(session.title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Spacer()
-                    Text(DateUtils.shortMonthDay(epochMs: session.startEpochMs))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                HStack(spacing: 8) {
-                    MetricPillBadge(text: "\(session.durationMinutes) min", color: tint)
-                    if let d = session.distanceMeters, d > 0 {
-                        Text(DateUtils.formatDistanceKm(d))
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let pace = detail?.avgPaceSecPerKm, pace > 0 {
-                        Text("\(HealthMath.formatPace(pace))/km")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                    }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(session.distanceMeters.map { DateUtils.formatDistanceKm($0) } ?? "\(session.durationMinutes) min")
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(tint)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(DateUtils.shortMonthDay(epochMs: session.startEpochMs))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let pace = detail?.avgPaceSecPerKm, pace > 0 {
+                    Text("\(HealthMath.formatPace(pace))/km")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.tertiary)
                 }
             }
             Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
+                .font(.caption2.weight(.bold))
                 .foregroundStyle(.tertiary)
         }
-        .qoreCard(padding: 13, cornerRadius: 18)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 }
 
@@ -352,25 +308,17 @@ struct QuickStepLogSheet: View {
         NavigationStack {
             Form {
                 Section("Add Steps") {
-                    TextField("Steps", text: $stepsText)
-                        .keyboardType(.numberPad)
+                    TextField("Steps", text: $stepsText).keyboardType(.numberPad)
                     HStack {
                         ForEach([1_000, 2_500, 5_000], id: \.self) { preset in
-                            Button("+\(DateUtils.formatSteps(preset))") {
-                                stepsText = "\(preset)"
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            Button("+\(DateUtils.formatSteps(preset))") { stepsText = "\(preset)" }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                         }
                     }
                 }
-                Section {
-                    Text("Manual steps are stored separately and combined cleanly with wearable or Apple Health totals.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
             }
-            .navigationTitle("Quick Add Steps")
+            .navigationTitle("Add Steps")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -409,13 +357,11 @@ struct ManualWorkoutLogSheet: View {
                     TextField(category.displayName, text: $title)
                     Stepper("Duration: \(durationMin) min", value: $durationMin, in: 1...360, step: 5)
                 }
-                Section("Optional Metrics") {
+                Section("Optional") {
                     if category.supportsDistance {
-                        TextField("Distance (km)", text: $distanceKmText)
-                            .keyboardType(.decimalPad)
+                        TextField("Distance (km)", text: $distanceKmText).keyboardType(.decimalPad)
                     }
-                    TextField("Calories (kcal)", text: $caloriesText)
-                        .keyboardType(.numberPad)
+                    TextField("Calories (kcal)", text: $caloriesText).keyboardType(.numberPad)
                 }
             }
             .navigationTitle("Log Workout")
@@ -424,8 +370,7 @@ struct ManualWorkoutLogSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let normalizedDist = distanceKmText.replacingOccurrences(of: ",", with: ".")
-                        let distM = Double(normalizedDist).flatMap { $0 > 0 ? $0 * 1000 : nil }
+                        let distM = Double(distanceKmText.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 ? $0 * 1000 : nil }
                         let kcal = Int(caloriesText).flatMap { $0 > 0 ? $0 : nil }
                         let session = WorkoutSession(
                             id: "manual-\(DateUtils.nowEpochMs())",

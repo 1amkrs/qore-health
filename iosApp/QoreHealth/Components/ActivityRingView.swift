@@ -16,20 +16,6 @@ struct ProgressRingView: View {
                 .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.spring(response: 0.7, dampingFraction: 0.78), value: clamped)
-
-            // Crisp specular leading dot cap once meaningful progress exists
-            if clamped > 0.04 {
-                GeometryReader { geo in
-                    let r = (min(geo.size.width, geo.size.height)) / 2
-                    let angle = (clamped * 2 * .pi) - (.pi / 2)
-                    let cx = geo.size.width / 2 + CGFloat(cos(angle)) * r
-                    let cy = geo.size.height / 2 + CGFloat(sin(angle)) * r
-                    Circle()
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: lineWidth * 0.36, height: lineWidth * 0.36)
-                        .position(x: cx, y: cy)
-                }
-            }
         }
     }
 }
