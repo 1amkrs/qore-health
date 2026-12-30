@@ -72,7 +72,7 @@ struct SettingsView: View {
                     }
                     .onChange(of: store.state.effortScale) { _, _ in store.save() }
 
-                    Stepper("Lighter Week: -\(store.state.deloadPercent)%", value: $bindableStore.state.deloadPercent, in: 5...50, step: 5)
+                    Stepper("Deload: -\(store.state.deloadPercent)%", value: $bindableStore.state.deloadPercent, in: 5...50, step: 5)
                         .onChange(of: store.state.deloadPercent) { _, _ in store.save() }
 
                     Toggle("Voice Rest Coach", isOn: $bindableStore.state.voiceCoachEnabled)
@@ -126,6 +126,7 @@ struct SettingsView: View {
                     }
                 }
 
+                #if DEBUG
                 Section {
                     Toggle("Demo Preview Mode", isOn: Binding(
                         get: { store.isDemoModeEnabled },
@@ -135,10 +136,11 @@ struct SettingsView: View {
                         }
                     ))
                 } header: {
-                    Text("Preview")
+                    Text("Developer Preview")
                 } footer: {
-                    Text("Populates sample activity, vitals, sleep, GPS route, strength PRs, body composition, and medals tagged as Demo. Turn off anytime to remove every demo entry cleanly.")
+                    Text("Debug builds only. Populates sample entries tagged as Demo and removes them cleanly when turned off.")
                 }
+                #endif
 
                 Section("About") {
                     Button("Replay Onboarding") {

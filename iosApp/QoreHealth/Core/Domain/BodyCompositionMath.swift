@@ -438,7 +438,8 @@ enum BodyCompositionMath {
 
     static func recommendWorkout(
         report: BodyCompositionReport, routines: [RoutineDef], exercises: [ExerciseDef],
-        equipmentPlace: EquipmentPlace = .all, todayRoutine: RoutineDef? = nil, goalOverride: BodyTrainingGoal? = nil
+        equipmentPlace: EquipmentPlace = .all, todayRoutine: RoutineDef? = nil, goalOverride: BodyTrainingGoal? = nil,
+        weightUnit: WeightUnit = .kg
     ) -> BodyWorkoutRecommendation {
         let delta = report.weightControlKg
         let goal: BodyTrainingGoal = goalOverride ?? {
@@ -458,7 +459,9 @@ enum BodyCompositionMath {
         let candidates = routines.filter { isRoutineDoable($0, exerciseMap: map, equipmentPlace: equipmentPlace) && routineMatchesGoal($0, goal: goal, exerciseMap: map) }
         let picked = pickBestRoutine(candidates: candidates, goal: goal, exerciseMap: map, todayRoutine: todayRoutine)
         let programIds = recommendPrograms(goal: goal, equipmentPlace: equipmentPlace, exercises: exercises).prefix(3).map(\.id)
-        let targetStr = String(format: "%.1f", report.recommendedTargetWeightKg)
+        let goalUnit: WeightUnit = weightUnit
+        let targetVal = GymMath.kgToDisplay(report.recommendedTargetWeightKg, unit: goalUnit)
+        let targetStr = String(format: "%.1f %@", targetVal, goalUnit.label)
         let headline: String = {
             switch goal {
             case .fatLoss: return "\(cardio.label) + lifts"
@@ -468,7 +471,7 @@ enum BodyCompositionMath {
             }
         }()
         let summary = goal == .maintain
-            ? "\(cardio.weeklyStrength) lifts + \(cardio.weeklyCardio) cardio/wk · hold ~\(targetStr) kg"
+            ? "\(cardio.weeklyStrength) lifts + \(cardio.weeklyCardio) cardio/wk · hold ~\(targetStr)"
             : "\(cardio.weeklyStrength) lifts + \(cardio.weeklyCardio) \(goal == .muscleGain ? "walks" : "cardio")/wk · \(report.dailyProteinGrams)g protein"
 
         return BodyWorkoutRecommendation(

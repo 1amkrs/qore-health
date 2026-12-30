@@ -205,7 +205,8 @@ final class QoreStore {
                 exercises: allExercises,
                 equipmentPlace: state.equipmentPlace,
                 todayRoutine: todayRoutine,
-                goalOverride: state.manualTrainingGoal
+                goalOverride: state.manualTrainingGoal,
+                weightUnit: state.weightUnit
             )
         }
         if let goal = state.manualTrainingGoal {
@@ -235,7 +236,8 @@ final class QoreStore {
         state.bodyMeasures.insert(entry, at: 0)
         state.bodyMeasures.sort { $0.dateEpochMs > $1.dateEpochMs }
         save()
-        showToast(reading.impedanceOhm.map { String(format: "Weigh-in saved: %.2f kg · %d Ω", reading.weightKg, $0) } ?? String(format: "Weigh-in saved: %.2f kg", reading.weightKg))
+        let wDisplay = String(format: "%.2f %@", GymMath.kgToDisplay(reading.weightKg, unit: state.weightUnit), state.weightUnit.label)
+        showToast(reading.impedanceOhm.map { "Weigh-in saved: \(wDisplay) · \($0) Ω" } ?? "Weigh-in saved: \(wDisplay)")
     }
 
     // MARK: - Persistence
@@ -246,6 +248,20 @@ final class QoreStore {
             return
         }
         self.state = decoded
+        #if !DEBUG
+        let hadDemo = state.demoModeEnabled == true
+            || state.activities.contains { $0.source == .demoFixture || $0.id.hasPrefix("demo-") }
+            || state.workouts.contains { $0.source == .demoFixture || $0.id.hasPrefix("demo-") }
+            || state.gymSessions.contains { $0.workoutId.hasPrefix("demo-") }
+            || state.bodyMeasures.contains { $0.id.hasPrefix("demo-") }
+            || state.sleepSessions.contains { $0.source == .demoFixture || $0.id.hasPrefix("demo-") }
+            || state.vitalsSummaries.contains { $0.source == .demoFixture || $0.id.hasPrefix("demo-") }
+        if hadDemo {
+            removeDemoFixtures()
+            state.demoModeEnabled = nil
+            save()
+        }
+        #endif
     }
 
     func save() {
@@ -691,9 +707,14 @@ final class QoreStore {
     }
 
     var isDemoModeEnabled: Bool {
-        state.demoModeEnabled ?? false
+        #if DEBUG
+        return state.demoModeEnabled ?? false
+        #else
+        return false
+        #endif
     }
 
+    #if DEBUG
     func setDemoMode(_ enabled: Bool) {
         removeDemoFixtures()
         state.demoModeEnabled = enabled
@@ -718,6 +739,7 @@ final class QoreStore {
         }
         save()
     }
+    #endif
 
     private func removeDemoFixtures() {
         state.activities.removeAll { $0.source == .demoFixture || $0.id.hasPrefix("demo-") }

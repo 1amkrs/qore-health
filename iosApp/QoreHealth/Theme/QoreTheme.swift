@@ -31,23 +31,12 @@ enum QoreColors {
     static let success = Color.green
     static let caution = Color.orange
 
-    /// Subtle inner hairline border that adds Apple-style separation in Dark & Light modes.
+    /// Native subtle hairline separator for Dark Mode card separation (clear in Light Mode).
     static let cardStroke = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.08)
-            : UIColor.black.withAlphaComponent(0.05)
+            ? UIColor.white.withAlphaComponent(0.07)
+            : UIColor.clear
     })
-
-    /// Time-of-day atmospheric wash used behind the Summary header.
-    static func greetingGlowColor(for date: Date = Date()) -> Color {
-        let hour = Calendar.current.component(.hour, from: date)
-        switch hour {
-        case 5..<11: return Color(red: 1.0, green: 0.64, blue: 0.28)
-        case 11..<17: return Color(red: 0.28, green: 0.68, blue: 1.0)
-        case 17..<21: return Color(red: 0.98, green: 0.45, blue: 0.56)
-        default: return Color(red: 0.42, green: 0.36, blue: 0.98)
-        }
-    }
 }
 
 private extension Color {
@@ -81,46 +70,29 @@ enum Haptics {
 struct QorePressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
-            .opacity(configuration.isPressed ? 0.94 : 1.0)
-            .animation(.spring(response: 0.24, dampingFraction: 0.72), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
     }
 }
 
-/// Continuous rounded card surface aligned with Apple HIG inset grouped styling.
+/// Clean Apple HIG grouped card surface without decorative glows or shadows.
 struct QoreCardModifier: ViewModifier {
     var padding: CGFloat = 16
     var cornerRadius: CGFloat = 18
-    var glow: Color? = nil
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .padding(padding)
-            .background {
-                ZStack {
-                    shape.fill(QoreColors.cardBackground)
-                    if let glow {
-                        shape.fill(
-                            RadialGradient(
-                                colors: [glow.opacity(0.18), glow.opacity(0.03), .clear],
-                                center: .topTrailing,
-                                startRadius: 6,
-                                endRadius: 180
-                            )
-                        )
-                    }
-                }
-            }
-            .overlay(
-                shape.strokeBorder(glow?.opacity(0.16) ?? QoreColors.cardStroke, lineWidth: 0.8)
-            )
+            .background(shape.fill(QoreColors.cardBackground))
+            .overlay(shape.strokeBorder(QoreColors.cardStroke, lineWidth: 0.5))
     }
 }
 
 extension View {
-    func qoreCard(padding: CGFloat = 16, cornerRadius: CGFloat = 18, glow: Color? = nil) -> some View {
-        modifier(QoreCardModifier(padding: padding, cornerRadius: cornerRadius, glow: glow))
+    func qoreCard(padding: CGFloat = 16, cornerRadius: CGFloat = 18) -> some View {
+        modifier(QoreCardModifier(padding: padding, cornerRadius: cornerRadius))
     }
 
     func sectionHeaderStyle() -> some View {

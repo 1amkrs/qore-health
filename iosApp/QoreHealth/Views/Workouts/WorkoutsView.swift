@@ -62,34 +62,31 @@ struct WorkoutsView: View {
             .navigationTitle("Workouts")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 8) {
-                        Menu {
-                            ForEach(EquipmentPlace.allCases) { place in
-                                Button {
-                                    store.state.equipmentPlace = place
-                                    store.state.activePlaceId = nil
-                                    store.save()
-                                } label: {
-                                    if store.state.equipmentPlace == place && store.state.activePlaceId == nil {
-                                        Label(place.label, systemImage: "checkmark")
-                                    } else {
-                                        Text(place.label)
-                                    }
+                    Menu {
+                        ForEach(EquipmentPlace.allCases) { place in
+                            Button {
+                                store.state.equipmentPlace = place
+                                store.state.activePlaceId = nil
+                                store.save()
+                            } label: {
+                                if store.state.equipmentPlace == place && store.state.activePlaceId == nil {
+                                    Label(place.label, systemImage: "checkmark")
+                                } else {
+                                    Text(place.label)
                                 }
                             }
-                        } label: {
-                            Image(systemName: "line.3.horizontal.decrease.circle")
                         }
-
-                        Button(store.state.weightUnit.rawValue) {
-                            store.state.weightUnit = (store.state.weightUnit == .kg) ? .lb : .kg
-                            store.save()
-                            Haptics.selection()
-                        }
-                        .font(.caption.weight(.bold))
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease")
                     }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(store.state.weightUnit.rawValue) {
+                        store.state.weightUnit = (store.state.weightUnit == .kg) ? .lb : .kg
+                        store.save()
+                        Haptics.selection()
+                    }
+                    .font(.subheadline.weight(.semibold))
                 }
             }
             .sheet(item: $selectedExercise) { ex in
@@ -200,24 +197,22 @@ struct WorkoutsView: View {
                     .font(.caption.weight(.semibold))
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(BodyTrainingGoal.allCases) { g in
-                        let selected = (store.state.manualTrainingGoal ?? store.workoutRecommendation()?.goal) == g
-                        Button {
-                            store.state.manualTrainingGoal = g
-                            store.save()
-                            Haptics.selection()
-                        } label: {
-                            Text(g.label)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(selected ? QoreColors.onLime : .primary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(selected ? QoreColors.lime : Color(.tertiarySystemFill)))
-                        }
-                        .buttonStyle(.plain)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(BodyTrainingGoal.allCases) { g in
+                    let selected = (store.state.manualTrainingGoal ?? store.workoutRecommendation()?.goal) == g
+                    Button {
+                        store.state.manualTrainingGoal = g
+                        store.save()
+                        Haptics.selection()
+                    } label: {
+                        Text(g.label)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(selected ? QoreColors.onLime : .primary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(selected ? QoreColors.lime : Color(.tertiarySystemFill)))
                     }
+                    .buttonStyle(.plain)
                 }
             }
             if let rec = store.workoutRecommendation() {

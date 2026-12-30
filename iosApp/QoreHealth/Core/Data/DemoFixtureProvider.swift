@@ -1,7 +1,7 @@
+#if DEBUG
 import Foundation
 
-/// Opt-in demo data generator so users can preview every chart, ring, muscle map,
-/// body composition report, route polyline, and 3D medal without real hardware.
+/// Debug-only demo data generator; never compiled into Release / production builds.
 /// Every record is strictly tagged with `.demoFixture` or a `demo-` ID prefix
 /// so disabling Demo Mode removes 100% of demo data without touching real records.
 enum DemoFixtureProvider {
@@ -267,3 +267,4 @@ enum DemoFixtureProvider {
         }
     }
 }
+#endif

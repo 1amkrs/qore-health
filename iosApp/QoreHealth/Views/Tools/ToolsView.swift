@@ -18,11 +18,6 @@ struct ToolsView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    Text("Training, tracking, and gear in one place.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-
                     sectionBlock("Training") {
                         toolTile(title: "Programs", subtitle: "\(GymProgramsCatalog.templates.count) templates", symbol: "list.bullet.clipboard.fill", tint: QoreColors.strength) {
                             ProgramsListView()
@@ -38,21 +33,55 @@ struct ToolsView: View {
                         }
                     }
 
-                    sectionBlock("Body & Mind") {
-                        toolTile(title: "Body Comp", subtitle: store.latestWeightEntry.map { String(format: "%.1f kg", $0.value) } ?? "Scale & BIA", symbol: "scalemass.fill", tint: QoreColors.strength) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Body & Mind")
+                            .sectionHeaderStyle()
+                            .padding(.horizontal, 4)
+
+                        NavigationLink {
                             BodyCompositionView()
+                        } label: {
+                            let unit = store.state.weightUnit
+                            let weightSub = store.latestWeightEntry.map {
+                                String(format: "Latest: %.1f %@", GymMath.kgToDisplay($0.value, unit: unit), unit.label)
+                            } ?? "Smart scale & BIA analysis"
+                            HStack(spacing: 12) {
+                                Image(systemName: "scalemass.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(QoreColors.strength)
+                                    .frame(width: 42, height: 42)
+                                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(QoreColors.strength.opacity(0.15)))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Body Composition")
+                                        .font(.headline)
+                                        .foregroundStyle(.primary)
+                                    Text(weightSub)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .qoreCard(padding: 14, cornerRadius: 18)
                         }
-                        toolTile(title: "Recovery", subtitle: "Sauna & breath", symbol: "wind", tint: .teal) {
-                            RecoveryView()
-                        }
-                        toolTile(title: "Body", subtitle: store.state.bodyMeasures.isEmpty ? "13 measures" : "\(store.state.bodyMeasures.count) logs", symbol: "figure.arms.open", tint: QoreColors.energy) {
-                            BodyMeasuresView()
-                        }
-                        toolTile(title: "Photos", subtitle: store.state.progressPhotos.isEmpty ? "Timeline" : "\(store.state.progressPhotos.count) photos", symbol: "photo.on.rectangle.angled", tint: QoreColors.heart) {
-                            ProgressPhotosView()
-                        }
-                        toolTile(title: "Journal", subtitle: store.state.journalEntries.isEmpty ? "Notes & tags" : "\(store.state.journalEntries.count) notes", symbol: "book.closed.fill", tint: .pink) {
-                            JournalView()
+                        .buttonStyle(.plain)
+
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                            toolTile(title: "Recovery", subtitle: "Sauna & breath", symbol: "wind", tint: .teal) {
+                                RecoveryView()
+                            }
+                            toolTile(title: "Body", subtitle: store.state.bodyMeasures.isEmpty ? "13 measures" : "\(store.state.bodyMeasures.count) logs", symbol: "figure.arms.open", tint: QoreColors.energy) {
+                                BodyMeasuresView()
+                            }
+                            toolTile(title: "Photos", subtitle: store.state.progressPhotos.isEmpty ? "Timeline" : "\(store.state.progressPhotos.count) photos", symbol: "photo.on.rectangle.angled", tint: QoreColors.heart) {
+                                ProgressPhotosView()
+                            }
+                            toolTile(title: "Journal", subtitle: store.state.journalEntries.isEmpty ? "Notes & tags" : "\(store.state.journalEntries.count) notes", symbol: "book.closed.fill", tint: .pink) {
+                                JournalView()
+                            }
                         }
                     }
 

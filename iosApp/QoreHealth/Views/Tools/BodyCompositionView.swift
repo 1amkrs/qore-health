@@ -22,6 +22,39 @@ struct BodyCompositionView: View {
             LazyVStack(spacing: 16) {
                 scaleStatusCard
 
+                if !scale.discoveredScales.isEmpty && scale.status != .connected {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Nearby Scales")
+                            .sectionHeaderStyle()
+                            .padding(.horizontal, 4)
+                        ForEach(scale.discoveredScales) { item in
+                            Button {
+                                scale.connect(to: item)
+                                Haptics.selection()
+                            } label: {
+                                HStack {
+                                    Image(systemName: "scalemass.fill")
+                                        .foregroundStyle(QoreColors.strength)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(item.name ?? "Smart Scale")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        Text("Signal \(item.rssi) dBm")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text("Connect")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(QoreColors.strength)
+                                }
+                                .qoreCard(padding: 12, cornerRadius: 14)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
                 if let report {
                     heroCard(report)
                     targetCard(report)
@@ -43,11 +76,14 @@ struct BodyCompositionView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 4)
-            .padding(.bottom, 96)
+            .padding(.bottom, 108)
         }
         .background(QoreColors.groupedBackground)
         .navigationTitle("Body Composition")
         .navigationBarTitleDisplayMode(.large)
+        .onAppear {
+            scale.configureAutoListen(enabled: true)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -90,15 +126,14 @@ struct BodyCompositionView: View {
             }
             Spacer()
             Button {
-                if scale.status == .scanning {
-                    scale.stopScan()
-                    scale.status = .idle
+                if scale.status == .scanning || scale.status == .connecting {
+                    scale.stopWeighIn()
                 } else {
                     scale.startScanAndWeighIn()
                 }
                 Haptics.light()
             } label: {
-                Text(scale.status == .scanning ? "Stop" : "Weigh In")
+                Text(scale.status == .scanning || scale.status == .connecting ? "Stop" : "Weigh In")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(QoreColors.onLime)
             }
@@ -203,14 +238,18 @@ struct BodyCompositionView: View {
     }
 
     private func compositionGrid(_ r: BodyCompositionReport) -> some View {
+        let u = store.state.weightUnit
+        func fmtMass(_ kg: Double, decimals: Int = 1) -> String {
+            String(format: "%.\(decimals)f %@", GymMath.kgToDisplay(kg, unit: u), u.label)
+        }
         let items: [CompMetricDetail] = [
-            CompMetricDetail(title: "Body Fat", value: String(format: "%.1f%%", r.bodyFatPercent), subtitle: String(format: "%.1f kg mass", r.fatMassKg), rating: r.bodyFatRating, symbol: "drop.fill", tint: QoreColors.energy, progress: r.bodyFatPercent / 40.0, note: "Segal et al. (1988) BIA model when impedance is available, Deurenberg BMI fallback otherwise."),
-            CompMetricDetail(title: "Muscle Mass", value: String(format: "%.1f kg", r.muscleMassKg), subtitle: String(format: "%.1f%% of weight", r.muscleRatePercent), rating: r.muscleMassRating, symbol: "dumbbell.fill", tint: QoreColors.strength, progress: r.muscleRatePercent / 90.0, note: "Lean tissue excluding estimated bone mineral content."),
+            CompMetricDetail(title: "Body Fat", value: String(format: "%.1f%%", r.bodyFatPercent), subtitle: "\(fmtMass(r.fatMassKg)) mass", rating: r.bodyFatRating, symbol: "drop.fill", tint: QoreColors.energy, progress: r.bodyFatPercent / 40.0, note: "Segal et al. (1988) BIA model when impedance is available, Deurenberg BMI fallback otherwise."),
+            CompMetricDetail(title: "Muscle Mass", value: fmtMass(r.muscleMassKg), subtitle: String(format: "%.1f%% of weight", r.muscleRatePercent), rating: r.muscleMassRating, symbol: "dumbbell.fill", tint: QoreColors.strength, progress: r.muscleRatePercent / 90.0, note: "Lean tissue excluding estimated bone mineral content."),
             CompMetricDetail(title: "Visceral Fat", value: String(format: "%.1f", r.visceralFat), subtitle: r.visceralFat <= 9 ? "Healthy core range" : "Focus on walks & sleep", rating: r.visceralFatRating, symbol: "figure.core.training", tint: QoreColors.heart, progress: r.visceralFat / 20.0, note: "Estimated abdominal fat level (1–30 scale). Values 9 and under are standard."),
-            CompMetricDetail(title: "Body Water", value: String(format: "%.1f%%", r.bodyWaterPercent), subtitle: String(format: "%.1f kg water", r.waterWeightKg), rating: r.bodyWaterRating, symbol: "water.waves", tint: QoreColors.distance, progress: r.bodyWaterPercent / 75.0, note: "Hydration fraction derived from fat-free mass."),
-            CompMetricDetail(title: "Skeletal Muscle", value: String(format: "%.1f%%", r.skeletalMusclePercent), subtitle: String(format: "%.1f kg", r.skeletalMuscleMassKg), rating: r.skeletalMuscleRating, symbol: "figure.strengthtraining.traditional", tint: QoreColors.steps, progress: r.skeletalMusclePercent / 65.0, note: "Voluntary muscle tissue powering strength and movement."),
-            CompMetricDetail(title: "Bone Mass", value: String(format: "%.2f kg", r.boneMassKg), subtitle: r.boneMassRating.label, rating: r.boneMassRating, symbol: "figure.stand", tint: .secondary, progress: r.boneMassKg / 5.0, note: "Estimated bone mineral mass anchored to lean body mass."),
-            CompMetricDetail(title: "Protein", value: String(format: "%.1f%%", r.proteinPercent), subtitle: String(format: "%.1f kg", r.proteinMassKg), rating: r.proteinRating, symbol: "leaf.fill", tint: .teal, progress: r.proteinPercent / 25.0, note: "Remaining structural protein within fat-free mass."),
+            CompMetricDetail(title: "Body Water", value: String(format: "%.1f%%", r.bodyWaterPercent), subtitle: "\(fmtMass(r.waterWeightKg)) water", rating: r.bodyWaterRating, symbol: "water.waves", tint: QoreColors.distance, progress: r.bodyWaterPercent / 75.0, note: "Hydration fraction derived from fat-free mass."),
+            CompMetricDetail(title: "Skeletal Muscle", value: String(format: "%.1f%%", r.skeletalMusclePercent), subtitle: fmtMass(r.skeletalMuscleMassKg), rating: r.skeletalMuscleRating, symbol: "figure.strengthtraining.traditional", tint: QoreColors.steps, progress: r.skeletalMusclePercent / 65.0, note: "Voluntary muscle tissue powering strength and movement."),
+            CompMetricDetail(title: "Bone Mass", value: fmtMass(r.boneMassKg, decimals: 2), subtitle: r.boneMassRating.label, rating: r.boneMassRating, symbol: "figure.stand", tint: .secondary, progress: r.boneMassKg / 5.0, note: "Estimated bone mineral mass anchored to lean body mass."),
+            CompMetricDetail(title: "Protein", value: String(format: "%.1f%%", r.proteinPercent), subtitle: fmtMass(r.proteinMassKg), rating: r.proteinRating, symbol: "leaf.fill", tint: .teal, progress: r.proteinPercent / 25.0, note: "Remaining structural protein within fat-free mass."),
             CompMetricDetail(title: "BMR", value: "\(r.bmrKcal) kcal", subtitle: "Resting burn", rating: r.bmrRating, symbol: "flame.fill", tint: QoreColors.energy, progress: Double(r.bmrKcal) / 2400.0, note: "Mifflin-St Jeor daily resting energy expenditure.")
         ]
 
@@ -256,7 +295,7 @@ struct BodyCompositionView: View {
             ForEach(tips) { tip in
                 let tint: Color = tip.tone == .good ? .green : (tip.tone == .focus ? QoreColors.energy : QoreColors.strength)
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: tip.tone == .good ? "checkmark.circle.fill" : "sparkles")
+                    Image(systemName: tip.tone == .good ? "checkmark.circle.fill" : "lightbulb.fill")
                         .foregroundStyle(tint)
                         .font(.title3)
                     VStack(alignment: .leading, spacing: 2) {

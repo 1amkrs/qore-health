@@ -134,18 +134,39 @@ struct DeviceView: View {
                     }
                     Spacer()
                     if let r = scale.latestReading {
-                        Text(String(format: "%.2f kg", r.weightKg))
+                        Text(String(format: "%.2f %@", GymMath.kgToDisplay(r.weightKg, unit: store.state.weightUnit), store.state.weightUnit.label))
                             .font(.subheadline.weight(.bold).monospacedDigit())
                     }
                 }
                 Button {
-                    if scale.status == .scanning {
-                        scale.stopScan(); scale.status = .idle
+                    if scale.status == .scanning || scale.status == .connecting {
+                        scale.stopWeighIn()
                     } else {
                         scale.startScanAndWeighIn()
                     }
                 } label: {
-                    Label(scale.status == .scanning ? "Stop Scale Scan" : "Auto Weigh-In (Step On)", systemImage: "dot.radiowaves.left.and.right")
+                    HStack {
+                        Label(scale.status == .scanning || scale.status == .connecting ? "Stop Scale Scan" : "Auto Weigh-In (Step On)", systemImage: "dot.radiowaves.left.and.right")
+                        Spacer()
+                        if scale.status == .scanning || scale.status == .connecting {
+                            ProgressView()
+                        }
+                    }
+                }
+                if !scale.discoveredScales.isEmpty && scale.status != .connected {
+                    ForEach(scale.discoveredScales) { item in
+                        Button {
+                            scale.connect(to: item)
+                        } label: {
+                            HStack {
+                                Text(item.name ?? "Smart Scale")
+                                Spacer()
+                                Text("\(item.rssi) dBm")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 }
                 if store.state.pairedScaleAddress != nil {
                     Button("Forget Scale", role: .destructive) { scale.forgetScale() }

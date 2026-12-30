@@ -134,8 +134,7 @@ struct ActivityView: View {
                             showManualWorkoutSheet = true
                         }
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title3)
+                        Image(systemName: "plus")
                     }
                 }
             }
@@ -177,7 +176,7 @@ struct ActivityView: View {
                     y: .value("Steps", b.steps)
                 )
                 .cornerRadius(5)
-                .foregroundStyle((selectedBarLabel == nil || isSelected ? QoreColors.steps : QoreColors.steps.opacity(0.32)).gradient)
+                .foregroundStyle(selectedBarLabel == nil || isSelected ? QoreColors.steps : QoreColors.steps.opacity(0.28))
             }
             .chartXSelection(value: $selectedBarLabel)
             .chartYAxis { AxisMarks(position: .leading) }
@@ -198,8 +197,8 @@ struct ActivityView: View {
                     .cornerRadius(5)
                     .foregroundStyle(
                         (selectedBarLabel != nil && !isSelected)
-                            ? QoreColors.steps.opacity(0.28).gradient
-                            : (item.dateIso == store.todayIso ? QoreColors.steps.gradient : QoreColors.steps.opacity(0.68).gradient)
+                            ? QoreColors.steps.opacity(0.28)
+                            : (item.dateIso == store.todayIso ? QoreColors.steps : QoreColors.steps.opacity(0.65))
                     )
                 }
             }

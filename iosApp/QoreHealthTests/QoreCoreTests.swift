@@ -94,6 +94,21 @@ final class QoreCoreTests: XCTestCase {
 
         let liveD6 = SmartScaleUuids.dataFromHex("ac2701000214000000000000000000000003d610")!
         XCTAssertEqual(SmartScaleUuids.parseDrTrustSsw526ImpedanceFrame(liveD6, currentWeightKg: 73.20), 532)
+
+        // CoreBluetooth returns uppercase 4-char short UUIDs for 16-bit services.
+        XCTAssertTrue(SmartScaleUuids.looksLikeSmartScale(name: nil, serviceUuids: ["FFB0"]))
+        XCTAssertTrue(SmartScaleUuids.looksLikeSmartScale(name: nil, serviceUuids: ["181D"]))
+        XCTAssertTrue(SmartScaleUuids.looksLikeSmartScale(name: "SSW526", serviceUuids: []))
+        XCTAssertFalse(SmartScaleUuids.looksLikeSmartScale(name: "Pebble Qore", serviceUuids: ["FEE0"]))
+
+        let cfg = SmartScaleUuids.buildDrTrustSsw526ConfigFrame(epochSeconds: 1_700_000_000, heightCm: 171, ageYears: 25, isMale: true, initialWeightKg: 73.0)
+        XCTAssertEqual(cfg.count, 20)
+        XCTAssertEqual(cfg[0], 0xAC)
+        XCTAssertEqual(cfg[1], 0x27)
+        XCTAssertEqual(cfg[18], 0xD0)
+        var sum = 0
+        for i in 2...16 { sum += Int(cfg[i]) }
+        XCTAssertEqual(cfg[19], UInt8(sum & 0xFF))
     }
 
     func testSegal1988BodyCompositionAndStrictFiltering() {
@@ -118,6 +133,7 @@ final class QoreCoreTests: XCTestCase {
         XCTAssertTrue(GymMath.buildMuscleFocusExercises(selectedMuscles: [.chest], catalog: gymOnly, allowedEquipment: EquipmentPlace.bodyweight.allowed).isEmpty)
     }
 
+    #if DEBUG
     func testDemoFixturesAreTaggedAndCleanlyRemovable() async {
         let fixtures = DemoFixtureProvider.generate()
         XCTAssertEqual(fixtures.activities.count, 14)
@@ -161,6 +177,7 @@ final class QoreCoreTests: XCTestCase {
             XCTAssertTrue(store.state.workoutDetails.isEmpty)
         }
     }
+    #endif
 
     func testRealActivityTakesPrecedenceOverDemoFixture() {
         let real = ActivityRecord(

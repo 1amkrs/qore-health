@@ -87,7 +87,7 @@ struct SleepView: View {
                                 y: .value("Hours", hours)
                             )
                             .cornerRadius(5)
-                            .foregroundStyle(QoreColors.sleep.gradient)
+                            .foregroundStyle(QoreColors.sleep)
                         }
                         .chartXAxis {
                             if range == .month {

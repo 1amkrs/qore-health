@@ -12,15 +12,7 @@ struct ProgressRingView: View {
                 .stroke(color.opacity(trackOpacity), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             Circle()
                 .trim(from: 0, to: min(1.0, max(0.0, progress)))
-                .stroke(
-                    AngularGradient(
-                        colors: [color.opacity(0.85), color],
-                        center: .center,
-                        startAngle: .degrees(0),
-                        endAngle: .degrees(360)
-                    ),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                )
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.spring(response: 0.65, dampingFraction: 0.8), value: progress)
         }
@@ -139,7 +131,7 @@ struct ActiveSessionBanner: View {
             .padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
             .overlay(Capsule().stroke(.separator.opacity(0.35), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+            .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
@@ -159,7 +151,7 @@ struct ToastBannerView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.separator.opacity(0.4), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+        .overlay(Capsule().stroke(.separator.opacity(0.35), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
     }
 }

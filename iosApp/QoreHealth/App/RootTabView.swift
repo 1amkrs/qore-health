@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RootTabView: View {
     @Environment(QoreStore.self) private var store
+    @Environment(BLEManager.self) private var ble
+    @Environment(SmartScaleManager.self) private var scale
     @Environment(LiveGymController.self) private var gym
     @Environment(LiveWorkoutController.self) private var workout
     @Environment(\.scenePhase) private var scenePhase
@@ -125,9 +127,18 @@ struct RootTabView: View {
                 }
             }
         }
+        .onAppear {
+            scale.configureAutoListen(enabled: store.state.hasCompletedOnboarding)
+        }
+        .onChange(of: store.state.hasCompletedOnboarding) { _, completed in
+            scale.configureAutoListen(enabled: completed)
+        }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 store.refreshTodayDate()
+                scale.configureAutoListen(enabled: store.state.hasCompletedOnboarding)
+            } else if newPhase == .background {
+                scale.configureAutoListen(enabled: false)
             }
         }
     }

@@ -176,7 +176,7 @@ struct HeartHealthView: View {
                             y: .value(metric.rawValue, pt.value)
                         )
                         .cornerRadius(5)
-                        .foregroundStyle(metricTint.gradient)
+                        .foregroundStyle(metricTint)
                     }
                     .chartYScale(domain: minY...maxY)
                     .chartXAxis {

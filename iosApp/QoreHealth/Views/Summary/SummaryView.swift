@@ -16,18 +16,18 @@ struct SummaryView: View {
     }
 
     var body: some View {
-        let glowColor = QoreColors.greetingGlowColor()
-
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     greetingHeader
 
+                    #if DEBUG
                     if !store.isDemoModeEnabled && store.state.activities.isEmpty && ble.connectionState != .connected {
                         demoPreviewBanner
                     }
+                    #endif
 
-                    // Hero Concentric Rings Card
+                    // Daily Activity Rings
                     Button {
                         Haptics.selection()
                         store.selectedTab = .activity
@@ -36,7 +36,7 @@ struct SummaryView: View {
                     }
                     .buttonStyle(QorePressButtonStyle())
 
-                    // Vitals Bento Grid
+                    // Heart Rate + Distance / Energy
                     HStack(spacing: 12) {
                         NavigationLink {
                             HeartHealthView()
@@ -62,10 +62,10 @@ struct SummaryView: View {
                         .frame(maxWidth: .infinity)
                     }
 
-                    // SpO2 / HRV / Stress Vitals Cards (deep-link into exact metric)
+                    // Vitals Trio (deep-links to exact metric tab)
                     vitalsTrioStrip
 
-                    // Sleep Summary Card with stage distribution bar
+                    // Sleep Summary
                     NavigationLink {
                         SleepView()
                     } label: {
@@ -73,7 +73,7 @@ struct SummaryView: View {
                     }
                     .buttonStyle(QorePressButtonStyle())
 
-                    // Training & Body Composition Snapshot Row
+                    // Strength & Body Composition
                     HStack(spacing: 12) {
                         Button {
                             Haptics.selection()
@@ -91,10 +91,10 @@ struct SummaryView: View {
                         .buttonStyle(QorePressButtonStyle())
                     }
 
-                    // This Week Bar Chart with Goal Reference Line
+                    // Weekly Steps
                     weeklyStepsCard
 
-                    // Honest Health Insights
+                    // Insights (shown only when real insights exist)
                     let insights = HealthMath.generateInsights(
                         todayActivity: store.todayActivity,
                         todaySleep: store.todaySleep,
@@ -103,7 +103,7 @@ struct SummaryView: View {
                         stepStreak: store.stepStreakDays
                     )
                     if !insights.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 8) {
                             Text("Highlights")
                                 .sectionHeaderStyle()
                                 .padding(.horizontal, 4)
@@ -113,7 +113,6 @@ struct SummaryView: View {
                         }
                     }
 
-                    // Privacy footer
                     HStack(spacing: 6) {
                         Image(systemName: "lock.fill")
                             .font(.caption2)
@@ -124,44 +123,32 @@ struct SummaryView: View {
                     .padding(.vertical, 8)
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
+                .padding(.top, 8)
                 .padding(.bottom, 108)
             }
-            .background {
-                ZStack(alignment: .top) {
-                    QoreColors.groupedBackground
-                    RadialGradient(
-                        colors: [glowColor.opacity(0.22), glowColor.opacity(0.06), .clear],
-                        center: .topLeading,
-                        startRadius: 20,
-                        endRadius: 340
-                    )
-                    .frame(height: 360)
-                    .ignoresSafeArea(edges: .top)
-                }
-                .ignoresSafeArea()
-            }
+            .background(QoreColors.groupedBackground)
             .navigationTitle("Summary")
             .toolbar(.hidden, for: .navigationBar)
         }
     }
 
+    #if DEBUG
     private var demoPreviewBanner: some View {
         Button {
             store.setDemoMode(true)
             Haptics.success()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.subheadline.weight(.bold))
+                Image(systemName: "flask.fill")
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(QoreColors.onLime)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 32, height: 32)
                     .background(Circle().fill(QoreColors.lime))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Preview Demo Mode")
+                    Text("Load Demo Data (Debug)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text("Explore rings, vitals, GPS routes & 3D medals")
+                    Text("Hidden automatically in Release builds")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -170,10 +157,11 @@ struct SummaryView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .qoreCard(padding: 12, cornerRadius: 18, glow: QoreColors.lime)
+            .qoreCard(padding: 12, cornerRadius: 16)
         }
         .buttonStyle(QorePressButtonStyle())
     }
+    #endif
 
     private var greetingHeader: some View {
         let now = Date()
@@ -186,22 +174,22 @@ struct SummaryView: View {
             if let act = store.todayActivity, act.steps > 0 {
                 let remaining = max(0, store.state.goals.dailySteps - act.steps)
                 return remaining == 0
-                    ? "Daily step goal reached — nice work."
-                    : "\(DateUtils.formatSteps(remaining)) steps left to reach your goal."
+                    ? "Daily step goal reached."
+                    : "\(DateUtils.formatSteps(remaining)) steps remaining"
             }
             return DateUtils.timeGreetingSubtitle(now)
         }()
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: DateUtils.timeGreetingSymbol(now))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(symbolTint)
                     Text(DateUtils.greetingDate(now).uppercased())
                         .font(.caption.weight(.semibold))
-                        .tracking(0.6)
                         .foregroundStyle(.secondary)
+                    #if DEBUG
                     if store.isDemoModeEnabled {
                         Text("DEMO")
                             .font(.system(size: 10, weight: .bold))
@@ -210,6 +198,7 @@ struct SummaryView: View {
                             .padding(.vertical, 2)
                             .background(Capsule().fill(QoreColors.lime))
                     }
+                    #endif
                 }
 
                 Spacer(minLength: 6)
@@ -230,49 +219,44 @@ struct SummaryView: View {
                         .foregroundStyle(QoreColors.onLime)
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(QoreColors.lime))
-                        .shadow(color: QoreColors.lime.opacity(0.28), radius: 8, y: 2)
                 }
                 .buttonStyle(QorePressButtonStyle())
                 .accessibilityLabel("Start workout or log activity")
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text("\(DateUtils.timeGreeting(now)),")
-                    .font(.title3.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                 Text(nameText)
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(contextLine)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .padding(.top, 2)
+                    .padding(.top, 1)
             }
         }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 4)
+        .padding(.horizontal, 2)
+        .padding(.bottom, 2)
     }
 
     private var deviceStatusPill: some View {
         let isConnected = ble.connectionState == .connected
         let tint: Color = isConnected ? .green : .secondary
-        return HStack(spacing: 6) {
-            Circle()
-                .fill(tint)
-                .frame(width: 6, height: 6)
-            Image(systemName: isConnected ? "applewatch" : "applewatch.slash")
+        return HStack(spacing: 5) {
+            Image(systemName: isConnected ? "applewatch.radiowaves.left.and.right" : "applewatch.slash")
                 .font(.caption.weight(.semibold))
-            Text(isConnected ? (ble.batteryReading.map { "\($0.percent)%" } ?? "Online") : "Device")
+            Text(isConnected ? (ble.batteryReading.map { "\($0.percent)%" } ?? "Connected") : "Device")
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(Capsule().fill(isConnected ? Color.green.opacity(0.14) : QoreColors.cardBackground.opacity(0.85)))
-        .overlay(Capsule().strokeBorder(isConnected ? Color.green.opacity(0.25) : QoreColors.cardStroke, lineWidth: 0.8))
+        .background(Capsule().fill(isConnected ? Color.green.opacity(0.14) : Color(.tertiarySystemFill)))
     }
 
     private var activityRingsHeroCard: some View {
@@ -290,34 +274,35 @@ struct SummaryView: View {
 
         let pct = min(999, Int((stepsProgress * 100.0).rounded()))
 
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    MetricPillBadge(
-                        text: store.todayActivity != nil ? "\(pct)% of goal" : "Ready to move",
-                        color: QoreColors.steps
-                    )
+                    Text(store.todayActivity != nil ? "\(pct)% of goal" : "Steps")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(QoreColors.steps)
                     if store.stepStreakDays >= 2 {
-                        MetricPillBadge(text: "\(store.stepStreakDays)d", systemImage: "flame.fill", color: QoreColors.energy)
+                        Text("· \(store.stepStreakDays)d streak")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(QoreColors.energy)
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(DateUtils.formatSteps(steps))
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .foregroundStyle(.primary)
-                    Text("steps today · Goal \(DateUtils.formatSteps(stepGoal))")
-                        .font(.caption)
+                    Text("of \(DateUtils.formatSteps(stepGoal)) steps")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
 
-                // Compact 3-ring legend
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ringLegendDot(label: "\(kcal) kcal", color: QoreColors.energy)
                     ringLegendDot(label: store.todaySleep.map { DateUtils.formatDurationMinutes($0.totalDurationMinutes) } ?? "—", color: QoreColors.sleep)
                 }
+                .padding(.top, 2)
             }
 
             Spacer(minLength: 4)
@@ -327,9 +312,9 @@ struct SummaryView: View {
                 energyProgress: energyProgress,
                 sleepProgress: sleepProgress
             )
-            .frame(width: 112, height: 112)
+            .frame(width: 108, height: 108)
         }
-        .qoreCard(padding: 18, cornerRadius: 22, glow: QoreColors.steps)
+        .qoreCard(padding: 18, cornerRadius: 20)
     }
 
     private func ringLegendDot(label: String, color: Color) -> some View {
@@ -338,7 +323,7 @@ struct SummaryView: View {
                 .fill(color)
                 .frame(width: 7, height: 7)
             Text(label)
-                .font(.caption2.weight(.semibold).monospacedDigit())
+                .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -349,40 +334,32 @@ struct SummaryView: View {
         let latest = samples.last?.bpm ?? store.todayVitals?.avgHeartRateBpm
         let rhr = store.todayVitals?.restingHeartRateBpm
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: "heart.fill")
+                Label("Heart Rate", systemImage: "heart.fill")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(QoreColors.heart)
-                    .symbolEffect(.pulse, options: .repeating, isActive: ble.liveSensorStatus.activeType == .heartRate)
                 Spacer()
                 if let rhr {
                     Text("RHR \(rhr)")
                         .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(QoreColors.heart)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(QoreColors.heart.opacity(0.16)))
+                        .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Spacer(minLength: 4)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(latest.map { "\($0)" } ?? "—")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
                 Text("bpm")
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Heart Rate")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                if let lo = store.todayVitals?.minHeartRateBpm, let hi = store.todayVitals?.maxHeartRateBpm {
-                    Text("\(lo)–\(hi) bpm range")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                }
+            if let lo = store.todayVitals?.minHeartRateBpm, let hi = store.todayVitals?.maxHeartRateBpm {
+                Text("\(lo)–\(hi) bpm today")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
             }
 
             if samples.count >= 2 {
@@ -392,19 +369,6 @@ struct SummaryView: View {
                 let maxBpm = (bpms.max() ?? 100) + 4
                 Chart(recent) { sample in
                     let date = DateUtils.date(fromEpochMs: sample.timestampEpochMs)
-                    AreaMark(
-                        x: .value("Time", date),
-                        yStart: .value("Base", minBpm),
-                        yEnd: .value("BPM", sample.bpm)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [QoreColors.heart.opacity(0.32), QoreColors.heart.opacity(0.0)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
                     LineMark(
                         x: .value("Time", date),
                         y: .value("BPM", sample.bpm)
@@ -425,16 +389,16 @@ struct SummaryView: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 164, alignment: .leading)
-        .qoreCard(padding: 16, cornerRadius: 20, glow: QoreColors.heart)
+        .qoreCard(padding: 15, cornerRadius: 18)
     }
 
     private func compactMetricTile(title: String, value: String, symbol: String, tint: Color) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(tint)
-                .frame(width: 36, height: 36)
-                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(tint.opacity(0.16)))
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(0.14)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(value)
                     .font(.headline.monospacedDigit())
@@ -448,7 +412,7 @@ struct SummaryView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, minHeight: 76)
-        .qoreCard(padding: 14, cornerRadius: 18, glow: tint)
+        .qoreCard(padding: 14, cornerRadius: 18)
     }
 
     private var vitalsTrioStrip: some View {
@@ -458,21 +422,21 @@ struct SummaryView: View {
         let stress = vitals?.stressScore
 
         let spo2Status: String = {
-            guard let v = spo2 else { return "No reading" }
+            guard let v = spo2 else { return "No data" }
             if v >= 95 { return "Normal" }
             if v >= 90 { return "Low" }
             return "Check"
         }()
 
         let hrvStatus: String = {
-            guard let v = hrv else { return "No reading" }
+            guard let v = hrv else { return "No data" }
             if v >= 60 { return "Strong" }
             if v >= 35 { return "Normal" }
             return "Low"
         }()
 
         let stressStatus: String = {
-            guard let v = stress else { return "No reading" }
+            guard let v = stress else { return "No data" }
             if v <= 25 { return "Calm" }
             if v <= 50 { return "Light" }
             if v <= 75 { return "Moderate" }
@@ -541,65 +505,49 @@ struct SummaryView: View {
                 Image(systemName: symbol)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(tint)
-                    .frame(width: 22, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(tint.opacity(0.18)))
                 Text(label)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value ?? "—")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 23, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 if let unit, value != nil {
                     Text(unit)
-                        .font(.caption.weight(.medium))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 GeometryReader { geo in
                     let trackW = max(8, geo.size.width)
                     let clamped = min(1.0, max(0.0, fraction ?? 0))
                     ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(tint.opacity(0.18))
+                        Capsule().fill(Color(.tertiarySystemFill))
                         if fraction != nil {
                             Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [tint.opacity(0.55), tint],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(6, trackW * clamped))
-                            Circle()
-                                .fill(Color.white)
-                                .overlay(Circle().stroke(tint.opacity(0.7), lineWidth: 1))
-                                .frame(width: 8, height: 8)
-                                .shadow(color: tint.opacity(0.65), radius: 2)
-                                .offset(x: max(0, min(trackW - 8, trackW * clamped - 4)))
+                                .fill(tint)
+                                .frame(width: max(5, trackW * clamped))
                         }
                     }
                 }
-                .frame(height: 5)
+                .frame(height: 4)
 
                 Text(status)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(value != nil ? tint : .secondary)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(value != nil ? tint : Color(.tertiaryLabel))
                     .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .qoreCard(padding: 12, cornerRadius: 18, glow: tint)
+        .qoreCard(padding: 13, cornerRadius: 16)
     }
 
     private var sleepSummaryCard: some View {
@@ -609,8 +557,8 @@ struct SummaryView: View {
                 Image(systemName: "moon.stars.fill")
                     .font(.title3)
                     .foregroundStyle(QoreColors.sleep)
-                    .frame(width: 42, height: 42)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(QoreColors.sleep.opacity(0.16)))
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(QoreColors.sleep.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Sleep")
                         .font(.caption.weight(.semibold))
@@ -621,9 +569,13 @@ struct SummaryView: View {
                 }
                 Spacer()
                 if let score = sleep?.sleepScore {
-                    MetricPillBadge(text: "Score \(score)", color: QoreColors.sleep)
+                    Text("Score \(score)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(QoreColors.sleep)
                 } else if store.sleepStreakDays >= 2 {
-                    MetricPillBadge(text: "\(store.sleepStreakDays)d", systemImage: "flame.fill", color: QoreColors.sleep)
+                    Text("\(store.sleepStreakDays)d")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(QoreColors.sleep)
                 }
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
@@ -635,22 +587,22 @@ struct SummaryView: View {
                 GeometryReader { geo in
                     HStack(spacing: 2) {
                         if let d = sleep.deepMinutes, d > 0 {
-                            Capsule().fill(Color.indigo).frame(width: max(4, geo.size.width * Double(d) / total))
+                            RoundedRectangle(cornerRadius: 3).fill(Color.indigo).frame(width: max(4, geo.size.width * Double(d) / total))
                         }
                         if let l = sleep.lightMinutes, l > 0 {
-                            Capsule().fill(Color.blue).frame(width: max(4, geo.size.width * Double(l) / total))
+                            RoundedRectangle(cornerRadius: 3).fill(Color.blue).frame(width: max(4, geo.size.width * Double(l) / total))
                         }
                         if let r = sleep.remMinutes, r > 0 {
-                            Capsule().fill(Color.cyan).frame(width: max(4, geo.size.width * Double(r) / total))
+                            RoundedRectangle(cornerRadius: 3).fill(Color.cyan).frame(width: max(4, geo.size.width * Double(r) / total))
                         }
                         if let a = sleep.awakeMinutes, a > 0 {
-                            Capsule().fill(Color.orange).frame(width: max(4, geo.size.width * Double(a) / total))
+                            RoundedRectangle(cornerRadius: 3).fill(Color.orange).frame(width: max(4, geo.size.width * Double(a) / total))
                         }
                     }
                 }
-                .frame(height: 7)
+                .frame(height: 6)
 
-                HStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 6) {
                     stageDot("Deep", minutes: sleep.deepMinutes, color: .indigo)
                     stageDot("Core", minutes: sleep.lightMinutes, color: .blue)
                     stageDot("REM", minutes: sleep.remMinutes, color: .cyan)
@@ -658,18 +610,21 @@ struct SummaryView: View {
                 }
             }
         }
-        .qoreCard(padding: 16, cornerRadius: 20, glow: QoreColors.sleep)
+        .qoreCard(padding: 16, cornerRadius: 18)
     }
 
     @ViewBuilder
     private func stageDot(_ title: String, minutes: Int?, color: Color) -> some View {
         if let mins = minutes, mins > 0 {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 6, height: 6)
-                Text("\(title) \(DateUtils.formatDurationMinutes(mins))")
-                    .font(.caption2.monospacedDigit())
+                Text(title)
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(DateUtils.formatDurationMinutes(mins))
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
             }
         }
     }
@@ -684,12 +639,12 @@ struct SummaryView: View {
                     .font(.subheadline)
                     .foregroundStyle(QoreColors.strength)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QoreColors.strength.opacity(0.16)))
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(QoreColors.strength.opacity(0.14)))
                 Spacer()
                 if stats.streakDays > 0 {
                     Text("\(stats.streakDays)d")
-                        .font(.caption2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(QoreColors.strength)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -703,7 +658,7 @@ struct SummaryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .qoreCard(padding: 14, cornerRadius: 18, glow: QoreColors.strength)
+        .qoreCard(padding: 14, cornerRadius: 16)
     }
 
     private var bodyCompSnapshotTile: some View {
@@ -717,7 +672,7 @@ struct SummaryView: View {
                     .font(.subheadline)
                     .foregroundStyle(.teal)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.teal.opacity(0.16)))
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.teal.opacity(0.14)))
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.semibold))
@@ -735,7 +690,7 @@ struct SummaryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .qoreCard(padding: 14, cornerRadius: 18, glow: .teal)
+        .qoreCard(padding: 14, cornerRadius: 16)
     }
 
     private var weeklyStepsCard: some View {
@@ -755,13 +710,13 @@ struct SummaryView: View {
                 Button("Explore") {
                     store.selectedTab = .activity
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(QoreColors.strength)
             }
 
             Chart {
                 RuleMark(y: .value("Goal", goal))
-                    .foregroundStyle(QoreColors.steps.opacity(0.45))
+                    .foregroundStyle(Color.secondary.opacity(0.4))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
 
                 ForEach(weekWindow, id: \.dateIso) { item in
@@ -770,23 +725,23 @@ struct SummaryView: View {
                         x: .value("Day", DateUtils.weekdayShort(iso: item.dateIso)),
                         y: .value("Steps", steps)
                     )
-                    .cornerRadius(6)
+                    .cornerRadius(5)
                     .foregroundStyle(
                         item.dateIso == store.todayIso
-                            ? QoreColors.steps.gradient
-                            : (steps >= goal ? QoreColors.steps.opacity(0.75).gradient : QoreColors.steps.opacity(0.38).gradient)
+                            ? QoreColors.steps
+                            : (steps >= goal ? QoreColors.steps.opacity(0.75) : QoreColors.steps.opacity(0.35))
                     )
                 }
             }
             .chartYAxis(.hidden)
-            .frame(height: 132)
+            .frame(height: 124)
         }
-        .qoreCard(padding: 16, cornerRadius: 20)
+        .qoreCard(padding: 16, cornerRadius: 18)
     }
 
     private func insightRow(_ insight: HealthInsight) -> some View {
         let tint: Color = insight.tone == .positive ? QoreColors.success : (insight.tone == .caution ? QoreColors.caution : QoreColors.distance)
-        let icon = insight.tone == .positive ? "checkmark.seal.fill" : (insight.tone == .caution ? "exclamationmark.triangle.fill" : "sparkles")
+        let icon = insight.tone == .positive ? "checkmark.circle.fill" : (insight.tone == .caution ? "exclamationmark.triangle.fill" : "info.circle.fill")
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .foregroundStyle(tint)
@@ -800,6 +755,6 @@ struct SummaryView: View {
             }
             Spacer()
         }
-        .qoreCard(padding: 14, cornerRadius: 16, glow: tint)
+        .qoreCard(padding: 14, cornerRadius: 16)
     }
 }
