@@ -44,3 +44,11 @@ tools/ble_probe/.venv/
 
 # Local reference archive (never commit)
 GymMane-main.zip
+
+# iOS / Xcode build artifacts
+*.ipa
+*.xcarchive
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.moved-aside
