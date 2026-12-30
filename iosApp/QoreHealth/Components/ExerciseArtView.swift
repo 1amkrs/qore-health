@@ -30,9 +30,13 @@ struct ExerciseArtView: View {
                     context.fill(active, with: .color(tint), style: FillStyle(eoFill: true))
                 }
             } else {
-                Image(systemName: equipment.sfSymbol)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(tint.opacity(0.65))
+                GeometryReader { geo in
+                    let iconSize = max(18, min(geo.size.width, geo.size.height) * 0.34)
+                    Image(systemName: equipment.sfSymbol)
+                        .font(.system(size: iconSize, weight: .semibold))
+                        .foregroundStyle(tint.opacity(0.75))
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
             }
         }
         .task(id: exerciseName) {

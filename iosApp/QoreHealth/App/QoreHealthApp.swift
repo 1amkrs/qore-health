@@ -24,6 +24,10 @@ struct QoreHealthApp: App {
         gym.restoreDraftIfPresent()
         workout.restoreDraftIfPresent()
 
+        BackgroundSyncManager.shared.configure(store: s, bleManager: ble)
+        BackgroundSyncManager.shared.register()
+        WatchConnectivityManager.shared.configure(store: s, bleManager: ble)
+
         _store = State(initialValue: s)
         _bleManager = State(initialValue: ble)
         _scaleManager = State(initialValue: scale)

@@ -38,11 +38,29 @@
 	<string>Qore Health uses the motion coprocessor to count steps during active indoor and outdoor workouts.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Qore Health lets you attach optional progress photos stored privately on your device.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.qorehealth.ios.bgsync</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.qorehealth.ios</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>qorehealth</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
 		<string>location</string>
 		<string>audio</string>
+		<string>fetch</string>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<false/>

@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ActivityView: View {
     @Environment(QoreStore.self) private var store
+    @Environment(LiveGymController.self) private var gym
+    @Environment(LiveWorkoutController.self) private var workout
     @State private var range: TimeRange = .day
     @State private var selectedBarLabel: String?
     @State private var showQuickStepSheet = false
@@ -84,7 +86,7 @@ struct ActivityView: View {
                             Divider().frame(height: 28)
                             metricColumn("Energy", value: "\(DateUtils.formatSteps(totalCalories)) kcal", color: QoreColors.energy)
                             Divider().frame(height: 28)
-                            metricColumn("Distance", value: DateUtils.formatDistanceKm(totalDistance), color: QoreColors.distance)
+                            metricColumn("Distance", value: GymMath.formatDistance(totalDistance, weightUnit: store.state.weightUnit), color: QoreColors.distance)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -157,7 +159,7 @@ struct ActivityView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
-                .padding(.bottom, 108)
+                .padding(.bottom, (gym.session.isActive || workout.workout.isActive) ? QoreLayout.activeBannerBottomPadding : QoreLayout.tabBottomPadding)
             }
             .background(QoreColors.groupedBackground)
             .navigationTitle("Activity")
@@ -170,6 +172,7 @@ struct ActivityView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Log activity")
                 }
             }
             .sheet(isPresented: $showQuickStepSheet) {
@@ -214,15 +217,23 @@ struct ActivityView: View {
     private var chartView: some View {
         if range == .day {
             let buckets = HealthMath.twoHourStepBuckets(store.todayActivity?.hourlyBreakdown ?? [])
-            Chart(buckets, id: \.startHour) { b in
-                let lbl = "\(b.startHour)h"
-                let isSelected = selectedBarLabel == lbl
-                BarMark(x: .value("Hour", lbl), y: .value("Steps", b.steps))
-                    .cornerRadius(4)
-                    .foregroundStyle(selectedBarLabel == nil || isSelected ? QoreColors.steps : QoreColors.steps.opacity(0.24))
+            if buckets.allSatisfy({ $0.steps == 0 }) {
+                Text("No activity logged today.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Chart(buckets, id: \.startHour) { b in
+                    let lbl = "\(b.startHour)h"
+                    let isSelected = selectedBarLabel == lbl
+                    BarMark(x: .value("Hour", lbl), yStart: .value("Base", 0), yEnd: .value("Steps", max(0, b.steps)))
+                        .cornerRadius(4)
+                        .foregroundStyle(selectedBarLabel == nil || isSelected ? QoreColors.steps : QoreColors.steps.opacity(0.24))
+                }
+                .chartXSelection(value: $selectedBarLabel)
+                .chartYAxis { AxisMarks(position: .leading) }
+                .chartPlotStyle { plot in plot.clipped() }
             }
-            .chartXSelection(value: $selectedBarLabel)
-            .chartYAxis { AxisMarks(position: .leading) }
         } else {
             let goal = max(1, store.state.goals.dailySteps)
             Chart {
@@ -232,7 +243,7 @@ struct ActivityView: View {
                 ForEach(windowRecords, id: \.dateIso) { item in
                     let lbl = DateUtils.shortMonthDay(iso: item.dateIso)
                     let isSelected = selectedBarLabel == lbl
-                    BarMark(x: .value("Day", lbl), y: .value("Steps", item.record?.steps ?? 0))
+                    BarMark(x: .value("Day", lbl), yStart: .value("Base", 0), yEnd: .value("Steps", max(0, item.record?.steps ?? 0)))
                         .cornerRadius(4)
                         .foregroundStyle(
                             (selectedBarLabel != nil && !isSelected)
@@ -247,6 +258,7 @@ struct ActivityView: View {
                 else { AxisMarks() }
             }
             .chartYAxis { AxisMarks(position: .leading) }
+            .chartPlotStyle { plot in plot.clipped() }
         }
     }
 
@@ -268,7 +280,7 @@ struct ActivityView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(session.distanceMeters.map { DateUtils.formatDistanceKm($0) } ?? "\(session.durationMinutes) min")
+                Text(session.distanceMeters.map { GymMath.formatDistance($0, weightUnit: store.state.weightUnit) } ?? "\(session.durationMinutes) min")
                     .font(.title3.weight(.semibold).monospacedDigit())
                     .foregroundStyle(tint)
             }
@@ -278,7 +290,7 @@ struct ActivityView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let pace = detail?.avgPaceSecPerKm, pace > 0 {
-                    Text("\(HealthMath.formatPace(pace))/km")
+                    Text(GymMath.formatPace(secPerKm: pace, weightUnit: store.state.weightUnit))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
@@ -301,14 +313,21 @@ private struct WorkoutDetailWrapper: Identifiable {
 
 struct QuickStepLogSheet: View {
     @Environment(QoreStore.self) private var store
+    @Environment(LiveGymController.self) private var gym
+    @Environment(LiveWorkoutController.self) private var workout
     @Environment(\.dismiss) private var dismiss
     @State private var stepsText = "2500"
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Add Steps") {
-                    TextField("Steps", text: $stepsText).keyboardType(.numberPad)
+                Section("Step Count") {
+                    LabeledContent("Steps") {
+                        TextField("e.g. 2500", text: $stepsText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                    }
                     HStack {
                         ForEach([1_000, 2_500, 5_000], id: \.self) { preset in
                             Button("+\(DateUtils.formatSteps(preset))") { stepsText = "\(preset)" }
@@ -318,12 +337,13 @@ struct QuickStepLogSheet: View {
                     }
                 }
             }
-            .navigationTitle("Add Steps")
+            .qoreNumericDoneToolbar()
+            .navigationTitle("Quick Steps")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                    Button("Save") {
                         if let val = Int(stepsText), val > 0 {
                             store.logManualSteps(steps: val)
                             Haptics.success()
@@ -338,6 +358,8 @@ struct QuickStepLogSheet: View {
 
 struct ManualWorkoutLogSheet: View {
     @Environment(QoreStore.self) private var store
+    @Environment(LiveGymController.self) private var gym
+    @Environment(LiveWorkoutController.self) private var workout
     @Environment(\.dismiss) private var dismiss
     @State private var category: WorkoutCategory = .run
     @State private var title = ""
@@ -359,18 +381,32 @@ struct ManualWorkoutLogSheet: View {
                 }
                 Section("Optional") {
                     if category.supportsDistance {
-                        TextField("Distance (km)", text: $distanceKmText).keyboardType(.decimalPad)
+                        let dUnit = GymMath.distanceUnit(for: store.state.weightUnit).label
+                        LabeledContent("Distance (\(dUnit))") {
+                            TextField("0.0", text: $distanceKmText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .monospacedDigit()
+                        }
                     }
-                    TextField("Calories (kcal)", text: $caloriesText).keyboardType(.numberPad)
+                    LabeledContent("Calories (kcal)") {
+                        TextField("Optional", text: $caloriesText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                    }
                 }
             }
+            .qoreNumericDoneToolbar()
             .navigationTitle("Log Workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        let distM = Double(distanceKmText.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 ? $0 * 1000 : nil }
+                        let distM = Double(distanceKmText.replacingOccurrences(of: ",", with: ".")).flatMap {
+                            $0 > 0 ? GymMath.displayToMeters($0, weightUnit: store.state.weightUnit) : nil
+                        }
                         let kcal = Int(caloriesText).flatMap { $0 > 0 ? $0 : nil }
                         let session = WorkoutSession(
                             id: "manual-\(DateUtils.nowEpochMs())",

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ToolsView: View {
     @Environment(QoreStore.self) private var store
+    @Environment(LiveGymController.self) private var gym
+    @Environment(LiveWorkoutController.self) private var workout
     @State private var showPlateCalc = false
 
     private var weightTrendValues: [Double] {
@@ -54,7 +56,7 @@ struct ToolsView: View {
                                     .monospacedDigit()
                                     .foregroundStyle(.primary)
                                 if let r = report {
-                                    Text(String(format: "%.1f%% fat · %.1f %@", r.bodyFatPercent, GymMath.kgToDisplay(r.muscleMassKg, unit: unit), unit.label))
+                                    Text(String(format: "%.1f%% fat · %.1f %@ muscle", r.bodyFatPercent, GymMath.kgToDisplay(r.muscleMassKg, unit: unit), unit.label))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 } else {
@@ -104,9 +106,9 @@ struct ToolsView: View {
                                         .font(.caption.weight(.bold).monospacedDigit())
                                         .foregroundStyle(QoreColors.gold)
                                 }
-                                ProgressView(value: Double(level.xpIntoLevel), total: Double(max(1, level.xpForNextLevel)))
+                                ProgressView(value: Double(min(max(0, level.xpIntoLevel), max(1, level.xpForNextLevel))), total: Double(max(1, level.xpForNextLevel)))
                                     .tint(QoreColors.gold)
-                                Text("\(level.totalXp) XP")
+                                Text("\(level.totalXp.formatted(.number)) XP · \(level.xpForNextLevel - level.xpIntoLevel) to Lvl \(level.level + 1)")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -139,7 +141,7 @@ struct ToolsView: View {
                             subtitle: "12 tools",
                             icon: "function",
                             tint: .cyan,
-                            badge: "12"
+                            badge: "Form"
                         ) { CalculatorsView() }
 
                         Button {
@@ -193,7 +195,35 @@ struct ToolsView: View {
                         ) { ProgressPhotosView() }
                     }
 
-                    // 5. Full-width Journal Strip Card
+                    // 5. Full-width Nutrition Strip Card (Beta)
+                    NavigationLink {
+                        NutritionView()
+                    } label: {
+                        let nutSummary = store.todayNutritionSummary
+                        HStack(spacing: 14) {
+                            QoreIconBadge(systemImage: "fork.knife", tint: QoreColors.steps, size: 42, iconSize: 18, cornerRadius: 12)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Nutrition")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(nutSummary.caloriesKcal > 0 || nutSummary.waterMl > 0
+                                     ? "\(nutSummary.caloriesKcal) kcal · \(nutSummary.waterMl) mL"
+                                     : "Meals, water & fasting")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            MetricPillBadge(text: "Beta", color: QoreColors.steps)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .qoreCard(padding: 15, cornerRadius: 20, tint: QoreColors.steps)
+                    }
+                    .buttonStyle(QorePressButtonStyle())
+
+                    // 6. Full-width Journal Strip Card
                     NavigationLink {
                         JournalView()
                     } label: {

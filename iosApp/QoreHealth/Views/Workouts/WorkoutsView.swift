@@ -4,6 +4,7 @@ import SwiftUI
 struct WorkoutsView: View {
     @Environment(QoreStore.self) private var store
     @Environment(LiveGymController.self) private var gym
+    @Environment(LiveWorkoutController.self) private var workout
 
     @State private var tab: WorkoutsTab = .train
     @State private var mapMode: MuscleMapMode = .selectFocus
@@ -11,6 +12,7 @@ struct WorkoutsView: View {
     @State private var exerciseSearch = ""
     @State private var filterMuscle: MuscleGroup?
     @State private var showFavouritesOnly = false
+    @State private var ignoreEquipmentFilter = false
     @State private var selectedExercise: ExerciseDef?
     @State private var showCreateRoutine = false
     @State private var showCreateExercise = false
@@ -55,7 +57,7 @@ struct WorkoutsView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
-                    .padding(.bottom, 96)
+                    .padding(.bottom, (gym.session.isActive || workout.workout.isActive) ? QoreLayout.activeBannerBottomPadding : QoreLayout.tabBottomPadding)
                 }
             }
             .background(QoreCanvasBackground(tint: QoreColors.lime))
@@ -244,6 +246,9 @@ struct WorkoutsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.tertiary)
                 }
                 .qoreCard(padding: 13, cornerRadius: 18, tint: QoreColors.distance)
             }
@@ -283,6 +288,9 @@ struct WorkoutsView: View {
                             .lineLimit(1)
                     }
                     Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.tertiary)
                 }
                 .qoreCard(padding: 13, cornerRadius: 18)
             }
@@ -454,6 +462,7 @@ struct WorkoutsView: View {
                     .padding(10)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
+            .accessibilityLabel(showFavouritesOnly ? "Show all exercises" : "Show favourite exercises")
 
             Button {
                 showCreateExercise = true
@@ -462,6 +471,7 @@ struct WorkoutsView: View {
                     .padding(10)
                     .background(QoreColors.strength.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
+            .accessibilityLabel("Create exercise")
         }
 
         ScrollView(.horizontal, showsIndicators: false) {
@@ -475,19 +485,38 @@ struct WorkoutsView: View {
             }
         }
 
+        let activeFilter = ignoreEquipmentFilter ? nil : store.activeEquipmentFilter
         let filtered = store.allExercises.filter { ex in
             if showFavouritesOnly && !store.state.favouriteExerciseIds.contains(ex.id) { return false }
             if let fm = filterMuscle, ex.primaryMuscle != fm { return false }
-            if let eq = store.activeEquipmentFilter, !eq.contains(ex.equipment) { return false }
+            if let eq = activeFilter, !eq.contains(ex.equipment) { return false }
             if !exerciseSearch.isEmpty && !ex.name.localizedCaseInsensitiveContains(exerciseSearch) { return false }
             return true
         }
 
-        Text("\(filtered.count) exercises")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+        HStack(spacing: 8) {
+            if store.activeEquipmentFilter != nil {
+                Text("\(filtered.count) of \(store.allExercises.count) exercises")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    ignoreEquipmentFilter.toggle()
+                    Haptics.selection()
+                } label: {
+                    Text(ignoreEquipmentFilter ? "Use Place Filter" : "Show All")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(QoreColors.strength)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("\(filtered.count) exercises")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 4)
 
         ForEach(filtered.prefix(80)) { ex in
             Button {
@@ -639,8 +668,9 @@ struct ExerciseDetailSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    let hasArt = ExerciseArtLoader.shared.slug(for: exercise.name) != nil
                     ExerciseArtView(exerciseName: exercise.name, equipment: exercise.equipment, animate: true, cornerRadius: 20)
-                        .frame(height: 210)
+                        .frame(height: hasArt ? 210 : 120)
 
                     HStack {
                         MetricPillBadge(text: exercise.primaryMuscle.displayName, color: QoreColors.strength)
@@ -685,6 +715,8 @@ struct ExerciseDetailSheet: View {
                                 .symbol(Circle())
                             }
                             .chartYScale(domain: minY...maxY)
+                            .chartXScale(range: .plotDimension(padding: 10))
+                            .chartPlotStyle { plot in plot.clipped() }
                             .frame(height: 160)
                         }
                         .qoreCard(padding: 14, cornerRadius: 16)
@@ -755,10 +787,21 @@ struct RoutineEditorSheet: View {
         NavigationStack {
             Form {
                 Section("Routine Info") {
-                    TextField("Name (e.g. Upper A)", text: $name)
-                    TextField("Folder", text: $folder)
+                    LabeledContent("Name") {
+                        TextField("e.g. Upper A", text: $name)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Folder") {
+                        TextField("Custom", text: $folder)
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
                 Section("Selected (\(selectedIds.count))") {
+                    if selectedIds.isEmpty {
+                        Text("Tap + below to add exercises.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(selectedIds, id: \.self) { id in
                         if let ex = store.allExercises.first(where: { $0.id == id }) {
                             HStack {

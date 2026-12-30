@@ -74,6 +74,7 @@ struct GymSessionView: View {
                 }
             }
             .background(QoreColors.groupedBackground)
+            .qoreNumericDoneToolbar()
             .navigationTitle(gym.session.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -134,7 +135,7 @@ struct GymSessionView: View {
                     HStack(spacing: 6) {
                         Text(entry.exerciseName).font(.headline)
                         if entry.supersetGroupId != nil {
-                            MetricPillBadge(text: "SS", color: QoreColors.distance)
+                            MetricPillBadge(text: "Superset", color: QoreColors.distance)
                         }
                     }
                     Text(entry.primaryMuscle.displayName).font(.caption).foregroundStyle(.secondary)
@@ -250,7 +251,7 @@ struct GymSessionView: View {
         let total = max(1, gym.session.restTotalSeconds)
         let frac = Double(gym.session.restRemainingSeconds) / Double(total)
         return VStack(spacing: 10) {
-            ProgressView(value: frac)
+            ProgressView(value: min(1, max(0, frac)))
                 .tint(QoreColors.strength)
             HStack {
                 Text("Rest \(HealthMath.formatTimer(Int64(gym.session.restRemainingSeconds * 1000)))")
@@ -285,12 +286,16 @@ struct ExercisePickerSheet: View {
     var preferredMuscle: MuscleGroup?
     var onPick: (ExerciseDef) -> Void
     @State private var search = ""
+    @State private var showAllMuscles = false
 
     var body: some View {
         NavigationStack {
             List {
+                if let pm = preferredMuscle, search.isEmpty {
+                    Toggle("Show all muscles (not just \(pm.displayName))", isOn: $showAllMuscles)
+                }
                 let items = store.allExercises.filter { ex in
-                    if let pm = preferredMuscle, search.isEmpty && ex.primaryMuscle != pm { return false }
+                    if let pm = preferredMuscle, !showAllMuscles, search.isEmpty && ex.primaryMuscle != pm { return false }
                     return search.isEmpty || ex.name.localizedCaseInsensitiveContains(search)
                 }.prefix(60)
                 ForEach(Array(items)) { ex in
@@ -310,7 +315,7 @@ struct ExercisePickerSheet: View {
                 }
             }
             .searchable(text: $search, prompt: "Search exercises")
-            .navigationTitle(preferredMuscle.map { "Swap (\($0.displayName))" } ?? "Add Exercise")
+            .navigationTitle(preferredMuscle.map { showAllMuscles ? "Swap Exercise" : "Swap (\($0.displayName))" } ?? "Add Exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -414,15 +419,24 @@ struct PlateCalculatorSheet: View {
                 .frame(height: 126)
                 .padding(.horizontal, 4)
 
-                Slider(
-                    value: Binding(
-                        get: { activeDisplay },
-                        set: { targetDisplay = $0 }
-                    ),
-                    in: barWeight...maxDisplay,
-                    step: unit.step
-                )
-                .tint(QoreColors.strength)
+                VStack(spacing: 4) {
+                    Slider(
+                        value: Binding(
+                            get: { activeDisplay },
+                            set: { targetDisplay = $0 }
+                        ),
+                        in: barWeight...maxDisplay,
+                        step: unit.step
+                    )
+                    .tint(QoreColors.strength)
+                    HStack {
+                        Text("\(GymMath.formatWeight(barWeight)) \(unit.label)")
+                        Spacer()
+                        Text("\(GymMath.formatWeight(maxDisplay)) \(unit.label)")
+                    }
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
                 .padding(.horizontal)
 
                 if load.remainder > 0.25 {

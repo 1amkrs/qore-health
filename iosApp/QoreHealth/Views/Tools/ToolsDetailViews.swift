@@ -122,18 +122,38 @@ struct CircuitsView: View {
                         }
 
                         // Work vs Rest ratio bar
-                        GeometryReader { geo in
-                            HStack(spacing: 3) {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(QoreColors.energy)
-                                    .frame(width: max(8, (geo.size.width - 3) * (Double(totalWork) / Double(sum))))
-                                if totalRest > 0 {
+                        VStack(alignment: .leading, spacing: 5) {
+                            GeometryReader { geo in
+                                let gap: CGFloat = totalRest > 0 ? 3 : 0
+                                let avail = max(1, geo.size.width - gap)
+                                HStack(spacing: gap) {
                                     RoundedRectangle(cornerRadius: 4)
-                                        .fill(QoreColors.steps)
+                                        .fill(QoreColors.energy)
+                                        .frame(width: max(4, avail * (Double(totalWork) / Double(sum))))
+                                    if totalRest > 0 {
+                                        RoundedRectangle(cornerRadius: 4)
+                                            .fill(QoreColors.steps)
+                                    }
                                 }
+                                .clipShape(Capsule())
                             }
+                            .frame(height: 8)
+                            HStack(spacing: 12) {
+                                HStack(spacing: 4) {
+                                    Circle().fill(QoreColors.energy).frame(width: 6, height: 6)
+                                    Text("Work \(totalWork)s")
+                                }
+                                if totalRest > 0 {
+                                    HStack(spacing: 4) {
+                                        Circle().fill(QoreColors.steps).frame(width: 6, height: 6)
+                                        Text("Rest \(totalRest)s")
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                         }
-                        .frame(height: 8)
                     }
                     .qoreCard(padding: 16, cornerRadius: 20, tint: QoreColors.distance)
                 }
@@ -175,6 +195,16 @@ private struct CircuitRunnerSheet: View {
                 )
                 Text(isRest ? "Recover" : currentStep.label)
                     .font(.title2.bold())
+                let nextText: String = {
+                    if !isRest && currentStep.restSeconds > 0 { return "Next: Rest \(currentStep.restSeconds)s" }
+                    let nextStepIdx = stepIdx + 1
+                    if nextStepIdx < circuit.steps.count { return "Next: \(circuit.steps[nextStepIdx].label)" }
+                    if round < circuit.rounds { return "Next: Round \(round + 1)" }
+                    return "Final interval"
+                }()
+                Text(nextText)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
 
                 ZStack {
                     ProgressRingView(progress: Double(secondsLeft) / Double(phaseTotal), lineWidth: 16, color: tint, trackOpacity: 0.18)
@@ -340,6 +370,7 @@ struct CalculatorsView: View {
             .padding(.vertical, 12)
         }
         .background(QoreCanvasBackground(tint: .cyan))
+        .qoreNumericDoneToolbar()
         .navigationTitle("Calculators")
         .onAppear {
             if !didSeedUnits {
@@ -377,7 +408,7 @@ struct CalculatorsView: View {
                 Divider().opacity(0.45)
                 let res = GymCalculators.oneRepMax(weightKg: wKg, reps: r)
                 let avgDisplay = GymMath.kgToDisplay(res.averageKg, unit: unit)
-                resultBig("Estimated Max", value: String(format: "%.1f %@", avgDisplay, uLabel))
+                resultBig("Estimated Max", value: String(format: "%.0f %@", avgDisplay.rounded(), uLabel))
                 HStack(spacing: 8) {
                     zonePill("90% (3 reps)", String(format: "%.0f %@", avgDisplay * 0.90, uLabel))
                     zonePill("80% (8 reps)", String(format: "%.0f %@", avgDisplay * 0.80, uLabel))
@@ -662,6 +693,7 @@ struct RecoveryView: View {
                                         .frame(width: max(4, avail * (Double(p.seconds) / Double(totalSec))))
                                 }
                             }
+                            .clipShape(Capsule())
                         }
                         .frame(height: 8)
                     }
@@ -676,11 +708,12 @@ struct RecoveryView: View {
                         .padding(.top, 6)
 
                     ForEach(store.state.recoverySessions.prefix(15)) { log in
+                        let logTint: Color = log.kind == .sauna ? .orange : (log.kind == .coldPlunge ? .blue : (log.kind == .contrast ? .purple : .teal))
                         HStack {
-                            QoreIconBadge(systemImage: log.kind.sfSymbol, tint: .teal, size: 32, iconSize: 14, cornerRadius: 9)
+                            QoreIconBadge(systemImage: log.kind.sfSymbol, tint: logTint, size: 32, iconSize: 14, cornerRadius: 9)
                             Text(log.title).font(.subheadline.weight(.semibold))
                             Spacer()
-                            MetricPillBadge(text: "\(max(1, log.durationSeconds / 60))m", color: .teal)
+                            MetricPillBadge(text: "\(max(1, log.durationSeconds / 60))m", color: logTint)
                         }
                         .qoreCard(padding: 12, cornerRadius: 16)
                     }
@@ -705,6 +738,7 @@ private struct RecoveryRunnerSheet: View {
     @State private var phaseIdx = 0
     @State private var remaining = 0
     @State private var isPaused = false
+    @State private var showFinishConfirm = false
     @State private var timer: Timer?
 
     var body: some View {
@@ -737,6 +771,20 @@ private struct RecoveryRunnerSheet: View {
 
                 HStack(spacing: 12) {
                     Button {
+                        timer?.invalidate()
+                        timer = nil
+                        phaseIdx = 0
+                        remaining = proto.phases[0].seconds
+                        isPaused = true
+                        Haptics.light()
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityLabel("Reset timer")
+
+                    Button {
                         isPaused.toggle()
                         if isPaused { timer?.invalidate(); timer = nil }
                         else { startTimer() }
@@ -748,6 +796,15 @@ private struct RecoveryRunnerSheet: View {
                     .controlSize(.large)
 
                     Button("Finish & Log") {
+                        showFinishConfirm = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(tint)
+                    .controlSize(.large)
+                }
+                .padding(.horizontal)
+                .confirmationDialog("Finish this recovery session?", isPresented: $showFinishConfirm, titleVisibility: .visible) {
+                    Button("Log Session") {
                         timer?.invalidate()
                         timer = nil
                         let totalSec = proto.phases.reduce(0) { $0 + $1.seconds }
@@ -759,11 +816,8 @@ private struct RecoveryRunnerSheet: View {
                         Haptics.success()
                         dismiss()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(tint)
-                    .controlSize(.large)
+                    Button("Keep Going", role: .cancel) {}
                 }
-                .padding(.horizontal)
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -874,6 +928,7 @@ struct BodyMeasuresView: View {
                         }
                         .chartYScale(domain: minY...maxY)
                         .chartXScale(range: .plotDimension(padding: 12))
+                        .chartPlotStyle { plot in plot.clipped() }
                         .frame(height: 165)
                     }
                 }
@@ -896,10 +951,17 @@ struct BodyMeasuresView: View {
                                 if idx > 0 { Divider().padding(.horizontal, 14) }
                                 let displayVal = toDisplay(entry.value, key: selectedKey)
                                 let formatted = selectedKey == .weight ? String(format: "%.1f", displayVal) : GymMath.formatWeight(displayVal)
+                                let rev = Array(filtered.reversed())
+                                let delta: Double? = (idx + 1 < rev.count) ? (displayVal - toDisplay(rev[idx + 1].value, key: selectedKey)) : nil
                                 HStack {
                                     Text(DateUtils.shortMonthDay(epochMs: entry.dateEpochMs))
                                         .font(.body)
                                     Spacer()
+                                    if let d = delta, abs(d) >= 0.05 {
+                                        Text(String(format: "%+.1f", d))
+                                            .font(.caption.weight(.semibold).monospacedDigit())
+                                            .foregroundStyle(d < 0 ? QoreColors.steps : QoreColors.energy)
+                                    }
                                     Text("\(formatted) \(unitLabel)")
                                         .font(.headline.monospacedDigit())
                                 }
@@ -922,7 +984,7 @@ struct BodyMeasuresView: View {
             .padding(.bottom, 96)
         }
         .background(QoreCanvasBackground(tint: QoreColors.energy))
-        .navigationTitle("Body")
+        .navigationTitle("Measurements")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showAdd = true } label: { Image(systemName: "plus") }
@@ -954,11 +1016,22 @@ struct ProgressPhotosView: View {
     var body: some View {
         ScrollView {
             if store.state.progressPhotos.isEmpty {
-                EmptyStateCard(
-                    systemImage: "photo.on.rectangle.angled",
-                    title: "No Progress Photos",
-                    message: "Photos stay strictly on your iPhone in private app storage."
-                )
+                VStack(spacing: 16) {
+                    EmptyStateCard(
+                        systemImage: "photo.on.rectangle.angled",
+                        title: "No Progress Photos",
+                        message: "Photos stay strictly on your iPhone in private app storage."
+                    )
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Label("Add Photo", systemImage: "plus")
+                            .font(.headline)
+                            .foregroundStyle(QoreColors.onLime)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 12)
+                            .background(Capsule().fill(QoreColors.lime))
+                    }
+                    .buttonStyle(QorePressButtonStyle())
+                }
                 .padding(16)
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -1131,7 +1204,7 @@ struct AwardsView: View {
                         Text("\(unlocked)/\(awards.count) · \(level.totalXp) XP")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        ProgressView(value: Double(level.xpIntoLevel), total: Double(max(1, level.xpForNextLevel)))
+                        ProgressView(value: Double(min(max(0, level.xpIntoLevel), max(1, level.xpForNextLevel))), total: Double(max(1, level.xpForNextLevel)))
                             .tint(QoreColors.gold)
                             .padding(.top, 2)
                         Text("\(recap.monthLabel) · \(recap.sessions) sessions")
@@ -1141,10 +1214,11 @@ struct AwardsView: View {
                     ScoreArcGauge(
                         score: level.xpIntoLevel,
                         maxScore: max(1, level.xpForNextLevel),
-                        subtitle: "XP",
+                        subtitle: "to Lvl \(level.level + 1)",
                         tint: QoreColors.gold,
                         size: 86,
-                        lineWidth: 7
+                        lineWidth: 7,
+                        displayText: "\(level.xpForNextLevel - level.xpIntoLevel)"
                     )
                 }
                 .qoreHeroCard(tint: QoreColors.gold, padding: 18, cornerRadius: 24)
@@ -1184,7 +1258,7 @@ struct AwardsView: View {
                         Text(badge.title).font(.title.bold())
                         Text(badge.description).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
-                    ProgressView(value: Double(badge.current), total: Double(max(1, badge.target)))
+                    ProgressView(value: Double(min(max(0, badge.current), max(1, badge.target))), total: Double(max(1, badge.target)))
                         .tint(badge.unlocked ? .green : QoreColors.strength)
                         .padding(.horizontal, 36)
                     Text("\(badge.current) / \(badge.target)")

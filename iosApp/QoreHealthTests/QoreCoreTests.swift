@@ -209,4 +209,52 @@ final class QoreCoreTests: XCTestCase {
         XCTAssertEqual(merged.first?.source, .deviceBLE)
         XCTAssertEqual(merged.first?.steps, 5_000)
     }
+
+    func testNutritionParserOfflineAndSharedSnapshot() throws {
+        let raw = """
+        - Chicken bowl: 540 kcal, 45g protein, 50g carbs, 16g fat
+        • Greek yogurt - 180 cal, 18g P, 14g C, 4g F
+        Ignore lines without calories
+        """
+        let parsed = NutritionParser.parseMealTextOffline(raw)
+        XCTAssertEqual(parsed.count, 2)
+        XCTAssertEqual(parsed[0].name, "Chicken bowl")
+        XCTAssertEqual(parsed[0].caloriesKcal, 540)
+        XCTAssertEqual(parsed[0].proteinGrams, 45, accuracy: 0.01)
+        XCTAssertEqual(parsed[0].carbsGrams, 50, accuracy: 0.01)
+        XCTAssertEqual(parsed[0].fatGrams, 16, accuracy: 0.01)
+        XCTAssertEqual(parsed[1].caloriesKcal, 180)
+        XCTAssertEqual(parsed[1].proteinGrams, 18, accuracy: 0.01)
+
+        // Legacy persisted JSON missing newly added keys must decode cleanly.
+        let legacyJson = Data(#"{"hasCompletedOnboarding":true,"deloadPercent":20}"#.utf8)
+        let decodedLegacy = try JSONDecoder().decode(PersistedAppState.self, from: legacyJson)
+        XCTAssertTrue(decodedLegacy.hasCompletedOnboarding)
+        XCTAssertEqual(decodedLegacy.deloadPercent, 20)
+        XCTAssertTrue(decodedLegacy.backgroundSyncEnabled)
+        XCTAssertTrue(decodedLegacy.nutritionLogs.isEmpty)
+
+        // Shared snapshot round-trip encoding for WidgetKit & Watch.
+        let snapshot = QoreSharedSnapshot(
+            updatedAtEpochMs: 1_700_000_000_000,
+            dateIso: "2026-12-30",
+            steps: 7_450,
+            stepGoal: 10_000,
+            caloriesKcal: 320,
+            calorieGoal: 500,
+            sleepMinutes: 430,
+            sleepGoalMinutes: 480,
+            avgHeartRateBpm: 68,
+            restingHeartRateBpm: 58,
+            spo2Percent: 98,
+            hrvMs: 42,
+            batteryPercent: 74,
+            isCharging: false,
+            deviceName: "Pebble Qore",
+            streakDays: 5
+        )
+        let data = try JSONEncoder().encode(snapshot)
+        let roundTrip = try JSONDecoder().decode(QoreSharedSnapshot.self, from: data)
+        XCTAssertEqual(roundTrip, snapshot)
+    }
 }

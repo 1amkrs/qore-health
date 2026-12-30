@@ -25,6 +25,11 @@ struct SleepView: View {
                 let sleep = store.todaySleep
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
+                        if range != .day, sleep != nil {
+                            Text("Last Night")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
                         Text(sleep.map { DateUtils.formatDurationMinutes($0.totalDurationMinutes) } ?? "No Data")
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
@@ -105,30 +110,38 @@ struct SleepView: View {
                             }
                         }
 
-                        Chart {
-                            RuleMark(y: .value("Goal", Double(store.state.goals.dailySleepMinutes) / 60.0))
-                                .foregroundStyle(QoreColors.sleep.opacity(0.4))
-                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        if sleepWindow.allSatisfy({ $0.session == nil }) {
+                            Text("No sleep recorded for this period.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 140)
+                        } else {
+                            Chart {
+                                RuleMark(y: .value("Goal", Double(store.state.goals.dailySleepMinutes) / 60.0))
+                                    .foregroundStyle(QoreColors.sleep.opacity(0.4))
+                                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
 
-                            ForEach(sleepWindow, id: \.dateIso) { item in
-                                let hours = Double(item.session?.totalDurationMinutes ?? 0) / 60.0
-                                BarMark(
-                                    x: .value("Day", DateUtils.shortMonthDay(iso: item.dateIso)),
-                                    y: .value("Hours", hours)
-                                )
-                                .cornerRadius(6)
-                                .foregroundStyle(QoreColors.sleep)
+                                ForEach(sleepWindow, id: \.dateIso) { item in
+                                    let hours = Double(item.session?.totalDurationMinutes ?? 0) / 60.0
+                                    BarMark(
+                                        x: .value("Day", DateUtils.shortMonthDay(iso: item.dateIso)),
+                                        y: .value("Hours", hours)
+                                    )
+                                    .cornerRadius(6)
+                                    .foregroundStyle(QoreColors.sleep)
+                                }
                             }
-                        }
-                        .chartXAxis {
-                            if range == .month {
-                                AxisMarks(values: .stride(by: 5))
-                            } else {
-                                AxisMarks()
+                            .chartXAxis {
+                                if range == .month {
+                                    AxisMarks(values: .stride(by: 5))
+                                } else {
+                                    AxisMarks(values: .stride(by: 2))
+                                }
                             }
+                            .chartYAxisLabel("hrs")
+                            .chartPlotStyle { plot in plot.clipped() }
+                            .frame(height: 180)
                         }
-                        .chartYAxisLabel("hrs")
-                        .frame(height: 180)
                     }
                     .qoreCard(padding: 18, cornerRadius: 22)
                 }
@@ -159,7 +172,7 @@ struct SleepView: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(color.opacity(0.16))
-                        Capsule().fill(color).frame(width: max(4, geo.size.width * frac))
+                        Capsule().fill(color).frame(width: min(geo.size.width, max(4, geo.size.width * min(1, max(0, frac)))))
                     }
                 }
                 .frame(height: 5)

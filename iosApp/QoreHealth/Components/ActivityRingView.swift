@@ -131,17 +131,22 @@ struct ActiveSessionBanner: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.up")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text("Resume")
+                        .font(.caption.weight(.semibold))
+                    Image(systemName: "chevron.up")
+                        .font(.caption2.weight(.bold))
+                }
+                .foregroundStyle(tint == QoreColors.lime ? QoreColors.strength : tint)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().stroke(.separator.opacity(0.35), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+            .background(QoreColors.elevatedBackground, in: Capsule())
+            .overlay(Capsule().strokeBorder(QoreColors.cardStroke.opacity(1.5), lineWidth: 1))
+            .shadow(color: .black.opacity(0.28), radius: 12, y: 5)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Resume \(title), \(subtitle)")
         .padding(.horizontal, 16)
     }
 }

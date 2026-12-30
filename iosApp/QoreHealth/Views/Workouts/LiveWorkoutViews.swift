@@ -50,7 +50,8 @@ struct WorkoutSetupSheet: View {
                     if goalType == 1 {
                         Stepper("\(targetMinutes) minutes", value: $targetMinutes, in: 5...240, step: 5)
                     } else if goalType == 2 {
-                        Stepper(String(format: "%.1f km", targetKm), value: $targetKm, in: 1...50, step: 0.5)
+                        let dUnit = GymMath.distanceUnit(for: store.state.weightUnit).label
+                        Stepper(String(format: "%.1f %@", targetKm, dUnit), value: $targetKm, in: 1...50, step: 0.5)
                     }
                 }
 
@@ -68,7 +69,8 @@ struct WorkoutSetupSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start") {
-                        let goal: WorkoutGoal = goalType == 1 ? .time(minutes: targetMinutes) : (goalType == 2 ? .distance(meters: targetKm * 1000) : .none)
+                        let meters = GymMath.displayToMeters(targetKm, weightUnit: store.state.weightUnit)
+                        let goal: WorkoutGoal = goalType == 1 ? .time(minutes: targetMinutes) : (goalType == 2 ? .distance(meters: meters) : .none)
                         dismiss()
                         controller.startWorkout(category: category, goal: goal, trackGps: trackGps, trackSteps: trackSteps, useCountdown: useCountdown)
                     }
@@ -83,6 +85,7 @@ struct ActiveWorkoutView: View {
     @Environment(QoreStore.self) private var store
     @Environment(LiveWorkoutController.self) private var controller
     @Environment(\.dismiss) private var dismiss
+    @State private var showFinishConfirm = false
 
     var body: some View {
         let w = controller.workout
@@ -117,14 +120,14 @@ struct ActiveWorkoutView: View {
                         .padding(.top, 12)
 
                     if let prog = HealthMath.workoutGoalProgress(goal: w.goal, elapsedMs: w.elapsedMs, distanceMeters: w.distanceMeters) {
-                        ProgressView(value: prog)
+                        ProgressView(value: min(1, max(0, prog)))
                             .tint(QoreColors.distance)
                     }
 
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         if w.category.supportsDistance {
-                            liveMetric("Distance", value: DateUtils.formatDistanceKm(w.distanceMeters), tint: QoreColors.distance)
-                            liveMetric("Avg Pace", value: "\(HealthMath.formatPace(w.avgPaceSecPerKm))/km", tint: .primary)
+                            liveMetric("Distance", value: GymMath.formatDistance(w.distanceMeters, weightUnit: store.state.weightUnit), tint: QoreColors.distance)
+                            liveMetric("Avg Pace", value: GymMath.formatPace(secPerKm: w.avgPaceSecPerKm ?? 0, weightUnit: store.state.weightUnit), tint: .primary)
                         }
                         if w.trackSteps {
                             liveMetric("Steps", value: DateUtils.formatSteps(w.steps), tint: QoreColors.steps)
@@ -162,6 +165,7 @@ struct ActiveWorkoutView: View {
                             }
                             .buttonStyle(.bordered)
                             .clipShape(Circle())
+                            .accessibilityLabel("Lock controls")
 
                             Button {
                                 controller.togglePause()
@@ -173,6 +177,7 @@ struct ActiveWorkoutView: View {
                             .buttonStyle(.borderedProminent)
                             .tint(w.phase == .paused ? .green : .orange)
                             .clipShape(Circle())
+                            .accessibilityLabel(w.phase == .paused ? "Resume workout" : "Pause workout")
 
                             Button {
                                 controller.recordManualLap()
@@ -182,10 +187,11 @@ struct ActiveWorkoutView: View {
                             }
                             .buttonStyle(.bordered)
                             .clipShape(Circle())
+                            .accessibilityLabel("Record lap")
                         }
 
                         Button(role: .destructive) {
-                            controller.finishWorkout()
+                            showFinishConfirm = true
                         } label: {
                             Label("Finish Workout", systemImage: "stop.fill")
                                 .font(.headline)
@@ -193,6 +199,12 @@ struct ActiveWorkoutView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
+                        .confirmationDialog("Finish this workout?", isPresented: $showFinishConfirm, titleVisibility: .visible) {
+                            Button("Finish & Save") {
+                                controller.finishWorkout()
+                            }
+                            Button("Keep Going", role: .cancel) {}
+                        }
                     }
                 }
             }
@@ -219,12 +231,15 @@ struct ActiveWorkoutView: View {
 }
 
 struct WorkoutSummarySheet: View {
+    @Environment(QoreStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let session: WorkoutSession
     let detail: WorkoutDetail?
 
     var body: some View {
-        NavigationStack {
+        let isKm = GymMath.distanceUnit(for: store.state.weightUnit) == .km
+        let splitPrefix = isKm ? "KM" : "Split"
+        return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let pts = detail?.routePoints, pts.count >= 2 {
@@ -241,10 +256,16 @@ struct WorkoutSummarySheet: View {
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 12) {
                             summaryMetric("Duration", "\(session.durationMinutes) min")
                             if let d = session.distanceMeters {
-                                summaryMetric("Distance", DateUtils.formatDistanceKm(d))
+                                summaryMetric("Distance", GymMath.formatDistance(d, weightUnit: store.state.weightUnit))
+                            }
+                            if let kcal = session.caloriesKcal {
+                                summaryMetric("Energy", "\(kcal) kcal")
+                            }
+                            if let hr = session.avgHeartRateBpm {
+                                summaryMetric("Avg Heart Rate", "\(hr) bpm")
                             }
                             if let pace = detail?.avgPaceSecPerKm {
-                                summaryMetric("Avg Pace", "\(HealthMath.formatPace(pace))/km")
+                                summaryMetric("Avg Pace", GymMath.formatPace(secPerKm: pace, weightUnit: store.state.weightUnit))
                             }
                             if let steps = detail?.steps {
                                 summaryMetric("Steps", DateUtils.formatSteps(steps))
@@ -258,18 +279,18 @@ struct WorkoutSummarySheet: View {
                             Text("Splits").font(.headline)
                             ForEach(splits) { sp in
                                 HStack {
-                                    Text(sp.isAutoKm ? "KM \(sp.index)" : "Lap \(sp.index)")
+                                    Text(sp.isAutoKm ? "\(splitPrefix) \(sp.index)" : "Lap \(sp.index)")
                                         .font(.subheadline.weight(.semibold))
                                     Spacer()
                                     if sp.isAutoKm, let p = sp.avgPaceSecPerKm,
                                        (sp.distanceMeters == nil || abs((sp.distanceMeters ?? 1000) - 1000) < 20) {
-                                        Text("\(HealthMath.formatPace(p))/km")
+                                        Text(GymMath.formatPace(secPerKm: p, weightUnit: store.state.weightUnit))
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
                                     } else {
                                         Text(HealthMath.formatTimer(sp.durationMs)).monospacedDigit()
                                         if let p = sp.avgPaceSecPerKm {
-                                            Text("\(HealthMath.formatPace(p))/km")
+                                            Text(GymMath.formatPace(secPerKm: p, weightUnit: store.state.weightUnit))
                                                 .foregroundStyle(.secondary)
                                                 .monospacedDigit()
                                         }

@@ -29,6 +29,8 @@ final class LiveWorkoutController: NSObject {
             if workout.phase == .running {
                 startTickTimer()
                 if workout.trackGps { startLocationUpdates() }
+                if workout.trackSteps { startPedometerUpdates() }
+                LiveActivityManager.shared.startOrUpdateWorkout(workout)
             }
         }
     }
@@ -73,15 +75,8 @@ final class LiveWorkoutController: NSObject {
 
         startTickTimer()
         if workout.trackGps { startLocationUpdates() }
-        if workout.trackSteps && CMPedometer.isStepCountingAvailable() {
-            let start = Date()
-            pedometer.startUpdates(from: start) { [weak self] data, _ in
-                guard let steps = data?.numberOfSteps.intValue else { return }
-                Task { @MainActor in
-                    self?.workout.steps = steps
-                }
-            }
-        }
+        if workout.trackSteps { startPedometerUpdates() }
+        LiveActivityManager.shared.startOrUpdateWorkout(workout, force: true)
         persistDraft()
     }
 
@@ -90,7 +85,10 @@ final class LiveWorkoutController: NSObject {
         if workout.phase == .running {
             workout.phase = .paused
             workout.pausedAtUptimeSec = now
+            locationManager.allowsBackgroundLocationUpdates = false
+            locationManager.showsBackgroundLocationIndicator = false
             locationManager.stopUpdatingLocation()
+            pedometer.stopUpdates()
             Haptics.medium()
         } else if workout.phase == .paused {
             if let pausedAt = workout.pausedAtUptimeSec {
@@ -99,8 +97,10 @@ final class LiveWorkoutController: NSObject {
             workout.pausedAtUptimeSec = nil
             workout.phase = .running
             if workout.trackGps { startLocationUpdates() }
+            if workout.trackSteps { startPedometerUpdates() }
             Haptics.success()
         }
+        LiveActivityManager.shared.startOrUpdateWorkout(workout, force: true)
         persistDraft()
     }
 
@@ -159,6 +159,7 @@ final class LiveWorkoutController: NSObject {
         store?.save()
         store?.showActiveWorkoutSheet = false
         store?.pendingWorkoutSummary = (session, detail)
+        LiveActivityManager.shared.endAllWorkoutActivities()
         workout = LiveWorkoutState()
     }
 
@@ -168,6 +169,7 @@ final class LiveWorkoutController: NSObject {
         store?.state.activeWorkoutDraft = nil
         store?.save()
         store?.showActiveWorkoutSheet = false
+        LiveActivityManager.shared.endAllWorkoutActivities()
         workout = LiveWorkoutState()
     }
 
@@ -197,6 +199,20 @@ final class LiveWorkoutController: NSObject {
             workout.avgHeartRateBpm = Int((Double(sum) / Double(workout.heartRateSamplesBpm.count)).rounded())
             workout.maxHeartRateBpm = max(workout.maxHeartRateBpm ?? hr, hr)
         }
+        LiveActivityManager.shared.startOrUpdateWorkout(workout)
+    }
+
+    private func startPedometerUpdates() {
+        guard CMPedometer.isStepCountingAvailable() else { return }
+        let start = workout.startedAtEpochMs > 0
+            ? DateUtils.date(fromEpochMs: workout.startedAtEpochMs)
+            : Date()
+        pedometer.startUpdates(from: start) { [weak self] data, _ in
+            guard let steps = data?.numberOfSteps.intValue else { return }
+            Task { @MainActor in
+                self?.workout.steps = steps
+            }
+        }
     }
 
     private func startLocationUpdates() {
@@ -205,11 +221,17 @@ final class LiveWorkoutController: NSObject {
         case .notDetermined:
             locationManager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways:
-            locationManager.allowsBackgroundLocationUpdates = false
+            locationManager.allowsBackgroundLocationUpdates = true
+            locationManager.pausesLocationUpdatesAutomatically = false
+            locationManager.showsBackgroundLocationIndicator = true
             locationManager.startUpdatingLocation()
         case .denied, .restricted:
+            locationManager.allowsBackgroundLocationUpdates = false
+            locationManager.showsBackgroundLocationIndicator = false
             workout.gpsStatus = .denied
         @unknown default:
+            locationManager.allowsBackgroundLocationUpdates = false
+            locationManager.showsBackgroundLocationIndicator = false
             workout.gpsStatus = .unavailable
         }
     }
@@ -217,6 +239,8 @@ final class LiveWorkoutController: NSObject {
     private func stopSensors() {
         timer?.invalidate()
         timer = nil
+        locationManager.allowsBackgroundLocationUpdates = false
+        locationManager.showsBackgroundLocationIndicator = false
         locationManager.stopUpdatingLocation()
         pedometer.stopUpdates()
     }
@@ -270,8 +294,19 @@ extension LiveWorkoutController: CLLocationManagerDelegate {
                         self.workout.lastLapElapsedMs = self.workout.elapsedMs
                         self.workout.lastLapDistanceMeters = self.workout.distanceMeters
                         Haptics.success()
+                        LiveActivityManager.shared.startOrUpdateWorkout(self.workout, force: true)
                     }
                 }
+            }
+            if self.workout.phase == .running {
+                let now = ProcessInfo.processInfo.systemUptime
+                let activeSec = max(0, now - self.workout.startedAtUptimeSec - self.workout.pausedTotalSec)
+                self.workout.elapsedMs = Int64(activeSec * 1000.0)
+                self.workout.avgPaceSecPerKm = HealthMath.computePaceSecPerKm(
+                    distanceMeters: self.workout.distanceMeters,
+                    durationMs: self.workout.elapsedMs
+                )
+                LiveActivityManager.shared.startOrUpdateWorkout(self.workout)
             }
         }
     }

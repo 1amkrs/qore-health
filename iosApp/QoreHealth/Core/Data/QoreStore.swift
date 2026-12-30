@@ -44,8 +44,72 @@ struct PersistedAppState: Codable {
     var progressPhotos: [ProgressPhotoEntry] = []
     var journalEntries: [JournalEntry] = []
 
+    var backgroundSyncEnabled: Bool = true
+    var nutritionLogs: [NutritionFoodLog] = []
+    var waterMlByDate: [String: Int] = [:]
+    var supplements: [SupplementDef] = []
+    var supplementsLastResetDateIso: String?
+    var fastingStartEpochMs: Int64?
+
     var activeGymDraft: LiveGymSessionState?
     var activeWorkoutDraft: LiveWorkoutState?
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
+        goals = try c.decodeIfPresent(UserGoals.self, forKey: .goals) ?? UserGoals()
+        reminders = try c.decodeIfPresent(ReminderPrefs.self, forKey: .reminders) ?? ReminderPrefs()
+        themeMode = try c.decodeIfPresent(ThemeMode.self, forKey: .themeMode) ?? .system
+        weightUnit = try c.decodeIfPresent(WeightUnit.self, forKey: .weightUnit) ?? .kg
+        equipmentPlace = try c.decodeIfPresent(EquipmentPlace.self, forKey: .equipmentPlace) ?? .all
+        trainingScheduleMode = try c.decodeIfPresent(TrainingScheduleMode.self, forKey: .trainingScheduleMode) ?? .fixedWeek
+        effortScale = try c.decodeIfPresent(EffortScale.self, forKey: .effortScale) ?? .rpe
+        deloadPercent = try c.decodeIfPresent(Int.self, forKey: .deloadPercent) ?? 15
+        voiceCoachEnabled = try c.decodeIfPresent(Bool.self, forKey: .voiceCoachEnabled) ?? false
+        calcHeightCm = try c.decodeIfPresent(Int.self, forKey: .calcHeightCm) ?? 175
+        calcAge = try c.decodeIfPresent(Int.self, forKey: .calcAge) ?? 26
+        calcIsMale = try c.decodeIfPresent(Bool.self, forKey: .calcIsMale) ?? true
+        targetWeightKg = try c.decodeIfPresent(Double.self, forKey: .targetWeightKg)
+        manualTrainingGoal = try c.decodeIfPresent(BodyTrainingGoal.self, forKey: .manualTrainingGoal)
+        pairedScaleAddress = try c.decodeIfPresent(String.self, forKey: .pairedScaleAddress)
+        pairedScaleName = try c.decodeIfPresent(String.self, forKey: .pairedScaleName)
+        demoModeEnabled = try c.decodeIfPresent(Bool.self, forKey: .demoModeEnabled)
+        activePlaceId = try c.decodeIfPresent(String.self, forKey: .activePlaceId)
+        pairedDevice = try c.decodeIfPresent(PairedDeviceInfo.self, forKey: .pairedDevice)
+        batteryHistory = try c.decodeIfPresent([BatterySample].self, forKey: .batteryHistory) ?? []
+
+        activities = try c.decodeIfPresent([ActivityRecord].self, forKey: .activities) ?? []
+        workouts = try c.decodeIfPresent([WorkoutSession].self, forKey: .workouts) ?? []
+        workoutDetails = try c.decodeIfPresent([String: WorkoutDetail].self, forKey: .workoutDetails) ?? [:]
+        heartRateSamples = try c.decodeIfPresent([HeartRateSample].self, forKey: .heartRateSamples) ?? []
+        vitalsSummaries = try c.decodeIfPresent([VitalsSummary].self, forKey: .vitalsSummaries) ?? []
+        sleepSessions = try c.decodeIfPresent([SleepSession].self, forKey: .sleepSessions) ?? []
+        syncCheckpoints = try c.decodeIfPresent([SyncCheckpoint].self, forKey: .syncCheckpoints) ?? []
+
+        customExercises = try c.decodeIfPresent([ExerciseDef].self, forKey: .customExercises) ?? []
+        favouriteExerciseIds = try c.decodeIfPresent(Set<String>.self, forKey: .favouriteExerciseIds) ?? []
+        routines = try c.decodeIfPresent([RoutineDef].self, forKey: .routines) ?? GymProgramsCatalog.starterRoutines
+        weeklyPlan = try c.decodeIfPresent([Weekday: String].self, forKey: .weeklyPlan) ?? [:]
+        gymSessions = try c.decodeIfPresent([GymSessionRecord].self, forKey: .gymSessions) ?? []
+        customPlaces = try c.decodeIfPresent([CustomPlace].self, forKey: .customPlaces) ?? []
+        circuits = try c.decodeIfPresent([CircuitDef].self, forKey: .circuits) ?? GymProgramsCatalog.starterCircuits
+        recoverySessions = try c.decodeIfPresent([RecoverySessionRecord].self, forKey: .recoverySessions) ?? []
+        bodyMeasures = try c.decodeIfPresent([BodyMeasureEntry].self, forKey: .bodyMeasures) ?? []
+        progressPhotos = try c.decodeIfPresent([ProgressPhotoEntry].self, forKey: .progressPhotos) ?? []
+        journalEntries = try c.decodeIfPresent([JournalEntry].self, forKey: .journalEntries) ?? []
+
+        backgroundSyncEnabled = try c.decodeIfPresent(Bool.self, forKey: .backgroundSyncEnabled) ?? true
+        nutritionLogs = try c.decodeIfPresent([NutritionFoodLog].self, forKey: .nutritionLogs) ?? []
+        waterMlByDate = try c.decodeIfPresent([String: Int].self, forKey: .waterMlByDate) ?? [:]
+        supplements = try c.decodeIfPresent([SupplementDef].self, forKey: .supplements) ?? []
+        supplementsLastResetDateIso = try c.decodeIfPresent(String.self, forKey: .supplementsLastResetDateIso)
+        fastingStartEpochMs = try c.decodeIfPresent(Int64.self, forKey: .fastingStartEpochMs)
+
+        activeGymDraft = try c.decodeIfPresent(LiveGymSessionState.self, forKey: .activeGymDraft)
+        activeWorkoutDraft = try c.decodeIfPresent(LiveWorkoutState.self, forKey: .activeWorkoutDraft)
+    }
 }
 
 @MainActor
@@ -95,7 +159,9 @@ final class QoreStore {
         self.decoder = JSONDecoder()
 
         loadFromDisk()
+        ensureSupplementsRolledOver()
         loadBundledExercisesAsync()
+        publishSharedSnapshot()
     }
 
     var allExercises: [ExerciseDef] {
@@ -237,7 +303,7 @@ final class QoreStore {
         state.bodyMeasures.sort { $0.dateEpochMs > $1.dateEpochMs }
         save()
         let wDisplay = String(format: "%.2f %@", GymMath.kgToDisplay(reading.weightKg, unit: state.weightUnit), state.weightUnit.label)
-        showToast(reading.impedanceOhm.map { "Weigh-in saved: \(wDisplay) · \($0) Ω" } ?? "Weigh-in saved: \(wDisplay)")
+        showToast("Weigh-in saved: \(wDisplay)")
     }
 
     // MARK: - Persistence
@@ -269,20 +335,184 @@ final class QoreStore {
         let snapshot = self.state
         let url = self.fileURL
         let enc = self.encoder
+        let shared = makeSharedSnapshot()
         let item = DispatchWorkItem {
             if let data = try? enc.encode(snapshot) {
                 try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             }
+            QoreSharedSnapshotStore.save(shared, reloadWidgets: true)
         }
         saveWorkItem = item
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.12, execute: item)
+        WatchConnectivityManager.shared.pushSnapshot(shared)
+    }
+
+    func makeSharedSnapshot() -> QoreSharedSnapshot {
+        let act = todayActivity
+        let vit = todayVitals
+        let slp = todaySleep
+        return QoreSharedSnapshot(
+            updatedAtEpochMs: DateUtils.nowEpochMs(),
+            dateIso: todayIso,
+            steps: act?.steps ?? 0,
+            stepGoal: max(1, state.goals.dailySteps),
+            caloriesKcal: act?.caloriesKcal ?? 0,
+            calorieGoal: max(1, state.goals.dailyCaloriesKcal),
+            sleepMinutes: slp?.totalDurationMinutes,
+            sleepGoalMinutes: max(1, state.goals.dailySleepMinutes),
+            avgHeartRateBpm: vit?.avgHeartRateBpm,
+            restingHeartRateBpm: vit?.restingHeartRateBpm,
+            spo2Percent: vit?.spo2Percent,
+            hrvMs: vit?.hrvMs,
+            batteryPercent: state.pairedDevice?.batteryPercent,
+            isCharging: state.pairedDevice?.isCharging ?? false,
+            deviceName: state.pairedDevice?.name,
+            streakDays: stepStreakDays
+        )
+    }
+
+    func publishSharedSnapshot() {
+        let shared = makeSharedSnapshot()
+        QoreSharedSnapshotStore.save(shared, reloadWidgets: true)
+        WatchConnectivityManager.shared.pushSnapshot(shared)
     }
 
     func refreshTodayDate() {
         let nowIso = DateUtils.isoDateString()
         if nowIso != todayIso {
             todayIso = nowIso
+            ensureSupplementsRolledOver()
+            publishSharedSnapshot()
         }
+    }
+
+    // MARK: - Nutrition (Beta)
+
+    var todayNutritionLogs: [NutritionFoodLog] {
+        state.nutritionLogs.filter { $0.dateIso == todayIso }
+    }
+
+    var todayWaterMl: Int {
+        state.waterMlByDate[todayIso] ?? 0
+    }
+
+    var todayNutritionSummary: NutritionSummary {
+        let logs = todayNutritionLogs
+        return NutritionSummary(
+            dateIso: todayIso,
+            caloriesKcal: logs.reduce(0) { $0 + $1.caloriesKcal },
+            proteinGrams: logs.reduce(0) { $0 + $1.proteinGrams },
+            carbsGrams: logs.reduce(0) { $0 + $1.carbsGrams },
+            fatGrams: logs.reduce(0) { $0 + $1.fatGrams },
+            waterMl: todayWaterMl
+        )
+    }
+
+    func ensureSupplementsRolledOver() {
+        guard state.supplementsLastResetDateIso != todayIso else { return }
+        if state.supplementsLastResetDateIso != nil {
+            for idx in state.supplements.indices {
+                state.supplements[idx].takenToday = false
+            }
+        }
+        state.supplementsLastResetDateIso = todayIso
+    }
+
+    func addNutritionFood(
+        name: String,
+        slot: MealSlot,
+        caloriesKcal: Int,
+        proteinGrams: Double,
+        carbsGrams: Double,
+        fatGrams: Double
+    ) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, caloriesKcal > 0 else { return }
+        let entry = NutritionFoodLog(
+            id: "food-\(DateUtils.nowEpochMs())-\(UUID().uuidString.prefix(6))",
+            dateIso: todayIso,
+            slot: slot,
+            name: trimmed,
+            caloriesKcal: caloriesKcal,
+            proteinGrams: max(0, proteinGrams),
+            carbsGrams: max(0, carbsGrams),
+            fatGrams: max(0, fatGrams)
+        )
+        state.nutritionLogs.insert(entry, at: 0)
+        save()
+        showToast("Added \(trimmed)")
+    }
+
+    func deleteNutritionFood(_ id: String) {
+        state.nutritionLogs.removeAll { $0.id == id }
+        save()
+    }
+
+    func parseAndAddMealText(_ rawText: String, slot: MealSlot) {
+        let items = NutritionParser.parseMealTextOffline(rawText)
+        guard !items.isEmpty else {
+            showToast("No calories found — e.g. 'Bowl: 540 kcal, 45g protein'")
+            return
+        }
+        for item in items {
+            let entry = NutritionFoodLog(
+                id: "food-\(DateUtils.nowEpochMs())-\(UUID().uuidString.prefix(6))",
+                dateIso: todayIso,
+                slot: slot,
+                name: item.name,
+                caloriesKcal: item.caloriesKcal,
+                proteinGrams: item.proteinGrams,
+                carbsGrams: item.carbsGrams,
+                fatGrams: item.fatGrams
+            )
+            state.nutritionLogs.insert(entry, at: 0)
+        }
+        save()
+        showToast("Added \(items.count) item\(items.count == 1 ? "" : "s")")
+    }
+
+    func addWater(ml: Int) {
+        let updated = max(0, todayWaterMl + ml)
+        state.waterMlByDate[todayIso] = updated
+        save()
+    }
+
+    func saveSupplement(name: String, doseLabel: String, stockCount: Int = 30) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let dose = doseLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let def = SupplementDef(
+            id: "supp-\(DateUtils.nowEpochMs())-\(UUID().uuidString.prefix(6))",
+            name: trimmed,
+            doseLabel: dose.isEmpty ? "1 serving" : dose,
+            stockCount: max(0, stockCount),
+            takenToday: false
+        )
+        state.supplements.append(def)
+        save()
+    }
+
+    func toggleSupplement(_ id: String) {
+        ensureSupplementsRolledOver()
+        guard let idx = state.supplements.firstIndex(where: { $0.id == id }) else { return }
+        let next = !state.supplements[idx].takenToday
+        state.supplements[idx].takenToday = next
+        if next && state.supplements[idx].stockCount > 0 {
+            state.supplements[idx].stockCount -= 1
+        } else if !next {
+            state.supplements[idx].stockCount += 1
+        }
+        save()
+    }
+
+    func deleteSupplement(_ id: String) {
+        state.supplements.removeAll { $0.id == id }
+        save()
+    }
+
+    func setFastingStart(_ epochMs: Int64?) {
+        state.fastingStartEpochMs = epochMs
+        save()
     }
 
     private func loadBundledExercisesAsync() {
@@ -761,6 +991,7 @@ final class QoreStore {
         if let files = try? FileManager.default.contentsOfDirectory(at: photosDirectoryURL, includingPropertiesForKeys: nil) {
             files.forEach { try? FileManager.default.removeItem(at: $0) }
         }
+        QoreSharedSnapshotStore.clear()
         save()
         showToast("All local data erased")
     }

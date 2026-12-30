@@ -7,6 +7,7 @@ struct RootTabView: View {
     @Environment(LiveGymController.self) private var gym
     @Environment(LiveWorkoutController.self) private var workout
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showDeviceSheet = false
 
     var body: some View {
         Group {
@@ -26,8 +27,33 @@ struct RootTabView: View {
             if newPhase == .active {
                 store.refreshTodayDate()
                 scale.configureAutoListen(enabled: store.state.hasCompletedOnboarding)
+                BackgroundSyncManager.shared.scheduleIfEnabled(store.state.backgroundSyncEnabled && store.state.pairedDevice != nil)
             } else if newPhase == .background {
                 scale.configureAutoListen(enabled: false)
+                store.publishSharedSnapshot()
+                BackgroundSyncManager.shared.scheduleIfEnabled(store.state.backgroundSyncEnabled && store.state.pairedDevice != nil)
+            }
+        }
+        .onOpenURL { url in
+            guard url.scheme == QoreAppConstants.urlScheme else { return }
+            switch url.host {
+            case "summary": store.selectedTab = .summary
+            case "activity": store.selectedTab = .activity
+            case "workouts": store.selectedTab = .workouts
+            case "tools": store.selectedTab = .tools
+            case "settings": store.selectedTab = .settings
+            case "device": showDeviceSheet = true
+            default: store.selectedTab = .summary
+            }
+        }
+        .sheet(isPresented: $showDeviceSheet) {
+            NavigationStack {
+                DeviceView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showDeviceSheet = false }
+                        }
+                    }
             }
         }
     }

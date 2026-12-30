@@ -38,7 +38,11 @@ enum QoreColors {
             ? UIColor(red: 223.0 / 255.0, green: 252.0 / 255.0, blue: 161.0 / 255.0, alpha: 1.0)
             : UIColor(red: 72.0 / 255.0, green: 108.0 / 255.0, blue: 8.0 / 255.0, alpha: 1.0)
     })
-    static let spo2 = Color(red: 0.14, green: 0.82, blue: 0.86)
+    static let spo2 = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.14, green: 0.82, blue: 0.86, alpha: 1.0)
+            : UIColor(red: 0.00, green: 0.48, blue: 0.56, alpha: 1.0)
+    })
     static let hrv = Color(red: 0.22, green: 0.78, blue: 0.98)
     static let stress = Color(red: 0.98, green: 0.68, blue: 0.14)
     static let success = steps
@@ -121,4 +125,23 @@ extension View {
             .foregroundStyle(.secondary)
             .textCase(nil)
     }
+
+    func qoreNumericDoneToolbar() -> some View {
+        self
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+    }
+}
+
+enum QoreLayout {
+    static let tabBottomPadding: CGFloat = 112
+    static let activeBannerBottomPadding: CGFloat = 180
 }

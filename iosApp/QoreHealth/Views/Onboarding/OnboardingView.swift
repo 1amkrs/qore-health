@@ -13,7 +13,7 @@ struct OnboardingView: View {
                     icon: "heart.text.square.fill",
                     tint: QoreColors.heart,
                     title: "Welcome to Qore Health",
-                    subtitle: "Track daily activity, heart health, sleep, and strength training in one calm, native iOS experience."
+                    subtitle: "Track daily activity, heart health, sleep, and strength training all in one calm place."
                 )
                 .tag(0)
 
@@ -57,6 +57,23 @@ struct OnboardingView: View {
                             .textContentType(.givenName)
                             .padding(14)
                             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                        HStack {
+                            Text("Units")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Picker("Units", selection: Binding(
+                                get: { store.state.weightUnit },
+                                set: { store.state.weightUnit = $0 }
+                            )) {
+                                Text("KG · km").tag(WeightUnit.kg)
+                                Text("LB · mi").tag(WeightUnit.lb)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 164)
+                        }
+                        .padding(14)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
