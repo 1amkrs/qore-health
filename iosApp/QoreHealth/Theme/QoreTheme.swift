@@ -92,7 +92,7 @@ struct QorePressButtonStyle: ButtonStyle {
     }
 }
 
-/// Layered physical card surface with directional specular hairline rim & light-mode lift.
+/// Flat solid surface modifier with crisp hairline border (zero gradients).
 struct QoreCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     var padding: CGFloat = 16
@@ -101,51 +101,24 @@ struct QoreCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let fill: Color = tint.map { $0.opacity(colorScheme == .dark ? 0.10 : 0.06) } ?? QoreColors.cardBackground
+        let border: Color = tint.map { $0.opacity(colorScheme == .dark ? 0.24 : 0.18) } ?? QoreColors.cardStroke
+
         content
             .padding(padding)
             .background {
                 ZStack {
-                    shape.fill(
-                        LinearGradient(
-                            colors: [QoreColors.cardTopSurface, QoreColors.cardBackground],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    if let tint {
-                        shape.fill(
-                            LinearGradient(
-                                colors: [tint.opacity(colorScheme == .dark ? 0.16 : 0.08), .clear],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                    shape.fill(QoreColors.cardBackground)
+                    if tint != nil {
+                        shape.fill(fill)
                     }
                 }
             }
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            tint.map { $0.opacity(colorScheme == .dark ? 0.30 : 0.20) } ?? QoreColors.cardTopBevel,
-                            QoreColors.cardBottomBevel
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.75
-                )
-            )
-            .shadow(
-                color: colorScheme == .dark ? .clear : Color.black.opacity(0.05),
-                radius: 12,
-                x: 0,
-                y: 5
-            )
+            .overlay(shape.strokeBorder(border, lineWidth: 0.75))
     }
 }
 
-/// Elevated hero card with directional atmospheric satin wash.
+/// Highlighted solid hero surface with crisp domain-tinted border (zero gradients).
 struct QoreHeroCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     var tint: Color
@@ -158,46 +131,11 @@ struct QoreHeroCardModifier: ViewModifier {
             .padding(padding)
             .background {
                 ZStack {
-                    shape.fill(
-                        LinearGradient(
-                            colors: [QoreColors.cardTopSurface, QoreColors.cardBackground],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    shape.fill(
-                        RadialGradient(
-                            colors: [
-                                tint.opacity(colorScheme == .dark ? 0.22 : 0.13),
-                                tint.opacity(colorScheme == .dark ? 0.05 : 0.02),
-                                .clear
-                            ],
-                            center: .topTrailing,
-                            startRadius: 8,
-                            endRadius: 240
-                        )
-                    )
+                    shape.fill(QoreColors.cardBackground)
+                    shape.fill(tint.opacity(colorScheme == .dark ? 0.12 : 0.08))
                 }
             }
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            tint.opacity(colorScheme == .dark ? 0.34 : 0.24),
-                            QoreColors.cardBottomBevel
-                        ],
-                        startPoint: .topTrailing,
-                        endPoint: .bottomLeading
-                    ),
-                    lineWidth: 0.85
-                )
-            )
-            .shadow(
-                color: colorScheme == .dark ? .clear : Color.black.opacity(0.065),
-                radius: 16,
-                x: 0,
-                y: 7
-            )
+            .overlay(shape.strokeBorder(tint.opacity(colorScheme == .dark ? 0.30 : 0.24), lineWidth: 0.85))
     }
 }
 

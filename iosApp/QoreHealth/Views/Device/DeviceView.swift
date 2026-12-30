@@ -187,7 +187,7 @@ struct DeviceView: View {
                     Label(saved == nil ? "Find & Pair Device" : "Scan for Another Device", systemImage: "dot.radiowaves.left.and.right")
                 }
             } footer: {
-                Text("Works with Pebble Qore bands, Dr Trust scales, and standard Bluetooth heart rate sensors. Never modifies or resets your device.")
+                Text("Supports Pebble Qore, Dr Trust scales, and Bluetooth HR.")
             }
         }
         .scrollContentBackground(.hidden)

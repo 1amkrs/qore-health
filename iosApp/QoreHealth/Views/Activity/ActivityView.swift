@@ -44,7 +44,7 @@ struct ActivityView: View {
                     // 1. Hero Ring & Daily Breakdown Showcase
                     activitySummaryHero
 
-                    // 2. Interactive Gradient Chart Card
+                    // 2. Interactive Chart Card
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -52,7 +52,7 @@ struct ActivityView: View {
                                     .font(.system(size: 32, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                                     .contentTransition(.numericText())
-                                Text(selectedBarLabel.map { "\($0) selection" } ?? (range == .day ? "steps today" : "steps over \(range.days) days"))
+                                Text(selectedBarLabel ?? (range == .day ? "Today" : "\(range.days) days"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -88,12 +88,12 @@ struct ActivityView: View {
                     let goal = max(1, store.state.goals.dailySteps)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Label("7-Day Consistency", systemImage: "flame.fill")
+                            Label("Streak", systemImage: "flame.fill")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                             Spacer()
                             let hitCount = last7.filter { ($0.record?.steps ?? 0) >= goal }.count
-                            Text("\(hitCount) / 7 goals")
+                            Text("\(hitCount)/7")
                                 .font(.caption.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(QoreColors.steps)
                         }
@@ -219,7 +219,7 @@ struct ActivityView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(color.opacity(0.16))
-                    Capsule().fill(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .leading, endPoint: .trailing))
+                    Capsule().fill(color)
                         .frame(width: max(6, geo.size.width * min(1, max(0, frac))))
                 }
             }
@@ -251,8 +251,8 @@ struct ActivityView: View {
                 .cornerRadius(6)
                 .foregroundStyle(
                     selectedBarLabel == nil || isSelected
-                        ? AnyShapeStyle(LinearGradient(colors: [QoreColors.lime, QoreColors.steps], startPoint: .top, endPoint: .bottom))
-                        : AnyShapeStyle(QoreColors.steps.opacity(0.24))
+                        ? QoreColors.steps
+                        : QoreColors.steps.opacity(0.24)
                 )
             }
             .chartXSelection(value: $selectedBarLabel)
@@ -274,10 +274,8 @@ struct ActivityView: View {
                     .cornerRadius(5)
                     .foregroundStyle(
                         (selectedBarLabel != nil && !isSelected)
-                            ? AnyShapeStyle(QoreColors.steps.opacity(0.24))
-                            : (item.dateIso == store.todayIso
-                               ? AnyShapeStyle(LinearGradient(colors: [QoreColors.lime, QoreColors.steps], startPoint: .top, endPoint: .bottom))
-                               : AnyShapeStyle(QoreColors.steps.opacity(0.68)))
+                            ? QoreColors.steps.opacity(0.24)
+                            : (item.dateIso == store.todayIso ? QoreColors.lime : QoreColors.steps)
                     )
                 }
             }

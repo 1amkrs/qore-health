@@ -90,17 +90,6 @@ struct SummaryView: View {
                     if !store.state.workouts.isEmpty {
                         recentWorkoutsStrip
                     }
-
-                    // Quiet privacy footer
-                    HStack(spacing: 5) {
-                        Image(systemName: "lock.fill")
-                            .font(.caption2)
-                        Text("Stored privately on this iPhone")
-                            .font(.caption)
-                    }
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 2)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -126,10 +115,7 @@ struct SummaryView: View {
         return HStack(alignment: .center, spacing: 12) {
             ZStack {
                 Circle()
-                    .strokeBorder(
-                        LinearGradient(colors: [QoreColors.lime, QoreColors.steps.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 2
-                    )
+                    .strokeBorder(QoreColors.strength, lineWidth: 2)
                     .frame(width: 44, height: 44)
                 Circle()
                     .fill(QoreColors.cardTopSurface)
@@ -211,12 +197,9 @@ struct SummaryView: View {
             HStack(spacing: 12) {
                 QoreIconBadge(systemImage: "sparkles", tint: QoreColors.strength, size: 32, iconSize: 14)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Preview with Sample Data")
+                    Text("Sample Data")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text("Debug builds only · removable anytime")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text("Load")
@@ -251,15 +234,6 @@ struct SummaryView: View {
         return VStack(spacing: 16) {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "figure.walk")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(QoreColors.steps)
-                        Text("TODAY'S ACTIVITY")
-                            .font(.caption2.weight(.bold))
-                            .tracking(0.6)
-                            .foregroundStyle(.secondary)
-                    }
                     Text(DateUtils.formatSteps(steps))
                         .font(.system(size: 46, weight: .bold, design: .rounded))
                         .monospacedDigit()
@@ -268,7 +242,7 @@ struct SummaryView: View {
                         .minimumScaleFactor(0.72)
                         .lineLimit(1)
 
-                    Text(steps == 0 ? "Goal \(DateUtils.formatSteps(stepGoal)) steps" : (remaining == 0 ? "Daily step goal reached" : "\(DateUtils.formatSteps(remaining)) steps remaining"))
+                    Text(steps == 0 ? "Goal \(DateUtils.formatSteps(stepGoal))" : (remaining == 0 ? "Goal hit" : "\(DateUtils.formatSteps(remaining)) left"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
@@ -369,7 +343,7 @@ struct SummaryView: View {
                 MiniSparkline(values: vals, tint: QoreColors.heart, lineWidth: 2.2)
                     .frame(height: 38)
             } else {
-                Text(store.todayVitals?.restingHeartRateBpm.map { "Resting \($0) bpm" } ?? "Sync to view trend")
+                Text(store.todayVitals?.restingHeartRateBpm.map { "Rest \($0)" } ?? "—")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(height: 38, alignment: .bottomLeading)
@@ -419,7 +393,7 @@ struct SummaryView: View {
                     .foregroundStyle(.secondary)
                 }
             } else {
-                Text("No sleep logged")
+                Text("—")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(height: 38, alignment: .bottomLeading)
@@ -464,7 +438,7 @@ struct SummaryView: View {
                 Text("—")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
-                Text("Step on scale")
+                Text("Log")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -531,7 +505,7 @@ struct SummaryView: View {
                     Text("This Week")
                         .font(.headline)
                     if weeklyAverageSteps > 0 {
-                        Text("Avg \(DateUtils.formatSteps(weeklyAverageSteps)) steps/day")
+                        Text("Avg \(DateUtils.formatSteps(weeklyAverageSteps))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -560,8 +534,8 @@ struct SummaryView: View {
                     .cornerRadius(6)
                     .foregroundStyle(
                         item.dateIso == store.todayIso
-                            ? AnyShapeStyle(LinearGradient(colors: [QoreColors.lime, QoreColors.steps], startPoint: .top, endPoint: .bottom))
-                            : AnyShapeStyle(steps >= goal ? QoreColors.steps.opacity(0.75) : Color.secondary.opacity(0.24))
+                            ? QoreColors.lime
+                            : (steps >= goal ? QoreColors.steps : Color.secondary.opacity(0.24))
                     )
                 }
             }

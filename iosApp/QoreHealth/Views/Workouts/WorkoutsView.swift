@@ -114,18 +114,9 @@ struct WorkoutsView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bolt.fill")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(QoreColors.strength)
-                        Text(routine != nil ? "UP NEXT" : "READY TO TRAIN")
-                            .font(.caption2.weight(.bold))
-                            .tracking(0.6)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(routine?.name ?? "Strength Session")
+                    Text(routine?.name ?? "Strength")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
-                    Text(routine.map { "\($0.exercises.count) exercises · ~\(max(25, $0.exercises.count * 8)) min" } ?? "Start empty or choose muscles below")
+                    Text(routine.map { "\($0.exercises.count) exercises" } ?? "Quick start")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -222,7 +213,7 @@ struct WorkoutsView: View {
                         Text("Cardio")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
-                        Text("GPS & pace")
+                        Text("GPS")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -659,7 +650,7 @@ struct ExerciseDetailSheet: View {
                                     yStart: .value("Base", minY),
                                     yEnd: .value("1RM", val)
                                 )
-                                .foregroundStyle(LinearGradient(colors: [QoreColors.strength.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom))
+                                .foregroundStyle(QoreColors.strength.opacity(0.12))
                                 LineMark(
                                     x: .value("Date", dt),
                                     y: .value("1RM", val)

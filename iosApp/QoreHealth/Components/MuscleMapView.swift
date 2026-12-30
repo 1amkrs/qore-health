@@ -71,7 +71,7 @@ struct MuscleMapView: View {
                     Text("High").font(.caption2).foregroundStyle(.secondary)
                 }
             } else {
-                Text("Tap any muscle group to build a balanced session")
+                Text("Tap muscles")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

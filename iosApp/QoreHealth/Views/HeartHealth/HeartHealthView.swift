@@ -42,14 +42,7 @@ struct HeartHealthView: View {
                 let stats = HealthMath.vitalsRangeStats(vitalsWindow.compactMap(\.summary))
                 VStack(spacing: 14) {
                     HStack(alignment: .center) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                QoreIconBadge(systemImage: metricSymbol, tint: metricTint, size: 28, iconSize: 13, cornerRadius: 8)
-                                Text(metricTitle.uppercased())
-                                    .font(.caption2.weight(.bold))
-                                    .tracking(0.6)
-                                    .foregroundStyle(.secondary)
-                            }
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(heroValue)
                                 .font(.system(size: 38, weight: .bold, design: .rounded))
                                 .monospacedDigit()
@@ -87,7 +80,7 @@ struct HeartHealthView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Live Check")
                                 .font(.headline)
-                            Text(ble.liveSensorStatus.statusMessage ?? (ble.connectionState == .connected ? "Hold still for ~25 seconds" : "Connect your band to measure"))
+                            Text(ble.liveSensorStatus.statusMessage ?? (ble.connectionState == .connected ? "Hold still (~25s)" : "Connect band"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -153,7 +146,7 @@ struct HeartHealthView: View {
         let colors: [HeartRateZone: Color] = [.warmUp: Color.secondary.opacity(0.45), .easy: .blue, .aerobic: .green, .threshold: .orange, .peak: .pink]
 
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Today's Intensity")
+            Text("Zones")
                 .font(.headline)
             GeometryReader { geo in
                 HStack(spacing: 2) {
@@ -202,7 +195,7 @@ struct HeartHealthView: View {
                         yEnd: .value("BPM", s.bpm)
                     )
                     .interpolationMethod(.catmullRom)
-                    .foregroundStyle(LinearGradient(colors: [QoreColors.heart.opacity(0.32), .clear], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(QoreColors.heart.opacity(0.12))
                     LineMark(
                         x: .value("Time", dt),
                         y: .value("BPM", s.bpm)
@@ -241,7 +234,7 @@ struct HeartHealthView: View {
                         y: .value(metric.rawValue, pt.value)
                     )
                     .cornerRadius(6)
-                    .foregroundStyle(LinearGradient(colors: [metricTint.opacity(0.95), metricTint.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(metricTint)
                 }
                 .chartYScale(domain: minY...maxY)
                 .chartXAxis {

@@ -2,30 +2,13 @@ import SwiftUI
 
 // MARK: - Ambient Screen Canvas
 
-/// Rich atmospheric background with a subtle directional radial wash at the top.
+/// Flat solid canvas background (zero gradients).
 struct QoreCanvasBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
     var tint: Color = QoreColors.lime
 
     var body: some View {
-        ZStack(alignment: .top) {
-            QoreColors.groupedBackground
-                .ignoresSafeArea()
-
-            RadialGradient(
-                colors: [
-                    tint.opacity(colorScheme == .dark ? 0.14 : 0.09),
-                    tint.opacity(colorScheme == .dark ? 0.03 : 0.02),
-                    .clear
-                ],
-                center: UnitPoint(x: 0.5, y: -0.08),
-                startRadius: 20,
-                endRadius: 380
-            )
-            .frame(height: 400)
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-        }
+        QoreColors.groupedBackground
+            .ignoresSafeArea()
     }
 }
 
@@ -41,14 +24,8 @@ struct QoreIconBadge: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
-            shape.fill(
-                LinearGradient(
-                    colors: [tint.opacity(0.24), tint.opacity(0.11)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            shape.strokeBorder(tint.opacity(0.28), lineWidth: 0.6)
+            shape.fill(tint.opacity(0.15))
+            shape.strokeBorder(tint.opacity(0.24), lineWidth: 0.6)
             Image(systemName: systemImage)
                 .font(.system(size: iconSize, weight: .semibold))
                 .foregroundStyle(tint)
@@ -103,7 +80,7 @@ struct ScoreArcGauge: View {
             Circle()
                 .trim(from: 0, to: 0.75 * progress)
                 .stroke(
-                    LinearGradient(colors: [tint.opacity(0.65), tint], startPoint: .leading, endPoint: .trailing),
+                    tint,
                     style: StrokeStyle(lineWidth: max(3.2, lineWidth * 0.50), lineCap: .round)
                 )
                 .rotationEffect(.degrees(135))
@@ -172,14 +149,7 @@ struct MiniSparkline: View {
             fill.addLine(to: CGPoint(x: 0, y: size.height))
             fill.closeSubpath()
 
-            context.fill(
-                fill,
-                with: .linearGradient(
-                    Gradient(colors: [tint.opacity(0.32), tint.opacity(0.0)]),
-                    startPoint: .zero,
-                    endPoint: CGPoint(x: 0, y: size.height)
-                )
-            )
+            context.fill(fill, with: .color(tint.opacity(0.12)))
             context.stroke(line, with: .color(tint), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
 
             if showEndDot {

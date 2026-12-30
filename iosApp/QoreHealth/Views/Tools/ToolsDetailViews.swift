@@ -19,7 +19,7 @@ struct ProgramsListView: View {
                                 Text(tpl.name)
                                     .font(.headline)
                                     .foregroundStyle(.primary)
-                                Text("\(tpl.focus) · \(tpl.level) · \(tpl.equipmentLabel)")
+                                Text("\(tpl.level) · \(tpl.equipmentLabel)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -492,7 +492,7 @@ struct CalculatorsView: View {
 
     private func resultBig(_ label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label.uppercased()).font(.caption2.weight(.bold)).tracking(0.5).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(QoreColors.strength)
         }
         .padding(.top, 2)
@@ -524,8 +524,8 @@ struct PlacesView: View {
                 if store.state.customPlaces.isEmpty {
                     EmptyStateCard(
                         systemImage: "mappin.and.ellipse",
-                        title: "No Places Saved",
-                        message: "Save your gym or home setup with its bar weight and equipment.",
+                        title: "No Places",
+                        message: "Save bar weight & gear.",
                         actionTitle: "Add Place"
                     ) {
                         showAdd = true
@@ -865,7 +865,7 @@ struct BodyMeasuresView: View {
                             let yv = toDisplay(item.value, key: selectedKey)
                             AreaMark(x: .value("Date", dt), yStart: .value("Base", minY), yEnd: .value(unitLabel, yv))
                                 .interpolationMethod(.catmullRom)
-                                .foregroundStyle(LinearGradient(colors: [QoreColors.energy.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom))
+                                .foregroundStyle(QoreColors.energy.opacity(0.12))
                             LineMark(x: .value("Date", dt), y: .value(unitLabel, yv))
                                 .interpolationMethod(.catmullRom)
                                 .foregroundStyle(QoreColors.energy)
@@ -1020,8 +1020,8 @@ struct JournalView: View {
                 if store.state.journalEntries.isEmpty {
                     EmptyStateCard(
                         systemImage: "note.text",
-                        title: "No Notes Yet",
-                        message: "Write post-workout notes, sleep observations, or recovery reflections.",
+                        title: "No Notes",
+                        message: "Log workout thoughts.",
                         actionTitle: "New Note"
                     ) {
                         showAdd = true
@@ -1126,19 +1126,15 @@ struct AwardsView: View {
                 // Level & Progress Hero Card
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("ATHLETE RANK")
-                            .font(.caption2.weight(.bold))
-                            .tracking(0.6)
-                            .foregroundStyle(.secondary)
                         Text("Level \(level.level)")
                             .font(.system(size: 32, weight: .bold, design: .rounded))
-                        Text("\(unlocked) of \(awards.count) medals · \(level.totalXp) XP")
+                        Text("\(unlocked)/\(awards.count) · \(level.totalXp) XP")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         ProgressView(value: Double(level.xpIntoLevel), total: Double(max(1, level.xpForNextLevel)))
                             .tint(QoreColors.gold)
                             .padding(.top, 2)
-                        Text("\(recap.monthLabel) · \(recap.sessions) sessions · \(recap.prCount) PRs")
+                        Text("\(recap.monthLabel) · \(recap.sessions) sessions")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -1194,7 +1190,7 @@ struct AwardsView: View {
                     Text("\(badge.current) / \(badge.target)")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
-                    Text("Drag to spin 360° · Double-tap to flip")
+                    Text("Drag · Double-tap")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }

@@ -119,7 +119,7 @@ struct BodyCompositionView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.state.pairedScaleName ?? "Smart Scale")
                     .font(.subheadline.weight(.semibold))
-                Text(scale.statusMessage ?? (scale.status == .connected ? "Connected · step barefoot" : "Ready for auto weigh-in"))
+                Text(scale.statusMessage ?? (scale.status == .connected ? "Connected" : "Ready"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -177,7 +177,7 @@ struct BodyCompositionView: View {
         let unitLabel = store.state.weightUnit.label
         return HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text(r.isCustomTargetWeight ? "Target Weight" : "Suggested Target")
+                Text("Target")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(
@@ -214,9 +214,7 @@ struct BodyCompositionView: View {
                     yEnd: .value("Weight", val)
                 )
                 .interpolationMethod(.catmullRom)
-                .foregroundStyle(
-                    LinearGradient(colors: [QoreColors.strength.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom)
-                )
+                .foregroundStyle(QoreColors.strength.opacity(0.12))
                 LineMark(
                     x: .value("Date", date),
                     y: .value("Weight", val)
@@ -283,7 +281,7 @@ struct BodyCompositionView: View {
     private func tipsSection(_ r: BodyCompositionReport) -> some View {
         let tips = BodyCompositionMath.buildImprovementTips(r)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Coaching Tips")
+            Text("Tips")
                 .sectionHeaderStyle()
                 .padding(.horizontal, 4)
             ForEach(tips) { tip in

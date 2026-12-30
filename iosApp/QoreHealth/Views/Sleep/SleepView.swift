@@ -25,14 +25,6 @@ struct SleepView: View {
                 let sleep = store.todaySleep
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            QoreIconBadge(systemImage: "moon.stars.fill", tint: QoreColors.sleep, size: 28, iconSize: 13, cornerRadius: 8)
-                            Text("LAST NIGHT")
-                                .font(.caption2.weight(.bold))
-                                .tracking(0.6)
-                                .foregroundStyle(.secondary)
-                        }
-
                         Text(sleep.map { DateUtils.formatDurationMinutes($0.totalDurationMinutes) } ?? "No Data")
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
@@ -71,7 +63,7 @@ struct SleepView: View {
                 if let sleep, sleep.hasStageBreakdown {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
-                            Text("Sleep Timeline")
+                            Text("Stages")
                                 .font(.headline)
                             Spacer()
                             Text("Goal \(DateUtils.formatDurationMinutes(store.state.goals.dailySleepMinutes))")
@@ -93,7 +85,7 @@ struct SleepView: View {
 
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                             stageTile("Deep", minutes: sleep.deepMinutes, session: sleep, color: .indigo)
-                            stageTile("Core / Light", minutes: sleep.lightMinutes, session: sleep, color: .blue)
+                            stageTile("Light", minutes: sleep.lightMinutes, session: sleep, color: .blue)
                             stageTile("REM", minutes: sleep.remMinutes, session: sleep, color: .cyan)
                             stageTile("Awake", minutes: sleep.awakeMinutes, session: sleep, color: .orange)
                         }
@@ -125,9 +117,7 @@ struct SleepView: View {
                                     y: .value("Hours", hours)
                                 )
                                 .cornerRadius(6)
-                                .foregroundStyle(
-                                    LinearGradient(colors: [Color.cyan.opacity(0.85), QoreColors.sleep], startPoint: .top, endPoint: .bottom)
-                                )
+                                .foregroundStyle(QoreColors.sleep)
                             }
                         }
                         .chartXAxis {

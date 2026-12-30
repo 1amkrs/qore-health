@@ -25,10 +25,7 @@ struct SettingsView: View {
                         HStack(spacing: 14) {
                             ZStack {
                                 Circle()
-                                    .strokeBorder(
-                                        LinearGradient(colors: [QoreColors.lime, QoreColors.steps], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        lineWidth: 2.5
-                                    )
+                                    .strokeBorder(QoreColors.strength, lineWidth: 2.5)
                                     .frame(width: 58, height: 58)
                                 Circle()
                                     .fill(QoreColors.elevatedBackground)
@@ -40,7 +37,7 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(displayName)
                                     .font(.title3.bold())
-                                Text("Local Private Profile · \(store.state.weightUnit.rawValue)")
+                                Text(store.state.weightUnit.rawValue)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -104,7 +101,7 @@ struct SettingsView: View {
                                 }
                             }
                         } label: {
-                            settingsRow("Sync Apple Health", icon: "heart.fill", tint: QoreColors.heart, trailing: "Today")
+                            settingsRow("Apple Health", icon: "heart.fill", tint: QoreColors.heart, trailing: "Sync")
                         }
                         .buttonStyle(.plain)
                         rowDivider
@@ -169,7 +166,7 @@ struct SettingsView: View {
                     settingsCard(title: "Reminders & Theme") {
                         HStack(spacing: 12) {
                             QoreIconBadge(systemImage: "sunrise.fill", tint: QoreColors.sleep, size: 30, iconSize: 13, cornerRadius: 8)
-                            Toggle("Morning Sleep Check-in", isOn: $bindableStore.state.reminders.morningSleepEnabled)
+                            Toggle("Sleep Reminder", isOn: $bindableStore.state.reminders.morningSleepEnabled)
                                 .onChange(of: store.state.reminders) { _, prefs in
                                     Task {
                                         if prefs.morningSleepEnabled || prefs.eveningStepsEnabled {
@@ -185,7 +182,7 @@ struct SettingsView: View {
                         rowDivider
                         HStack(spacing: 12) {
                             QoreIconBadge(systemImage: "sunset.fill", tint: QoreColors.energy, size: 30, iconSize: 13, cornerRadius: 8)
-                            Toggle("Evening Step Check-in", isOn: $bindableStore.state.reminders.eveningStepsEnabled)
+                            Toggle("Step Reminder", isOn: $bindableStore.state.reminders.eveningStepsEnabled)
                                 .onChange(of: store.state.reminders) { _, prefs in
                                     Task {
                                         if prefs.morningSleepEnabled || prefs.eveningStepsEnabled {
@@ -228,7 +225,7 @@ struct SettingsView: View {
                         Button {
                             showDeleteConfirm = true
                         } label: {
-                            settingsRow("Delete All Local Data", icon: "trash.fill", tint: .red, titleColor: .red)
+                            settingsRow("Delete All Data", icon: "trash.fill", tint: .red, titleColor: .red)
                         }
                         .buttonStyle(.plain)
                     }
@@ -266,7 +263,7 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         rowDivider
-                        settingsRow("Version", icon: "info.circle.fill", tint: .secondary, trailing: "0.7.10 (iOS)")
+                        settingsRow("Version", icon: "info.circle.fill", tint: .secondary, trailing: "0.7.10")
                     }
                 }
                 .padding(.horizontal, 16)

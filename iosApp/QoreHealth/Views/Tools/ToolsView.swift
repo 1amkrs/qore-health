@@ -54,11 +54,11 @@ struct ToolsView: View {
                                     .monospacedDigit()
                                     .foregroundStyle(.primary)
                                 if let r = report {
-                                    Text(String(format: "%.1f%% fat · Muscle %.1f %@", r.bodyFatPercent, GymMath.kgToDisplay(r.muscleMassKg, unit: unit), unit.label))
+                                    Text(String(format: "%.1f%% fat · %.1f %@", r.bodyFatPercent, GymMath.kgToDisplay(r.muscleMassKg, unit: unit), unit.label))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 } else {
-                                    Text("Connect scale or add weight")
+                                    Text("Weigh in")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -106,7 +106,7 @@ struct ToolsView: View {
                                 }
                                 ProgressView(value: Double(level.xpIntoLevel), total: Double(max(1, level.xpForNextLevel)))
                                     .tint(QoreColors.gold)
-                                Text("\(level.totalXp) XP · Tap to spin 3D medals")
+                                Text("\(level.totalXp) XP")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -120,7 +120,7 @@ struct ToolsView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         bentoNavTile(
                             title: "Programs",
-                            subtitle: "\(GymProgramsCatalog.templates.count) workout plans",
+                            subtitle: "\(GymProgramsCatalog.templates.count) plans",
                             icon: "list.bullet.clipboard.fill",
                             tint: QoreColors.strength,
                             badge: "Plans"
@@ -128,7 +128,7 @@ struct ToolsView: View {
 
                         bentoNavTile(
                             title: "Circuits",
-                            subtitle: "\(store.state.circuits.count) interval timers",
+                            subtitle: "\(store.state.circuits.count) timers",
                             icon: "timer",
                             tint: QoreColors.distance,
                             badge: "HIIT"
@@ -136,7 +136,7 @@ struct ToolsView: View {
 
                         bentoNavTile(
                             title: "Calculators",
-                            subtitle: "Max, BMI, calories",
+                            subtitle: "12 tools",
                             icon: "function",
                             tint: .cyan,
                             badge: "12"
@@ -148,7 +148,7 @@ struct ToolsView: View {
                         } label: {
                             bentoTileBody(
                                 title: "Plate Loader",
-                                subtitle: "Barbell breakdown",
+                                subtitle: "Barbell",
                                 icon: "circle.grid.2x2.fill",
                                 tint: QoreColors.strength,
                                 badge: unit.rawValue
@@ -162,7 +162,7 @@ struct ToolsView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         bentoNavTile(
                             title: "Recovery",
-                            subtitle: "Heat · Cold · Breath",
+                            subtitle: "Sauna · Cold",
                             icon: "wind",
                             tint: .teal,
                             badge: store.state.recoverySessions.isEmpty ? nil : "\(store.state.recoverySessions.count)"
@@ -170,7 +170,7 @@ struct ToolsView: View {
 
                         bentoNavTile(
                             title: "Measurements",
-                            subtitle: store.state.bodyMeasures.isEmpty ? "Track progress" : "\(store.state.bodyMeasures.count) entries",
+                            subtitle: store.state.bodyMeasures.isEmpty ? "Log" : "\(store.state.bodyMeasures.count) logs",
                             icon: "ruler.fill",
                             tint: QoreColors.energy,
                             sparkline: weightTrendValues.count >= 2 ? weightTrendValues : nil
@@ -178,7 +178,7 @@ struct ToolsView: View {
 
                         bentoNavTile(
                             title: "Gyms",
-                            subtitle: store.activePlace?.name ?? "Bar & equipment",
+                            subtitle: store.activePlace?.name ?? "Bars & gear",
                             icon: "mappin.and.ellipse",
                             tint: QoreColors.steps,
                             badge: store.state.customPlaces.isEmpty ? nil : "\(store.state.customPlaces.count)"
@@ -186,7 +186,7 @@ struct ToolsView: View {
 
                         bentoNavTile(
                             title: "Photos",
-                            subtitle: "Private on iPhone",
+                            subtitle: "Private",
                             icon: "photo.on.rectangle.angled",
                             tint: QoreColors.heart,
                             badge: store.state.progressPhotos.isEmpty ? nil : "\(store.state.progressPhotos.count)"
@@ -200,10 +200,10 @@ struct ToolsView: View {
                         HStack(spacing: 14) {
                             QoreIconBadge(systemImage: "book.closed.fill", tint: .pink, size: 42, iconSize: 18, cornerRadius: 12)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Training Journal")
+                                Text("Journal")
                                     .font(.headline)
                                     .foregroundStyle(.primary)
-                                Text(store.state.journalEntries.first?.title ?? "Capture workout & recovery notes")
+                                Text(store.state.journalEntries.first?.title ?? "Notes")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)

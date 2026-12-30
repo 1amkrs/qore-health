@@ -203,15 +203,15 @@ enum GymProgramsCatalog {
     ]
 
     static let recoveryProtocols: [RecoveryProtocol] = [
-        RecoveryProtocol(id: "rec-sauna-15", kind: .sauna, name: "Sauna 15 min", summary: "15 min heat followed by 3 min cool-down.", phases: [
+        RecoveryProtocol(id: "rec-sauna-15", kind: .sauna, name: "Sauna 15 min", summary: "15m heat · 3m cool", phases: [
             RecoveryPhase(label: "Heat", seconds: 900, isHeat: true),
             RecoveryPhase(label: "Cool Down", seconds: 180)
         ]),
-        RecoveryProtocol(id: "rec-cold-3", kind: .coldPlunge, name: "Cold Plunge 3 min", summary: "Controlled 3 min immersion with steady breathing.", phases: [
+        RecoveryProtocol(id: "rec-cold-3", kind: .coldPlunge, name: "Cold Plunge 3 min", summary: "3m cold · 1m warm", phases: [
             RecoveryPhase(label: "Immersion", seconds: 180, isCold: true),
             RecoveryPhase(label: "Rewarm", seconds: 60)
         ]),
-        RecoveryProtocol(id: "rec-contrast-3", kind: .contrast, name: "Contrast (3 rounds)", summary: "10 min heat, 2 min cold, 2 min rest × 3.", phases: (0..<3).flatMap { (r: Int) -> [RecoveryPhase] in
+        RecoveryProtocol(id: "rec-contrast-3", kind: .contrast, name: "Contrast (3 rounds)", summary: "3× 10m heat / 2m cold", phases: (0..<3).flatMap { (r: Int) -> [RecoveryPhase] in
             var arr: [RecoveryPhase] = [
                 RecoveryPhase(label: "Heat \(r + 1)", seconds: 600, isHeat: true),
                 RecoveryPhase(label: "Cold \(r + 1)", seconds: 120, isCold: true)
@@ -219,7 +219,7 @@ enum GymProgramsCatalog {
             if r < 2 { arr.append(RecoveryPhase(label: "Rest", seconds: 120)) }
             return arr
         }),
-        RecoveryProtocol(id: "rec-breath-box", kind: .breathwork, name: "Box Breathing (4-4-4-4)", summary: "6 calming cycles to lower heart rate post-workout.", phases: (0..<6).flatMap { _ in
+        RecoveryProtocol(id: "rec-breath-box", kind: .breathwork, name: "Box Breathing", summary: "6 cycles · 4-4-4-4", phases: (0..<6).flatMap { _ in
             [
                 RecoveryPhase(label: "Inhale", seconds: 4),
                 RecoveryPhase(label: "Hold", seconds: 4),
