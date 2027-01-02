@@ -80,13 +80,13 @@ struct DeviceView: View {
                 }
 
                 if !ble.activeCapabilities.isEmpty {
-                    Section("Detected Capabilities") {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], alignment: .leading, spacing: 8) {
-                            ForEach(Array(ble.activeCapabilities).sorted(by: { $0.label < $1.label })) { cap in
-                                MetricPillBadge(text: cap.label, systemImage: cap.sfSymbol, color: QoreColors.distance)
-                            }
-                        }
-                        .padding(.vertical, 4)
+                    Section {
+                        DetectedCapabilitiesCard(
+                            capabilities: ble.activeCapabilities,
+                            sourceSubtitle: saved?.protocolVerified == true ? "Pebble Qore GATT" : "Bluetooth SIG"
+                        )
+                        .listRowInsets(EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
+                        .listRowBackground(QoreColors.cardBackground)
                     }
                 }
 
@@ -240,6 +240,170 @@ private func signalLabel(_ rssi: Int) -> String {
     if rssi >= -62 { return "Strong" }
     if rssi >= -78 { return "Good" }
     return "Weak"
+}
+
+private struct DetectedCapabilitiesCard: View {
+    let capabilities: Set<WearableCapability>
+    let sourceSubtitle: String
+
+    private var ordered: [WearableCapability] {
+        capabilities.sorted { lhs, rhs in
+            if lhs.displayOrder != rhs.displayOrder {
+                return lhs.displayOrder < rhs.displayOrder
+            }
+            return lhs.label < rhs.label
+        }
+    }
+
+    var body: some View {
+        let items = ordered
+        let featured: WearableCapability? = items.count.isMultiple(of: 2) ? nil : items.first
+        let gridItems: [WearableCapability] = featured == nil ? items : Array(items.dropFirst())
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Detected Capabilities")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(sourceSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(QoreColors.strength)
+                        .frame(width: 6, height: 6)
+                    Text("\(items.count) active")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(QoreColors.strength)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(QoreColors.strength.opacity(0.14), in: Capsule())
+            }
+
+            if let featured {
+                capabilityBanner(featured)
+            }
+
+            if !gridItems.isEmpty {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10)
+                    ],
+                    spacing: 10
+                ) {
+                    ForEach(gridItems) { cap in
+                        capabilityTile(cap)
+                    }
+                }
+            }
+        }
+    }
+
+    private func capabilityBanner(_ cap: WearableCapability) -> some View {
+        let tint = cap.accentColor
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(tint.opacity(0.16))
+                    .frame(width: 38, height: 38)
+                Image(systemName: cap.sfSymbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(cap.label)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(cap.shortDetail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(tint)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(shape.fill(QoreColors.elevatedBackground))
+        .overlay(shape.strokeBorder(tint.opacity(0.24), lineWidth: 0.75))
+    }
+
+    private func capabilityTile(_ cap: WearableCapability) -> some View {
+        let tint = cap.accentColor
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(tint.opacity(0.16))
+                    .frame(width: 32, height: 32)
+                Image(systemName: cap.sfSymbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(cap.label)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(cap.shortDetail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(QoreColors.elevatedBackground))
+        .overlay(shape.strokeBorder(QoreColors.cardStroke, lineWidth: 0.5))
+    }
+}
+
+private extension WearableCapability {
+    var displayOrder: Int {
+        switch self {
+        case .fullSync: return 0
+        case .heartRate: return 1
+        case .hrv: return 2
+        case .spo2: return 3
+        case .battery: return 4
+        case .running: return 5
+        case .cycling: return 6
+        }
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .fullSync: return QoreColors.strength
+        case .heartRate: return QoreColors.heart
+        case .hrv: return QoreColors.hrv
+        case .spo2: return QoreColors.spo2
+        case .battery: return QoreColors.steps
+        case .running: return QoreColors.energy
+        case .cycling: return QoreColors.distance
+        }
+    }
+
+    var shortDetail: String {
+        switch self {
+        case .fullSync: return "History & sleep sync"
+        case .heartRate: return "Live & log"
+        case .hrv: return "Recovery"
+        case .spo2: return "SpO₂ levels"
+        case .battery: return "Charge level"
+        case .running: return "Pace & cadence"
+        case .cycling: return "Wheel & cadence"
+        }
+    }
 }
 
 private struct DeviceScannerSheet: View {

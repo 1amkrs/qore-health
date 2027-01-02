@@ -26,7 +26,6 @@ struct QoreHealthApp: App {
 
         BackgroundSyncManager.shared.configure(store: s, bleManager: ble)
         BackgroundSyncManager.shared.register()
-        WatchConnectivityManager.shared.configure(store: s, bleManager: ble)
 
         _store = State(initialValue: s)
         _bleManager = State(initialValue: ble)

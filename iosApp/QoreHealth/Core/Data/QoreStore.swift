@@ -344,7 +344,6 @@ final class QoreStore {
         }
         saveWorkItem = item
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.12, execute: item)
-        WatchConnectivityManager.shared.pushSnapshot(shared)
     }
 
     func makeSharedSnapshot() -> QoreSharedSnapshot {
@@ -374,7 +373,6 @@ final class QoreStore {
     func publishSharedSnapshot() {
         let shared = makeSharedSnapshot()
         QoreSharedSnapshotStore.save(shared, reloadWidgets: true)
-        WatchConnectivityManager.shared.pushSnapshot(shared)
     }
 
     func refreshTodayDate() {
